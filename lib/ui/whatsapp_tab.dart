@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app.dart';
+import '../qr_server.dart';
 import '../wa_hub.dart';
 import 'accounts_page.dart';
 import 'common.dart';
@@ -183,16 +184,48 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
           child: WebViewWidget(key: ObjectKey(web), controller: web),
         ),
         if (session.status == WaStatus.needsLink)
-          LinkHint(code: session.page.code),
+          LinkHint(key: ObjectKey(session), session: session),
       ],
     );
   }
 }
 
 /// How to link, on the same phone, without a second screen for the QR code.
-class LinkHint extends StatelessWidget {
-  const LinkHint({super.key, this.code});
-  final String? code;
+class LinkHint extends StatefulWidget {
+  const LinkHint({super.key, required this.session});
+  final WaSession session;
+
+  @override
+  State<LinkHint> createState() => _LinkHintState();
+}
+
+class _LinkHintState extends State<LinkHint> {
+  late final _server = QrServer(() => widget.session.page.qr);
+  String? _address;
+
+  String? get code => widget.session.page.code;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      final address = await _server.start();
+      if (!mounted) return await _server.stop();
+      setState(() => _address = address);
+    } catch (e) {
+      debugPrint('$e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _server.stop();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Container(
@@ -200,11 +233,25 @@ class LinkHint extends StatelessWidget {
     color: Theme.of(context).colorScheme.surfaceContainerHigh,
     padding: const EdgeInsets.all(12),
     child: code == null
-        ? const Text(
-            'دوس في الصفحة على "Log in with phone number" '
-            '(الدخول برقم الهاتف)، واختار مصر واكتب رقم الأكونت ده. '
-            'هيطلعلك كود تربط بيه.',
-          )
+        ? _address == null
+              ? const Text('وصّل الموبايل بالواي فاي، وافتح التبويب ده تاني.')
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'من لابتوب على نفس الواي فاي، افتح العنوان ده في كروم، '
+                      'وامسح الـ QR من شاشته:',
+                    ),
+                    SelectableText(
+                      _address!,
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                )
         : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

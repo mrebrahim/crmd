@@ -23,7 +23,8 @@ without it, a new APK cannot update the installed app.
   [wa-js](https://github.com/wppconnect-team/wa-js) (Apache-2.0, bundled as is). If chats
   stop arriving after a WhatsApp update, try a newer wa-js first
 - `lib/ui/chat_view.dart`: the chat as the app draws it
-- `lib/ui/whatsapp_tab.dart`: linking
+- `lib/ui/whatsapp_tab.dart`: linking. `lib/qr_server.dart` shows the QR code on a
+  laptop in the same Wi-Fi, since a phone cannot scan itself
 - `lib/whatsapp_page.dart`: the script that fits that page on a phone and reads
   the linking code
 - `lib/reminders.dart`: notifications, scheduled on the device

@@ -7,6 +7,7 @@ class ChatState {
   const ChatState({
     this.linked,
     this.code,
+    this.qr,
     this.title,
     this.phone,
     this.isGroup = false,
@@ -17,6 +18,9 @@ class ChatState {
 
   /// The code to type in the phone's WhatsApp, while linking.
   final String? code;
+
+  /// The QR code to link with, as an image data URL.
+  final String? qr;
   final String? title;
   final String? phone;
   final bool isGroup;
@@ -32,6 +36,7 @@ class ChatState {
     return ChatState(
       linked: m['linked'] as bool?,
       code: m['code'] as String?,
+      qr: m['qr'] as String?,
       title: hasTitle ? title : null,
       // A title is only a number when nothing else is in it; "Shop 0101..."
       // is a name.
@@ -161,13 +166,22 @@ const whatsAppScript = r'''
     return null;
   }
 
+  // The code is a drawing, so changes to it reach no observer: see the timer.
+  function qrImage() {
+    for (const c of document.querySelectorAll('canvas')) {
+      if (c.width < 100 || c.width !== c.height) continue;
+      try { return c.toDataURL('image/png'); } catch (_) {}
+    }
+    return null;
+  }
+
   let linking = false;
 
   function report(side, main) {
     if (side) linking = false;
     else if (location.pathname.startsWith('/login') || document.querySelector('canvas, [data-link-code]')) linking = window.__crmLinking = true;
     const state = { linked: side ? true : linking ? false : null };
-    if (linking) { const row = codeRow(); state.code = row ? row.code : null; }
+    if (linking) { const row = codeRow(); state.code = row ? row.code : null; state.qr = row ? null : qrImage(); }
     if (main && !stay) {
       const head = main.querySelector('header');
       const title = main.querySelector('[data-testid="conversation-info-header-chat-title"]')
@@ -216,6 +230,7 @@ const whatsAppScript = r'''
   }, true);
   new MutationObserver(later).observe(html, { childList: true, subtree: true, characterData: true });
   addEventListener('resize', later);
+  setInterval(() => { if (linking) later(); }, 1000);
   update();
 })();
 ''';
