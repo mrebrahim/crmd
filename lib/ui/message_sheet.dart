@@ -6,6 +6,7 @@ import '../models.dart';
 import '../text_utils.dart';
 import 'common.dart';
 import 'result_sheet.dart';
+import 'templates.dart';
 
 /// Write once, pick the channel, land in the customer's chat.
 class MessageSheet extends StatefulWidget {
@@ -88,7 +89,22 @@ class _MessageSheetState extends State<MessageSheet> {
           maxLines: 8,
           decoration: const InputDecoration(hintText: 'اكتب الرسالة'),
         ),
-        const SizedBox(height: 12),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () async {
+              final choice = await showSheet<TemplateChoice>(
+                context,
+                const TemplateSheet(textOnly: true),
+              );
+              if (choice != null && mounted) {
+                _text.text = choice.template.body!;
+              }
+            },
+            icon: const Icon(Icons.bolt),
+            label: const Text('رسالة جاهزة'),
+          ),
+        ),
         Wrap(
           spacing: 8,
           children: [

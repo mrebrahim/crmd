@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:sales_crm/api.dart';
 
 /// In-memory stand-in for the database, triggers included.
@@ -7,7 +9,9 @@ class FakeApi implements Api {
     'contacts': [],
     'activities': [],
     'followups': [],
+    'templates': [],
   };
+  final files = <String, Uint8List>{};
   int _id = 0;
   bool offline = false;
 
@@ -20,6 +24,24 @@ class FakeApi implements Api {
     await _net();
     return [...tables['accounts']!];
   }
+
+  @override
+  Future<List<Row>> templates() async => [...tables['templates']!];
+
+  @override
+  Future<String> upload(String name, String mime, Uint8List bytes) async {
+    await _net();
+    final path = 'u/${++_id}';
+    files[path] = bytes;
+    return path;
+  }
+
+  @override
+  Future<Uint8List> download(String path) async => files[path]!;
+
+  @override
+  Future<void> removeFiles(List<String> paths) async =>
+      paths.forEach(files.remove);
 
   @override
   Future<List<Row>> contacts() async => tables['contacts']!.reversed.toList();

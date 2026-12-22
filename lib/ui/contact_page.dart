@@ -166,6 +166,16 @@ class _ContactPageState extends State<ContactPage> {
                   ],
                 ),
               ),
+            if (!typing && c.nameless)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: OutlinedButton.icon(
+                  onPressed: () =>
+                      showSheet<void>(context, _NameSheet(contact: c)),
+                  icon: const Icon(Icons.person_add_alt),
+                  label: const Text('الاسم مش باين على الواتساب. سجله'),
+                ),
+              ),
             const TabBar(
               tabs: [
                 Tab(text: 'الشات'),
@@ -335,4 +345,64 @@ class _ContactPageState extends State<ContactPage> {
         ),
     ];
   }
+}
+
+/// The quick way to register someone WhatsApp only knows by number.
+class _NameSheet extends StatefulWidget {
+  const _NameSheet({required this.contact});
+  final Contact contact;
+
+  @override
+  State<_NameSheet> createState() => _NameSheetState();
+}
+
+class _NameSheetState extends State<_NameSheet> {
+  final _name = TextEditingController();
+  late final _job = TextEditingController(text: widget.contact.job);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _job.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    final job = _job.text.trim();
+    if (name.isEmpty) return;
+    final navigator = Navigator.of(context);
+    final ok = await attempt(
+      context,
+      () => Scope.read(context).saveContact(widget.contact.id, {
+        'name': name,
+        'job': job.isEmpty ? null : job,
+      }),
+    );
+    if (ok) navigator.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        'سجل ${widget.contact.name}',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _name,
+        autofocus: true,
+        decoration: const InputDecoration(labelText: 'الاسم'),
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _job,
+        decoration: const InputDecoration(labelText: 'شغال في إيه (اختياري)'),
+      ),
+      const SizedBox(height: 16),
+      FilledButton(onPressed: _save, child: const Text('حفظ')),
+    ],
+  );
 }

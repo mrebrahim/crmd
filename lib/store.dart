@@ -16,6 +16,7 @@ class Crm extends ChangeNotifier {
   bool loaded = false;
   int callsToday = 0;
   List<Account> accounts = [];
+  List<Template> templates = [];
   Map<String, Contact> _contacts = {};
   List<FollowUp> _followUps = [];
 
@@ -58,10 +59,11 @@ class Crm extends ChangeNotifier {
   Future<void> load() => _inTurn(_load);
 
   Future<void> _load() async {
-    final (a, c, f, calls) = await (
+    final (a, c, f, t, calls) = await (
       api.accounts(),
       api.contacts(),
       api.openFollowUps(),
+      api.templates(),
       api.callsSince(dayOf(DateTime.now())),
     ).wait;
     accounts = a.map(Account.fromMap).toList();
@@ -69,6 +71,7 @@ class Crm extends ChangeNotifier {
       for (final row in c) row['id'] as String: Contact.fromMap(row),
     };
     _followUps = f.map(FollowUp.fromMap).toList();
+    templates = t.map(Template.fromMap).toList();
     callsToday = calls;
     loaded = true;
     _changed();
@@ -98,8 +101,6 @@ class Crm extends ChangeNotifier {
   Future<void> importChats(String accountId, List<WaChat> chats) =>
       _inTurn(() => _import(accountId, chats));
 
-  static const _nameless = 'عميل واتساب';
-
   Future<void> _import(String accountId, List<WaChat> chats) async {
     if (!loaded || account(accountId) == null) return;
     final byWaId = <String, Contact>{};
@@ -123,18 +124,13 @@ class Crm extends ChangeNotifier {
           (phone == null ? byTitle[chat.name] : byNumber[phone]);
       if (known != null) {
         final free = known.accountId == null || known.accountId == accountId;
-        final nameless =
-            known.status == Status.inbox &&
-            (known.name == _nameless ||
-                (known.phone != null &&
-                    known.name == localPhone(known.phone!)));
         final better =
             chat.name ??
-            (known.name == _nameless && phone != null
+            (known.name == Contact.noName && phone != null
                 ? localPhone(phone)
                 : null);
         final changes = {
-          if (nameless && better != null && better != known.name)
+          if (known.nameless && better != null && better != known.name)
             'name': better,
           if (known.waId == null && free) ...{
             'wa_id': chat.id,
@@ -149,7 +145,8 @@ class Crm extends ChangeNotifier {
       // The same number can sit in two chats, an old one and a new one.
       if (phone != null && !numbers.add(phone)) continue;
       fresh.add({
-        'name': chat.name ?? (phone == null ? _nameless : localPhone(phone)),
+        'name':
+            chat.name ?? (phone == null ? Contact.noName : localPhone(phone)),
         'phone': phone,
         'account_id': accountId,
         'wa_id': chat.id,
@@ -349,9 +346,80 @@ class Crm extends ChangeNotifier {
     _changed();
   }
 
+  /// Creates the template when [old] is null. New files go up first and
+  /// dropped ones go away last, so a failure never leaves a file missing.
+  Future<void> saveTemplate(
+    Template? old, {
+    required String title,
+    required String? body,
+    required List<TemplateFile> keep,
+    required List<({String name, String mime, Uint8List bytes})> add,
+  }) async {
+    final uploaded = <TemplateFile>[];
+    late final Template saved;
+    try {
+      for (final f in add) {
+        final path = await api.upload(f.name, f.mime, f.bytes);
+        uploaded.add(TemplateFile(path, f.name, f.mime));
+      }
+      final values = {
+        'title': title,
+        'body': body,
+        'files': [
+          for (final f in [...keep, ...uploaded]) f.toMap(),
+        ],
+      };
+      saved = Template.fromMap(
+        old == null
+            ? await api.insert('templates', values)
+            : await api.update('templates', old.id, values),
+      );
+    } catch (_) {
+      _removeFiles(uploaded);
+      rethrow;
+    }
+    templates = old == null
+        ? [...templates, saved]
+        : [for (final t in templates) t.id == old.id ? saved : t];
+    notifyListeners();
+    if (old != null) {
+      _removeFiles([
+        for (final f in old.files)
+          if (!keep.contains(f)) f,
+      ]);
+    }
+  }
+
+  Future<void> deleteTemplate(Template t) async {
+    await api.delete('templates', t.id);
+    templates = templates.where((x) => x.id != t.id).toList();
+    notifyListeners();
+    _removeFiles(t.files);
+  }
+
+  /// Nothing points at these any more; one left behind does no harm.
+  void _removeFiles(List<TemplateFile> files) {
+    if (files.isEmpty) return;
+    api
+        .removeFiles([for (final f in files) f.path])
+        .catchError((Object e) => debugPrint('$e'));
+  }
+
+  final _downloaded = <String, Uint8List>{};
+
+  /// The last few stay in memory: the same price list goes out all day.
+  Future<Uint8List> templateFile(TemplateFile f) async {
+    final bytes = _downloaded.remove(f.path) ?? await api.download(f.path);
+    _downloaded[f.path] = bytes;
+    if (_downloaded.length > 5) _downloaded.remove(_downloaded.keys.first);
+    return bytes;
+  }
+
   void clear() {
     loaded = false;
     accounts = [];
+    templates = [];
+    _downloaded.clear();
     _contacts = {};
     _followUps = [];
     callsToday = 0;

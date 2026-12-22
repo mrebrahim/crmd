@@ -8,6 +8,7 @@ import '../models.dart';
 import '../text_utils.dart';
 import '../wa_hub.dart';
 import 'common.dart';
+import 'templates.dart';
 
 /// The customer's WhatsApp chat, drawn by the app.
 class ChatView extends StatefulWidget {
@@ -82,16 +83,71 @@ class _ChatViewState extends State<ChatView> {
     if (!_failed) _refresh();
   }
 
-  Future<void> _send() async {
+  Future<void> _sendText() async {
     final text = _text.text.trim();
+    if (text.isEmpty) return;
+    if (await _send((s, chatId) => s.send(chatId, text))) _text.clear();
+  }
+
+  Future<void> _sendFiles() async {
+    final List<Attachment> files;
+    try {
+      files = await pickAttachments(context);
+    } catch (e) {
+      debugPrint('$e');
+      if (mounted) toast(context, 'مقدرتش أفتح الملف');
+      return;
+    }
+    if (files.isEmpty || !mounted) return;
+    final names = files.map((f) => f.name).join('\n');
+    if (!await confirm(
+      context,
+      'تبعت لـ ${widget.contact.name}؟\n$names',
+      'ابعت',
+    )) {
+      return;
+    }
+    await _send((s, chatId) async {
+      for (final f in files) {
+        await s.sendFile(chatId, name: f.name, mime: f.mime, bytes: f.bytes);
+      }
+    });
+  }
+
+  Future<void> _sendTemplate() async {
+    final choice = await showSheet<TemplateChoice>(
+      context,
+      const TemplateSheet(),
+    );
+    if (choice == null || !mounted) return;
+    final t = choice.template;
+    if (choice.edit) {
+      _text.text = t.body!;
+      return;
+    }
+    final crm = Scope.read(context);
+    await _send((s, chatId) async {
+      // Everything is at hand before the first message leaves.
+      final files = [for (final f in t.files) (f, await crm.templateFile(f))];
+      if (t.body case final body?) await s.send(chatId, body);
+      for (final (f, bytes) in files) {
+        await s.sendFile(chatId, name: f.name, mime: f.mime, bytes: bytes);
+      }
+    });
+  }
+
+  Future<bool> _send(
+    Future<void> Function(WaSession session, String chatId) action,
+  ) async {
     final link = _hub.chatWith(widget.contact);
-    if (text.isEmpty || link == null || _sending) return;
+    if (link == null || _sending) return false;
     final crm = Scope.read(context);
     final contact = widget.contact;
     setState(() => _sending = true);
+    var ok = false;
     try {
-      await link.session.send(link.chatId, text);
-      _text.clear();
+      await action(link.session, link.chatId);
+      ok = true;
       if (link.session.messages(link.chatId)?.isEmpty ?? true) {
         unawaited(_load());
       }
@@ -103,10 +159,16 @@ class _ChatViewState extends State<ChatView> {
     } catch (e) {
       debugPrint('$e');
       if (mounted) {
-        toast(context, 'مش متأكد إن الرسالة اتبعتت. بص على الشات الأول');
+        toast(
+          context,
+          ok
+              ? 'اتبعتت، بس متسجلتش في المتابعة'
+              : 'مش متأكد إن الرسالة اتبعتت. بص على الشات الأول',
+        );
       }
     }
     if (mounted) setState(() => _sending = false);
+    return ok;
   }
 
   @override
@@ -122,6 +184,7 @@ class _ChatViewState extends State<ChatView> {
     }
     final session = link.session;
     final messages = session.messages(link.chatId);
+    final ready = !_sending && session.status == WaStatus.ready;
     if (messages == null) {
       return Center(
         child: switch (session.status) {
@@ -193,10 +256,20 @@ class _ChatViewState extends State<ChatView> {
         Material(
           color: Theme.of(context).colorScheme.surface,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                IconButton(
+                  tooltip: 'رسايل جاهزة',
+                  icon: const Icon(Icons.bolt),
+                  onPressed: ready ? _sendTemplate : null,
+                ),
+                IconButton(
+                  tooltip: 'ابعت ملف',
+                  icon: const Icon(Icons.attach_file),
+                  onPressed: ready ? _sendFiles : null,
+                ),
                 Expanded(
                   child: TextField(
                     controller: _text,
@@ -218,9 +291,7 @@ class _ChatViewState extends State<ChatView> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.send),
-                  onPressed: _sending || session.status != WaStatus.ready
-                      ? null
-                      : _send,
+                  onPressed: ready ? _sendText : null,
                 ),
               ],
             ),

@@ -6,6 +6,7 @@ import 'accounts_page.dart';
 import 'common.dart';
 import 'contact_form.dart';
 import 'contacts_tab.dart';
+import 'templates.dart';
 import 'today_tab.dart';
 import 'whatsapp_tab.dart';
 
@@ -81,6 +82,14 @@ class _HomePageState extends State<HomePage> {
         appBar: AppBar(
           title: Text(const ['النهارده', 'العملاء', 'واتساب'][_tab]),
           actions: [
+            IconButton(
+              tooltip: 'الرسايل الجاهزة',
+              icon: const Icon(Icons.bolt),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const TemplatesPage()),
+              ),
+            ),
             IconButton(
               tooltip: 'الأكونتات',
               icon: const Icon(Icons.settings_outlined),

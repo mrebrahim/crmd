@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef Row = Map<String, dynamic>;
@@ -6,6 +8,7 @@ typedef Row = Map<String, dynamic>;
 abstract class Api {
   Future<List<Row>> accounts();
   Future<List<Row>> contacts();
+  Future<List<Row>> templates();
   Future<List<Row>> openFollowUps();
   Future<List<Row>> activities(String contactId);
   Future<int> callsSince(DateTime since);
@@ -13,6 +16,11 @@ abstract class Api {
   Future<List<Row>> insertAll(String table, List<Row> rows);
   Future<Row> update(String table, String id, Row row);
   Future<void> delete(String table, String id);
+
+  /// Stores a file and returns where.
+  Future<String> upload(String name, String mime, Uint8List bytes);
+  Future<Uint8List> download(String path);
+  Future<void> removeFiles(List<String> paths);
 }
 
 class SupabaseApi implements Api {
@@ -34,6 +42,10 @@ class SupabaseApi implements Api {
   @override
   Future<List<Row>> accounts() =>
       _db.from('accounts').select().order('created_at');
+
+  @override
+  Future<List<Row>> templates() =>
+      _db.from('templates').select().order('created_at', ascending: true);
 
   @override
   Future<List<Row>> contacts() => _pages(
@@ -84,4 +96,27 @@ class SupabaseApi implements Api {
   @override
   Future<void> delete(String table, String id) =>
       _db.from(table).delete().eq('id', id);
+
+  StorageFileApi get _files => _db.storage.from('templates');
+
+  @override
+  Future<String> upload(String name, String mime, Uint8List bytes) async {
+    // The storage refuses Arabic names, so the path has only the extension.
+    final extension = RegExp(r'\.[A-Za-z0-9]{1,8}$').stringMatch(name) ?? '';
+    final path =
+        '${_db.auth.currentUser!.id}/'
+        '${DateTime.now().microsecondsSinceEpoch}$extension';
+    await _files.uploadBinary(
+      path,
+      bytes,
+      fileOptions: FileOptions(contentType: mime),
+    );
+    return path;
+  }
+
+  @override
+  Future<Uint8List> download(String path) => _files.download(path);
+
+  @override
+  Future<void> removeFiles(List<String> paths) => _files.remove(paths);
 }

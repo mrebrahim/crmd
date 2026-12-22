@@ -34,6 +34,49 @@
     return null;
   }
 
+  // The name people gave themselves often comes only with their messages.
+  const names = new Map();
+  function nameOf(chat) {
+    const c = chat.contact || {};
+    const key = idOf(chat.id);
+    const list = attempt(() => chat.msgs.getModelsArray()) || [];
+    const name = c.name || c.verifiedName || c.pushname || names.get(key)
+      || attempt(() => list.map(nameIn).find(Boolean));
+    if (name) return name;
+    if (!names.has(key)) { names.set(key, null); nameless.push(key); findNames(); }
+    return null;
+  }
+  const nameIn = (m) => {
+    const mine = typeof m.id === 'string' ? m.id.startsWith('true_') : m.id && m.id.fromMe;
+    return !mine && typeof m.notifyName === 'string' && m.notifyName.trim() || null;
+  };
+  // Some lookups never answer; one of them must not hold up the rest.
+  const soon = (ask) => Promise.race([
+    Promise.resolve().then(ask).catch(() => null),
+    new Promise((r) => setTimeout(() => r(null), 5000)),
+  ]);
+  const nameless = [];
+  let finding = false;
+  async function findNames() {
+    if (finding) return;
+    finding = true;
+    while (nameless.length) {
+      const key = nameless.shift();
+      try {
+        const list = await soon(() => WPP.chat.getMessages(key, { count: 15 }));
+        let name = (list || []).map(nameIn).find(Boolean);
+        if (!name) {
+          const entry = await soon(() => WPP.contact.getPnLidEntry(key));
+          const c = (entry && entry.contact) || {};
+          name = c.name || c.verifiedName || c.pushname;
+        }
+        if (name) { names.set(key, name); later(); }
+      } catch (_) {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    finding = false;
+  }
+
   function message(m) {
     if (!m || !m.type || HIDDEN.has(m.type)) return null;
     // The body of a picture or video is its thumbnail, not text.
@@ -61,14 +104,13 @@
     if (wid.user === '0' || me.has(wid.user)) return null;
     const t = chat.t || 0;
     if (t < Date.now() / 1000 - DAYS * 86400) return null;
-    const c = chat.contact || {};
     const list = attempt(() => chat.msgs.getModelsArray()) || [];
     let last = null;
     for (let i = list.length - 1; i >= 0 && !last; i--) last = message(list[i]);
     return {
       id: idOf(wid),
       phone: phoneOf(chat),
-      name: c.name || c.verifiedName || c.pushname || null,
+      name: nameOf(chat),
       t,
       unread: Math.max(0, chat.unreadCount || 0),
       last: last && { fromMe: last.fromMe, kind: last.kind, text: last.text && last.text.slice(0, 120) },
@@ -101,6 +143,7 @@
   }
 
   const chatIdOf = (m) => idOf(attempt(() => m.chat.id)) || idOf(m.id && m.id.remote);
+  const uploads = new Map();
   const urls = new Map();
   async function mediaUrl(id) {
     if (!urls.has(id)) urls.set(id, URL.createObjectURL(await WPP.chat.downloadMedia(id)));
@@ -120,6 +163,18 @@
     async send({ chat, text }) {
       const sent = await WPP.chat.sendTextMessage(chat, text, {
         createChat: true, linkPreview: false, detectMentioned: false,
+      });
+      return { id: sent.id };
+    },
+    async part({ upload, data }) {
+      if (!uploads.has(upload)) uploads.set(upload, []);
+      uploads.get(upload).push(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+    },
+    async file({ chat, upload, name, mime }) {
+      const file = new File(uploads.get(upload) || [], name, { type: mime });
+      uploads.delete(upload);
+      const sent = await WPP.chat.sendFileMessage(chat, file, {
+        type: 'auto-detect', filename: name, mimetype: mime, createChat: true, detectMentioned: false,
       });
       return { id: sent.id };
     },

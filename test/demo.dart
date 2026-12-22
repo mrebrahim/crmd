@@ -1,6 +1,7 @@
 // Runs the app on sample data, without a login:
 //   flutter run -d chrome -t test/demo.dart
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -108,6 +109,13 @@ Future<void> main() async {
           },
       ],
     }),
+  );
+  await crm.saveTemplate(
+    null,
+    title: 'أسعار الباقات',
+    body: 'أهلا بحضرتك، الباقة بتبدأ من 10,750 جنيه.\nhttps://example.com',
+    keep: const [],
+    add: [(name: 'الأسعار.pdf', mime: 'application/pdf', bytes: Uint8List(9))],
   );
   runApp(
     App(

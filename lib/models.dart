@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'text_utils.dart';
+
 enum Status {
   /// Arrived from WhatsApp by itself; nobody looked at it yet.
   inbox('جديد', Color(0xFF0E7490)),
@@ -120,6 +122,12 @@ class Contact {
   final DateTime? lastContactAt;
   final DateTime createdAt;
 
+  static const noName = 'عميل واتساب';
+
+  /// Listed under a stand-in, because WhatsApp did not say the name.
+  bool get nameless =>
+      name == noName || (phone != null && name == localPhone(phone!));
+
   String? text(String field) => map[field]?.toString();
   String? get accountId => text('account_id');
   String? get phone => text('phone');
@@ -158,6 +166,36 @@ class Activity {
       'مكالمة · ${CallOutcome.values.asNameMap()[outcome]?.label ?? outcome}',
     _ => type.label,
   };
+}
+
+class TemplateFile {
+  const TemplateFile(this.path, this.name, this.mime);
+  TemplateFile.fromMap(Map<String, dynamic> m)
+    : this(m['path'] as String, m['name'] as String, m['mime'] as String);
+
+  /// Where the storage keeps it.
+  final String path;
+  final String name;
+  final String mime;
+
+  Map<String, dynamic> toMap() => {'path': path, 'name': name, 'mime': mime};
+}
+
+/// A ready-made message.
+class Template {
+  Template.fromMap(Map<String, dynamic> m)
+    : id = m['id'] as String,
+      title = m['title'] as String,
+      body = m['body'] as String?,
+      files = [
+        for (final f in m['files'] as List)
+          TemplateFile.fromMap(f as Map<String, dynamic>),
+      ];
+
+  final String id;
+  final String title;
+  final String? body;
+  final List<TemplateFile> files;
 }
 
 class FollowUp {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -265,6 +266,77 @@ void main() {
     await t.drag(find.byType(ListView).last, const Offset(0, -800));
     await t.pumpAndSettle();
     expect(find.textContaining('عايزة خصم'), findsOneWidget);
+  });
+
+  testWidgets('a ready-made message goes out with its file, once named', (
+    t,
+  ) async {
+    final session = await link();
+    final file = Uint8List.fromList(List.generate(500000, (i) => i % 251));
+    await crm.saveTemplate(
+      null,
+      title: 'الأسعار',
+      body: 'الباقة بـ 10,750\nhttps://example.com',
+      keep: const [],
+      add: [(name: 'أسعار.pdf', mime: 'application/pdf', bytes: file)],
+    );
+    push(session, [chat('1@lid', '201012345678', null, 1700000000)]);
+    await start(t);
+    await t.tap(find.text('جداد من الواتساب: 1'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('01012345678'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('الاسم مش باين على الواتساب. سجله'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'الاسم'), 'كريم');
+    await t.tap(find.text('حفظ'));
+    await t.pumpAndSettle();
+    expect(crm.contacts.single.name, 'كريم');
+
+    asked.clear();
+    await t.tap(find.byTooltip('رسايل جاهزة'));
+    await t.pumpAndSettle();
+    expect(find.text('أسعار.pdf'), findsOneWidget);
+    await t.tap(find.text('ابعت'));
+    await t.pumpAndSettle();
+    expect(asked.map((a) => a.split(' ').first), [
+      'send',
+      'part',
+      'part',
+      'file',
+    ]);
+    final sent = [
+      for (final a in asked.where((a) => a.startsWith('part')))
+        ...base64Decode((jsonDecode(a.substring(5)) as Map)['data'] as String),
+    ];
+    expect(listEquals(sent, file), isTrue);
+    expect(asked.last, contains('"name":"أسعار.pdf"'));
+  });
+
+  test('editing and deleting a ready-made message cleans up files', () async {
+    final bytes = Uint8List(3);
+    await crm.saveTemplate(
+      null,
+      title: 'أ',
+      body: null,
+      keep: const [],
+      add: [
+        (name: '1.png', mime: 'image/png', bytes: bytes),
+        (name: '2.png', mime: 'image/png', bytes: bytes),
+      ],
+    );
+    final first = crm.templates.single;
+    await crm.saveTemplate(
+      first,
+      title: 'ب',
+      body: 'x',
+      keep: [first.files.last],
+      add: const [],
+    );
+    expect(api.files.keys, [first.files.last.path]);
+    await crm.deleteTemplate(crm.templates.single);
+    expect(api.files, isEmpty);
+    expect(crm.templates, isEmpty);
   });
 
   test('importing chats never doubles or revives a customer', () async {

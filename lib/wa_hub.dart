@@ -186,7 +186,11 @@ class WaSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Object?> _ask(String action, Map<String, Object?> args) async {
+  Future<Object?> _ask(
+    String action,
+    Map<String, Object?> args, {
+    Duration timeout = const Duration(seconds: 45),
+  }) async {
     if (status != WaStatus.ready || run == null) {
       throw const WaFailure('not ready');
     }
@@ -199,7 +203,7 @@ class WaSession extends ChangeNotifier {
         .replaceAll('\u2029', r'\u2029');
     try {
       await run!("__bridge.call($id, '$action', $json)");
-      return await reply.future.timeout(const Duration(seconds: 45));
+      return await reply.future.timeout(timeout);
     } finally {
       _requests.remove(id);
     }
@@ -218,6 +222,30 @@ class WaSession extends ChangeNotifier {
 
   Future<void> send(String chatId, String text) =>
       _ask('send', {'chat': chatId, 'text': text});
+
+  /// The file goes into the page in pieces: one huge script would stall it.
+  Future<void> sendFile(
+    String chatId, {
+    required String name,
+    required String mime,
+    required Uint8List bytes,
+  }) async {
+    const size = 384 * 1024; // divisible by 3, so the pieces join up
+    final upload = _next;
+    for (var i = 0; i < bytes.length; i += size) {
+      final end = i + size < bytes.length ? i + size : bytes.length;
+      await _ask('part', {
+        'upload': upload,
+        'data': base64Encode(Uint8List.sublistView(bytes, i, end)),
+      });
+    }
+    await _ask('file', {
+      'chat': chatId,
+      'upload': upload,
+      'name': name,
+      'mime': mime,
+    }, timeout: const Duration(minutes: 5));
+  }
 
   Future<Uint8List> image(String messageId) async =>
       base64Decode(await _ask('image', {'id': messageId}) as String);
