@@ -1,0 +1,84 @@
+import 'package:sales_crm/api.dart';
+
+/// In-memory stand-in for the database, triggers included.
+class FakeApi implements Api {
+  final tables = <String, List<Row>>{
+    'accounts': [],
+    'contacts': [],
+    'activities': [],
+    'followups': [],
+  };
+  int _id = 0;
+  bool offline = false;
+
+  Future<void> _net() async {
+    if (offline) throw Exception('offline');
+  }
+
+  @override
+  Future<List<Row>> accounts() async {
+    await _net();
+    return [...tables['accounts']!];
+  }
+
+  @override
+  Future<List<Row>> contacts() async => tables['contacts']!.reversed.toList();
+
+  @override
+  Future<List<Row>> openFollowUps() async =>
+      tables['followups']!.where((f) => f['done_at'] == null).toList();
+
+  @override
+  Future<List<Row>> activities(String contactId) async => tables['activities']!
+      .where((a) => a['contact_id'] == contactId)
+      .toList()
+      .reversed
+      .toList();
+
+  @override
+  Future<int> callsSince(DateTime since) async =>
+      tables['activities']!.where((a) => a['type'] == 'call').length;
+
+  @override
+  Future<Row> insert(String table, Row row) async {
+    await _net();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final saved = {
+      if (table == 'contacts') 'status': 'lead',
+      'created_at': now,
+      ...row,
+      'id': '${++_id}',
+    };
+    tables[table]!.add(saved);
+    if (table == 'activities' && !{'note', 'status'}.contains(row['type'])) {
+      _row('contacts', row['contact_id'] as String)['last_contact_at'] = now;
+    }
+    return {...saved};
+  }
+
+  Row _row(String table, String id) =>
+      tables[table]!.firstWhere((r) => r['id'] == id);
+
+  @override
+  Future<Row> update(String table, String id, Row row) async {
+    await _net();
+    final saved = _row(table, id);
+    final before = saved['status'];
+    saved.addAll(row);
+    if (table == 'contacts' && saved['status'] != before) {
+      await insert('activities', {
+        'contact_id': id,
+        'type': 'status',
+        'outcome': saved['status'],
+        'body': null,
+      });
+    }
+    return {...saved};
+  }
+
+  @override
+  Future<void> delete(String table, String id) async {
+    await _net();
+    tables[table]!.removeWhere((r) => r['id'] == id);
+  }
+}

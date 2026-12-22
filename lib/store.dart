@@ -1,0 +1,242 @@
+import 'package:flutter/foundation.dart';
+
+import 'api.dart';
+import 'models.dart';
+import 'reminders.dart';
+import 'text_utils.dart';
+
+/// Everything on screen reads from here; every change goes through here.
+class Crm extends ChangeNotifier {
+  Crm(this.api, this.reminders);
+
+  final Api api;
+  final Reminders reminders;
+
+  bool loaded = false;
+  int callsToday = 0;
+  List<Account> accounts = [];
+  Map<String, Contact> _contacts = {};
+  List<FollowUp> _followUps = [];
+
+  List<Contact> get contacts => _contacts.values.toList();
+  List<FollowUp> get followUps => _followUps;
+
+  Contact? contact(String id) => _contacts[id];
+  Account? account(String? id) => accounts.where((a) => a.id == id).firstOrNull;
+  List<FollowUp> followUpsOf(String contactId) =>
+      _followUps.where((f) => f.contactId == contactId).toList();
+  Contact? byPhone(String phone) =>
+      _contacts.values.where((c) => c.phone == phone).firstOrNull;
+
+  /// Open customers nobody planned a next step for: the ones that get lost.
+  List<Contact> get withoutNextStep {
+    final planned = {for (final f in _followUps) f.contactId};
+    return contacts
+        .where((c) => c.status.isOpen && !planned.contains(c.id))
+        .toList();
+  }
+
+  Future<void> load() async {
+    final (a, c, f, calls) = await (
+      api.accounts(),
+      api.contacts(),
+      api.openFollowUps(),
+      api.callsSince(dayOf(DateTime.now())),
+    ).wait;
+    accounts = a.map(Account.fromMap).toList();
+    _contacts = {
+      for (final row in c) row['id'] as String: Contact.fromMap(row),
+    };
+    _followUps = f.map(FollowUp.fromMap).toList();
+    callsToday = calls;
+    loaded = true;
+    _changed();
+  }
+
+  void _changed() {
+    _followUps.sort((a, b) => a.dueAt.compareTo(b.dueAt));
+    notifyListeners();
+    reminders.sync(_followUps, _contacts);
+  }
+
+  /// Creates the contact when [id] is null.
+  Future<Contact> saveContact(String? id, Row values) async {
+    final row = id == null
+        ? await api.insert('contacts', values)
+        : await api.update('contacts', id, values);
+    final contact = Contact.fromMap(row);
+    _contacts = id == null
+        ? {contact.id: contact, ..._contacts}
+        : {..._contacts, contact.id: contact};
+    _changed();
+    return contact;
+  }
+
+  Future<void> deleteContact(String id) async {
+    await api.delete('contacts', id);
+    _contacts = {..._contacts}..remove(id);
+    _followUps = _followUps.where((f) => f.contactId != id).toList();
+    _changed();
+  }
+
+  Future<List<Activity>> activities(String contactId) async =>
+      (await api.activities(contactId)).map(Activity.fromMap).toList();
+
+  Future<Activity> log(
+    String contactId,
+    ActivityType type, {
+    String? outcome,
+    String? body,
+  }) async {
+    final activity = Activity.fromMap(
+      await api.insert('activities', {
+        'contact_id': contactId,
+        'type': type.name,
+        'outcome': outcome,
+        'body': body,
+      }),
+    );
+    if (type == ActivityType.call) callsToday++;
+    // The database stamps last_contact_at itself; mirror it here.
+    if (type != ActivityType.note && type != ActivityType.status) {
+      if (_contacts[contactId] case final c?) {
+        _contacts[contactId] = Contact.fromMap({
+          ...c.map,
+          'last_contact_at': activity.createdAt.toUtc().toIso8601String(),
+        });
+      }
+    }
+    _changed();
+    return activity;
+  }
+
+  Future<void> updateActivity(
+    String id, {
+    String? outcome,
+    String? body,
+  }) async {
+    await api.update('activities', id, {'outcome': outcome, 'body': body});
+    notifyListeners();
+  }
+
+  Future<void> addFollowUp(
+    String contactId,
+    FollowUpKind kind,
+    DateTime dueAt,
+    String? note,
+  ) async {
+    final row = await api.insert('followups', {
+      'contact_id': contactId,
+      'kind': kind.name,
+      'due_at': dueAt.toUtc().toIso8601String(),
+      'note': note,
+    });
+    _followUps = [..._followUps, FollowUp.fromMap(row)];
+    _changed();
+  }
+
+  Future<void> reschedule(FollowUp f, DateTime dueAt) async {
+    final row = await api.update('followups', f.id, {
+      'due_at': dueAt.toUtc().toIso8601String(),
+    });
+    _followUps = [
+      for (final x in _followUps) x.id == f.id ? FollowUp.fromMap(row) : x,
+    ];
+    _changed();
+  }
+
+  Future<void> completeFollowUp(FollowUp f) async {
+    await api.update('followups', f.id, {
+      'done_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    _followUps = _followUps.where((x) => x.id != f.id).toList();
+    _changed();
+  }
+
+  /// Saves how a step with the customer went: result, comment, status and the
+  /// next step. [activity] is the timeline entry when it is already recorded;
+  /// [followUp] is the reminder being ticked off, if that is how we got here.
+  Future<void> finishStep(
+    Contact contact,
+    FollowUpKind kind, {
+    Activity? activity,
+    FollowUp? followUp,
+    CallOutcome? outcome,
+    String? comment,
+    required Status status,
+    DateTime? nextAt,
+    FollowUpKind nextKind = FollowUpKind.call,
+    String? nextNote,
+  }) async {
+    final due = followUpsOf(contact.id)
+        .where((f) => f.kind == kind && daysFromToday(f.dueAt) <= 0)
+        .toList();
+    // Steps that are safe to repeat go first, so pressing save again after a
+    // dropped connection does not record things twice.
+    if (status != contact.status) {
+      await saveContact(contact.id, {'status': status.name});
+    }
+    if (activity == null) {
+      await log(
+        contact.id,
+        switch (kind) {
+          FollowUpKind.call => ActivityType.call,
+          FollowUpKind.visit => ActivityType.visit,
+          FollowUpKind.meeting => ActivityType.meeting,
+          FollowUpKind.message => ActivityType.note,
+        },
+        outcome: outcome?.name,
+        body: comment ?? (kind == FollowUpKind.message ? 'اتبعتت رسالة' : null),
+      );
+    } else if (outcome != null || comment != null) {
+      await updateActivity(
+        activity.id,
+        outcome: outcome?.name,
+        body: comment ?? activity.body,
+      );
+    }
+    if (nextAt != null) {
+      await addFollowUp(contact.id, nextKind, nextAt, nextNote);
+    }
+    // An unanswered call with nothing new planned stays on today's list.
+    final unreached =
+        kind == FollowUpKind.call && outcome != CallOutcome.answered;
+    final done = {if (!unreached || nextAt != null) ...due, ?followUp};
+    for (final f in done) {
+      await completeFollowUp(f);
+    }
+  }
+
+  Future<void> saveAccount(String? id, Row values) async {
+    final account = Account.fromMap(
+      id == null
+          ? await api.insert('accounts', values)
+          : await api.update('accounts', id, values),
+    );
+    accounts = id == null
+        ? [...accounts, account]
+        : [for (final a in accounts) a.id == id ? account : a];
+    _changed();
+  }
+
+  Future<void> deleteAccount(String id) async {
+    await api.delete('accounts', id);
+    accounts = accounts.where((a) => a.id != id).toList();
+    _contacts = {
+      for (final c in _contacts.values)
+        c.id: c.accountId == id
+            ? Contact.fromMap({...c.map, 'account_id': null})
+            : c,
+    };
+    _changed();
+  }
+
+  void clear() {
+    loaded = false;
+    accounts = [];
+    _contacts = {};
+    _followUps = [];
+    callsToday = 0;
+    _changed();
+  }
+}

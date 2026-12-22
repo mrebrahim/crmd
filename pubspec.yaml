@@ -1,0 +1,31 @@
+name: sales_crm
+description: "Mobile sales CRM: call, message, follow up."
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.4
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  supabase_flutter: ^2.18.6
+  url_launcher: ^6.3.3
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.2
+  intl: ^0.20.3
+  android_intent_plus: ^6.1.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo_400Regular.ttf
+        - asset: assets/fonts/Cairo_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Cairo_700Bold.ttf
+          weight: 700

@@ -1,0 +1,135 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'channels.dart';
+import 'store.dart';
+import 'ui/contact_page.dart';
+import 'ui/home.dart';
+
+class Scope extends InheritedNotifier<Crm> {
+  const Scope({
+    super.key,
+    required Crm crm,
+    required this.launcher,
+    required this.signOut,
+    required super.child,
+  }) : super(notifier: crm);
+
+  final Launcher launcher;
+  final Future<void> Function() signOut;
+
+  /// Rebuilds the caller whenever the data changes.
+  static Crm watch(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<Scope>()!.notifier!;
+
+  static Scope _of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<Scope>()!;
+
+  static Crm read(BuildContext context) => _of(context).notifier!;
+  static Launcher launcherOf(BuildContext context) => _of(context).launcher;
+  static Future<void> Function() signOutOf(BuildContext context) =>
+      _of(context).signOut;
+}
+
+class App extends StatefulWidget {
+  const App({
+    super.key,
+    required this.crm,
+    required this.launcher,
+    required this.onSignOut,
+    required this.gate,
+  });
+
+  final Crm crm;
+  final Launcher launcher;
+  final Future<void> Function() onSignOut;
+
+  /// Decides between the login page and the app itself.
+  final Widget Function(Widget home) gate;
+
+  @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> {
+  final _navigator = GlobalKey<NavigatorState>();
+  String? _tapped;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.crm.addListener(_openTapped);
+    widget.crm.reminders.init((contactId) {
+      _tapped = contactId;
+      _openTapped();
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.crm.removeListener(_openTapped);
+    super.dispose();
+  }
+
+  /// A tapped notification may arrive before the data does.
+  void _openTapped() {
+    final id = _tapped;
+    if (id == null || !widget.crm.loaded) return;
+    _tapped = null;
+    if (widget.crm.contact(id) == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _navigator.currentState?.push(
+        MaterialPageRoute<void>(builder: (_) => ContactPage(id: id)),
+      );
+    });
+  }
+
+  ThemeData _theme(Brightness brightness) {
+    final colors = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF0F766E),
+      brightness: brightness,
+    );
+    return ThemeData(
+      colorScheme: colors,
+      fontFamily: 'Cairo',
+      scaffoldBackgroundColor: colors.surfaceContainerLow,
+      appBarTheme: AppBarTheme(
+        backgroundColor: colors.surfaceContainerLow,
+        titleTextStyle: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: colors.onSurface,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        color: colors.surface,
+      ),
+      inputDecorationTheme: const InputDecorationTheme(
+        border: OutlineInputBorder(),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scope(
+    crm: widget.crm,
+    launcher: widget.launcher,
+    signOut: widget.onSignOut,
+    child: MaterialApp(
+      navigatorKey: _navigator,
+      title: 'Sales CRM',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
+      home: widget.gate(const HomePage()),
+    ),
+  );
+}

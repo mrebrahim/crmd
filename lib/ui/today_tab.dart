@@ -1,0 +1,207 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../app.dart';
+import '../models.dart';
+import '../store.dart';
+import '../text_utils.dart';
+import 'common.dart';
+import 'result_sheet.dart';
+
+class TodayTab extends StatelessWidget {
+  const TodayTab({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final crm = Scope.watch(context);
+    final now = DateTime.now();
+    final late = <FollowUp>[], today = <FollowUp>[], next = <FollowUp>[];
+    for (final f in crm.followUps) {
+      if (f.dueAt.isBefore(now)) {
+        late.add(f);
+      } else if (daysFromToday(f.dueAt) == 0) {
+        today.add(f);
+      } else if (daysFromToday(f.dueAt) <= 7) {
+        next.add(f);
+      }
+    }
+    final forgotten = crm.withoutNextStep;
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+      children: [
+        Text(
+          'اتصلت النهارده: ${crm.callsToday}  ·  فاضل: ${late.length + today.length}',
+        ),
+        if (crm.contacts.isEmpty)
+          const EmptyState(
+            Icons.person_add_alt,
+            'سجل أول عميل، وحدد هتكلمه إمتى، وأنا أفكرك بيه.',
+          )
+        else if (late.isEmpty && today.isEmpty)
+          const EmptyState(Icons.check_circle_outline, 'مفيش حاجة عليك دلوقتي'),
+        ..._section(
+          crm,
+          'فات معادها',
+          late,
+          Theme.of(context).colorScheme.error,
+        ),
+        ..._section(crm, 'النهارده', today),
+        ..._section(crm, 'الأسبوع ده', next),
+        if (forgotten.isNotEmpty) ...[
+          SectionTitle('من غير خطوة جاية (${forgotten.length})'),
+          for (final c in forgotten.take(20))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  title: Text(c.name),
+                  subtitle: Text(
+                    c.lastContactAt == null
+                        ? 'لسه متكلمتوش'
+                        : 'آخر تواصل ${formatWhen(c.lastContactAt!)}',
+                  ),
+                  trailing: TextButton(
+                    onPressed: () =>
+                        showSheet<void>(context, FollowUpSheet(contact: c)),
+                    child: const Text('حدد معاد'),
+                  ),
+                  onTap: () => openContact(context, c.id),
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _section(
+    Crm crm,
+    String title,
+    List<FollowUp> items, [
+    Color? color,
+  ]) => [
+    if (items.isNotEmpty)
+      SectionTitle('$title (${items.length})', color: color),
+    for (final f in items)
+      if (crm.contact(f.contactId) case final contact?)
+        Padding(
+          key: ValueKey(f.id),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: FollowUpCard(followUp: f, contact: contact),
+        ),
+  ];
+}
+
+class FollowUpCard extends StatelessWidget {
+  const FollowUpCard({
+    super.key,
+    required this.followUp,
+    required this.contact,
+    this.showContact = true,
+  });
+  final FollowUp followUp;
+  final Contact contact;
+  final bool showContact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final overdue = followUp.dueAt.isBefore(DateTime.now());
+    final account = Scope.watch(context).account(contact.accountId);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: showContact ? () => openContact(context, contact.id) : null,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(followUp.kind.icon, size: 20, color: colors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      showContact
+                          ? '${followUp.kind.verb} ${contact.name}'
+                          : followUp.kind.label,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                formatWhen(followUp.dueAt),
+                style: TextStyle(color: overdue ? colors.error : null),
+              ),
+              if (followUp.note != null)
+                Text(
+                  followUp.note!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colors.onSurfaceVariant),
+                ),
+              if (showContact)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Wrap(
+                    spacing: 6,
+                    children: [
+                      StatusBadge(contact.status),
+                      if (account != null) AccountBadge(account),
+                    ],
+                  ),
+                ),
+              Row(
+                children: [
+                  if (contact.phone != null)
+                    TextButton.icon(
+                      onPressed: () => callContact(context, contact),
+                      icon: const Icon(Icons.call),
+                      label: const Text('اتصل'),
+                    ),
+                  TextButton.icon(
+                    onPressed: () => messageContact(context, contact),
+                    icon: const Icon(Icons.chat_outlined),
+                    label: const Text('رسالة'),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'أجل المعاد',
+                    icon: const Icon(Icons.schedule),
+                    onPressed: () async {
+                      final at = await pickDateTime(context, followUp.dueAt);
+                      if (at == null || !context.mounted) return;
+                      await attempt(
+                        context,
+                        () => Scope.read(context).reschedule(followUp, at),
+                      );
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'خلصت',
+                    icon: const Icon(Icons.check_circle_outline),
+                    onPressed: () => showSheet<void>(
+                      context,
+                      ResultSheet(
+                        contact: contact,
+                        kind: followUp.kind,
+                        followUp: followUp,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

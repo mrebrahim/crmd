@@ -1,0 +1,35 @@
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'api.dart';
+import 'app.dart';
+import 'channels.dart';
+import 'config.dart';
+import 'reminders.dart';
+import 'store.dart';
+import 'ui/login.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('ar');
+  await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
+  final crm = Crm(SupabaseApi(), Reminders());
+  runApp(
+    App(
+      crm: crm,
+      launcher: Launcher(),
+      onSignOut: () async {
+        crm.clear();
+        await Supabase.instance.client.auth.signOut();
+      },
+      gate: (home) => StreamBuilder<AuthState>(
+        stream: Supabase.instance.client.auth.onAuthStateChange,
+        builder: (context, _) =>
+            Supabase.instance.client.auth.currentSession == null
+            ? const LoginPage()
+            : home,
+      ),
+    ),
+  );
+}

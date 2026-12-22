@@ -1,0 +1,128 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _signUp = false;
+  bool _busy = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (!email.contains('@') || password.length < 6) {
+      setState(() => _message = 'اكتب إيميل صح وكلمة سر 6 حروف أو أكتر');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final auth = Supabase.instance.client.auth;
+    String? message;
+    try {
+      if (_signUp) {
+        final r = await auth.signUp(email: email, password: password);
+        if (r.session == null) {
+          message =
+              'بعتنالك إيميل تأكيد. دوس على اللينك اللي فيه، وارجع اعمل دخول.';
+          _signUp = false;
+        }
+      } else {
+        await auth.signInWithPassword(email: email, password: password);
+      }
+    } on AuthException catch (e) {
+      message = switch (e.code) {
+        'invalid_credentials' => 'الإيميل أو كلمة السر غلط',
+        'email_not_confirmed' => 'أكد الإيميل الأول من الرسالة اللي وصلتك',
+        'user_already_exists' => 'الإيميل ده ليه حساب. اعمل دخول',
+        _ => e.message,
+      };
+    } catch (_) {
+      message = 'مفيش اتصال. اتأكد من النت وجرب تاني';
+    }
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _message = message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: AutofillGroup(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Sales CRM',
+                    style: Theme.of(context).textTheme.headlineMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const Text('عملاءك ومواعيدك في مكان واحد'),
+                  const SizedBox(height: 28),
+                  TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    textDirection: TextDirection.ltr,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: const InputDecoration(labelText: 'الإيميل'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _password,
+                    obscureText: true,
+                    textDirection: TextDirection.ltr,
+                    autofillHints: const [AutofillHints.password],
+                    onSubmitted: (_) => _submit(),
+                    decoration: const InputDecoration(labelText: 'كلمة السر'),
+                  ),
+                  if (_message != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_message!),
+                  ],
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    child: Text(_signUp ? 'اعمل حساب' : 'دخول'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _signUp = !_signUp;
+                      _message = null;
+                    }),
+                    child: Text(
+                      _signUp ? 'عندي حساب، دخول' : 'أول مرة؟ اعمل حساب',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

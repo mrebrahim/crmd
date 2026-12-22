@@ -1,0 +1,28 @@
+workflows:
+  android:
+    name: Android APK
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      flutter: 3.50.4
+      # Upload the keystore under this reference name in
+      # Codemagic > Team settings > Code signing identities > Android keystores.
+      # The same key on every build is what lets a new APK install over the old one.
+      android_signing:
+        - crm_keystore
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+    scripts:
+      - name: Get packages
+        script: flutter pub get
+      - name: Analyze
+        script: flutter analyze
+      - name: Test
+        script: flutter test
+      - name: Build APK
+        script: flutter build apk --release --build-number=$PROJECT_BUILD_NUMBER
+    artifacts:
+      - build/app/outputs/flutter-apk/app-release.apk

@@ -1,0 +1,160 @@
+import 'package:material_ui/material_ui.dart';
+
+enum Status {
+  lead('Lead', Color(0xFF2563EB)),
+  qualified('Qualified', Color(0xFFB7860B)),
+  negotiation('Negotiation', Color(0xFFEA580C)),
+  meeting('Meeting', Color(0xFF7C3AED)),
+  closed('Closed', Color(0xFF15803D)),
+  lost('Lost', Color(0xFFDC2626));
+
+  const Status(this.label, this.color);
+  final String label;
+  final Color color;
+
+  bool get isOpen => this != closed && this != lost;
+}
+
+/// A planned next step with a customer.
+enum FollowUpKind {
+  call('مكالمة', 'اتصل بـ', Icons.call),
+  message('رسالة', 'ابعت رسالة لـ', Icons.chat),
+  visit('زيارة', 'زور', Icons.directions_walk),
+  meeting('ميتنج', 'ميتنج مع', Icons.groups);
+
+  const FollowUpKind(this.label, this.verb, this.icon);
+  final String label;
+  final String verb;
+  final IconData icon;
+}
+
+enum ActivityType {
+  call('مكالمة', Icons.call),
+  whatsapp('واتساب', Icons.chat),
+  messenger('ماسنجر', Icons.forum),
+  instagram('انستجرام', Icons.camera_alt),
+  tiktok('تيك توك', Icons.music_note),
+  visit('زيارة', Icons.directions_walk),
+  meeting('ميتنج', Icons.groups),
+  note('كومنت', Icons.notes),
+  status('تغيير الحالة', Icons.flag);
+
+  const ActivityType(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+enum CallOutcome {
+  answered('رد'),
+  noAnswer('مردش'),
+  busy('مشغول'),
+  off('مقفول'),
+  wrongNumber('رقم غلط');
+
+  const CallOutcome(this.label);
+  final String label;
+}
+
+/// Which WhatsApp app a sales line lives in.
+enum WhatsAppApp {
+  any('حسب الموبايل'),
+  personal('واتساب العادي'),
+  business('واتساب بيزنس');
+
+  const WhatsAppApp(this.label);
+  final String label;
+}
+
+const sources = [
+  'واتساب',
+  'ماسنجر',
+  'انستجرام',
+  'تيك توك',
+  'فيسبوك',
+  'جوجل',
+  'زيارة ميدانية',
+  'ترشيح',
+  'تاني',
+];
+
+DateTime? _date(Object? v) =>
+    v == null ? null : DateTime.parse(v as String).toLocal();
+
+/// One line of business (courses, services, ...), each with its own WhatsApp.
+class Account {
+  Account.fromMap(Map<String, dynamic> m)
+    : id = m['id'] as String,
+      name = m['name'] as String,
+      color = Color(m['color'] as int),
+      whatsApp = WhatsAppApp.values.byName(m['whatsapp_app'] as String);
+
+  final String id;
+  final String name;
+  final Color color;
+  final WhatsAppApp whatsApp;
+}
+
+class Contact {
+  Contact.fromMap(this.map)
+    : id = map['id'] as String,
+      name = map['name'] as String,
+      status = Status.values.byName(map['status'] as String),
+      lastContactAt = _date(map['last_contact_at']),
+      createdAt = _date(map['created_at'])!;
+
+  final Map<String, dynamic> map;
+  final String id;
+  final String name;
+  final Status status;
+  final DateTime? lastContactAt;
+  final DateTime createdAt;
+
+  String? text(String field) => map[field]?.toString();
+  String? get accountId => text('account_id');
+  String? get phone => text('phone');
+  String? get job => text('job');
+  String? get company => text('company');
+  String? get messenger => text('messenger');
+  String? get instagram => text('instagram');
+  String? get tiktok => text('tiktok');
+
+  String get subtitle => [?job, ?company].join(' · ');
+}
+
+class Activity {
+  Activity.fromMap(Map<String, dynamic> m)
+    : id = m['id'] as String,
+      type = ActivityType.values.byName(m['type'] as String),
+      outcome = m['outcome'] as String?,
+      body = m['body'] as String?,
+      createdAt = _date(m['created_at'])!;
+
+  final String id;
+  final ActivityType type;
+  final String? outcome;
+  final String? body;
+  final DateTime createdAt;
+
+  String get title => switch (type) {
+    ActivityType.status =>
+      'الحالة بقت ${Status.values.asNameMap()[outcome]?.label ?? outcome}',
+    ActivityType.call when outcome != null =>
+      'مكالمة · ${CallOutcome.values.asNameMap()[outcome]?.label ?? outcome}',
+    _ => type.label,
+  };
+}
+
+class FollowUp {
+  FollowUp.fromMap(Map<String, dynamic> m)
+    : id = m['id'] as String,
+      contactId = m['contact_id'] as String,
+      kind = FollowUpKind.values.byName(m['kind'] as String),
+      dueAt = _date(m['due_at'])!,
+      note = m['note'] as String?;
+
+  final String id;
+  final String contactId;
+  final FollowUpKind kind;
+  final DateTime dueAt;
+  final String? note;
+}

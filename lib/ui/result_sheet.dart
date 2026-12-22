@@ -1,0 +1,181 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../app.dart';
+import '../models.dart';
+import 'common.dart';
+import 'next_step.dart';
+
+/// "How did it go?": result, comment, status and next step in one place.
+class ResultSheet extends StatefulWidget {
+  const ResultSheet({
+    super.key,
+    required this.contact,
+    required this.kind,
+    this.activity,
+    this.followUp,
+  });
+  final Contact contact;
+  final FollowUpKind kind;
+  final Activity? activity;
+  final FollowUp? followUp;
+
+  @override
+  State<ResultSheet> createState() => _ResultSheetState();
+}
+
+class _ResultSheetState extends State<ResultSheet> {
+  final _comment = TextEditingController();
+  late Status _status = widget.contact.status;
+  CallOutcome? _outcome;
+  NextStep _next = const NextStep();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final comment = _comment.text.trim();
+    final ok = await attempt(
+      context,
+      () => Scope.read(context).finishStep(
+        widget.contact,
+        widget.kind,
+        activity: widget.activity,
+        followUp: widget.followUp,
+        outcome: _outcome,
+        comment: comment.isEmpty ? null : comment,
+        status: _status,
+        nextAt: _next.at,
+        nextKind: _next.kind,
+        nextNote: comment.isEmpty ? null : comment,
+      ),
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context);
+    } else {
+      setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        '${widget.kind.label} ${widget.contact.name}: حصل إيه؟',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      if (widget.kind == FollowUpKind.call) ...[
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final o in CallOutcome.values)
+              ChoiceChip(
+                label: Text(o.label),
+                selected: _outcome == o,
+                onSelected: (_) => setState(() {
+                  _outcome = o;
+                  // Not reached: suggest trying again tomorrow.
+                  if (_next.at == null &&
+                      (o == CallOutcome.noAnswer ||
+                          o == CallOutcome.busy ||
+                          o == CallOutcome.off)) {
+                    _next = NextStep(
+                      kind: _next.kind,
+                      at: NextStepPicker.inDays(1),
+                    );
+                  }
+                }),
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: 12),
+      TextField(
+        controller: _comment,
+        minLines: 2,
+        maxLines: 5,
+        decoration: const InputDecoration(labelText: 'الكومنت'),
+      ),
+      const SectionTitle('الحالة'),
+      StatusPicker(
+        value: _status,
+        onChanged: (s) => setState(() => _status = s),
+      ),
+      const SectionTitle('الخطوة الجاية'),
+      NextStepPicker(value: _next, onChanged: (n) => setState(() => _next = n)),
+      const SizedBox(height: 16),
+      FilledButton(onPressed: _saving ? null : _save, child: const Text('حفظ')),
+    ],
+  );
+}
+
+/// Plans a follow-up without having talked to the customer.
+class FollowUpSheet extends StatefulWidget {
+  const FollowUpSheet({super.key, required this.contact});
+  final Contact contact;
+
+  @override
+  State<FollowUpSheet> createState() => _FollowUpSheetState();
+}
+
+class _FollowUpSheetState extends State<FollowUpSheet> {
+  final _note = TextEditingController();
+  NextStep _next = const NextStep();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final note = _note.text.trim();
+    final ok = await attempt(
+      context,
+      () => Scope.read(context).addFollowUp(
+        widget.contact.id,
+        _next.kind,
+        _next.at!,
+        note.isEmpty ? null : note,
+      ),
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context);
+    } else {
+      setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        'الخطوة الجاية مع ${widget.contact.name}',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const SizedBox(height: 12),
+      NextStepPicker(value: _next, onChanged: (n) => setState(() => _next = n)),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _note,
+        decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)'),
+      ),
+      const SizedBox(height: 16),
+      FilledButton(
+        onPressed: _saving || _next.at == null ? null : _save,
+        child: const Text('حفظ'),
+      ),
+    ],
+  );
+}
