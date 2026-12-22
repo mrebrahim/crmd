@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -124,7 +124,7 @@ class _ChatViewState extends State<ChatView> {
   Future<void> _sendText() async {
     final text = _text.text.trim();
     if (text.isEmpty) return;
-    if (await _send((s, chatId) => s.send(chatId, text))) _text.clear();
+    if (await _send((s, chatId) => s.send(chatId, text), text)) _text.clear();
   }
 
   Future<void> _sendFiles() async {
@@ -171,12 +171,13 @@ class _ChatViewState extends State<ChatView> {
       for (final (f, bytes) in files) {
         await s.sendFile(chatId, name: f.name, mime: f.mime, bytes: bytes);
       }
-    });
+    }, t.body);
   }
 
   Future<bool> _send(
-    Future<void> Function(ChatSession session, String chatId) action,
-  ) async {
+    Future<void> Function(ChatSession session, String chatId) action, [
+    String? text,
+  ]) async {
     final link = _link;
     if (link == null || _sending) return false;
     final crm = Scope.read(context);
@@ -196,7 +197,12 @@ class _ChatViewState extends State<ChatView> {
       }
     } catch (e) {
       debugPrint('$e');
-      if (mounted) {
+      if (!mounted) return ok;
+      if (link.session case final MetaSession s
+          when !ok && e is ChatFailure && e.elsewhere) {
+        setState(() => _sending = false);
+        await _replyElsewhere(s.inbox(link.chatId), e.message, text);
+      } else {
         toast(
           context,
           ok
@@ -209,6 +215,25 @@ class _ChatViewState extends State<ChatView> {
     }
     if (mounted) setState(() => _sending = false);
     return ok;
+  }
+
+  /// Meta refused the app, not the Page: its own inbox still takes the reply.
+  Future<void> _replyElsewhere(Uri inbox, String why, String? text) async {
+    final name = widget.contact.name;
+    final yes = await confirm(
+      context,
+      '$why\n\nتقدر ترد دلوقتي من صندوق رسايل الصفحة: '
+      '${text == null ? '' : 'هنسخلك الرد، و'}افتح شات $name هناك'
+      '${text == null ? '' : ' والصقه'}.',
+      text == null ? 'افتح الرسايل' : 'انسخ وافتح',
+    );
+    if (!yes || !mounted) return;
+    if (text != null) await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    await attempt(
+      context,
+      () => launchUrl(inbox, mode: LaunchMode.externalApplication),
+    );
   }
 
   @override

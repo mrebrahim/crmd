@@ -124,8 +124,11 @@ abstract class ChatSession extends ChangeNotifier {
 
 /// Something that went wrong and can be said to the user as it is.
 class ChatFailure implements Exception {
-  const ChatFailure(this.message);
+  const ChatFailure(this.message, {this.elsewhere = false});
   final String message;
+
+  /// Refused here, though the same reply can go out from Meta's own inbox.
+  final bool elsewhere;
 
   @override
   String toString() => message;

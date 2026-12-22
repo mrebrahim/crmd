@@ -1,7 +1,7 @@
 // Talks to Meta's Graph API for the user's own Pages. No storage in here, so
 // it runs in tests with a made-up Meta: node --test supabase/functions/meta/
 
-const GRAPH = "https://graph.facebook.com/v23.0";
+const GRAPH = "https://graph.facebook.com";
 const DAYS = 90;
 
 export type Platform = "messenger" | "instagram";
@@ -38,8 +38,9 @@ export async function graph(
   path: string,
   params: Record<string, string> = {},
   body?: Json,
+  version = "v23.0",
 ): Promise<Json> {
-  const url = `${GRAPH}/${path}?${new URLSearchParams(params)}`;
+  const url = `${GRAPH}/${version}/${path}?${new URLSearchParams(params)}`;
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
     // In a header, so the token never lands in a logged address.
@@ -132,6 +133,7 @@ export async function chats(page: Page, platform: Platform, deep: boolean) {
         { limit: "25", fields: plain },
       ]
       : []),
+    { platform, limit: "10", fields: plain, version: "v27.0" },
   ];
   const key = `${page.page_id} ${platform}`;
   const past = remembered.get(key);
@@ -142,10 +144,14 @@ export async function chats(page: Page, platform: Platform, deep: boolean) {
   const ask = async () => {
     while (true) {
       try {
-        const answer = await graph(page.token, `${page.page_id}/conversations`, {
-          ...ways[way],
-          ...(after && { after }),
-        });
+        const { version, ...params } = ways[way];
+        const answer = await graph(
+          page.token,
+          `${page.page_id}/conversations`,
+          { ...params, ...(after && { after }) },
+          undefined,
+          version,
+        );
         remembered.set(key, { way, message: "" });
         return answer;
       } catch (e) {

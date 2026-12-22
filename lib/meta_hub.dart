@@ -14,7 +14,9 @@ String metaProblem(String code, String? message) => switch (code) {
   'window' =>
     'فات أكتر من 24 ساعة على آخر رسالة من العميل، وميتا مش بتسمح بالرد من هنا',
   'permission' =>
-    'ميتا رفضت: التطبيق بتاعك ناقصه صلاحية${message == null ? '' : '\n$message'}',
+    'ميتا لسه مش سامحة لتطبيقك يكلم العملاء. لازم التطبيق يبقى Live '
+        'وياخد موافقة pages_messaging'
+        '${message == null ? '' : '\n$message'}',
   'again' => 'ميتا مش بترد على الصفحة دي دلوقتي. هجرب تاني لوحدي',
   'busy' => 'ميتا بتقول الطلبات كتير. هجرب تاني بعد شوية',
   'unreachable' => 'العميل ده مش متاح ليه رسايل دلوقتي',
@@ -45,6 +47,13 @@ class MetaSession extends ChatSession {
   ActivityType typeOf(String chatId) => chatId.startsWith('instagram:')
       ? ActivityType.instagram
       : ActivityType.messenger;
+
+  /// The Page's inbox at Meta, where replying always works.
+  Uri inbox(String chatId) => Uri.https(
+    'business.facebook.com',
+    '/latest/inbox/all',
+    {'asset_id': page.id},
+  );
 
   /// Asks for what is new. Meta counts requests, so not too often.
   Future<void> look() async {

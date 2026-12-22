@@ -135,6 +135,7 @@ class SupabaseApi implements Api {
       if (e.details case {'code': final String code}) {
         throw ChatFailure(
           metaProblem(code, (e.details as Map)['message'] as String?),
+          elsewhere: code == 'permission' || code == 'window',
         );
       }
       rethrow;

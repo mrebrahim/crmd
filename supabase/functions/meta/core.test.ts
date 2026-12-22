@@ -62,10 +62,12 @@ test("a Page that refuses is asked in other ways, then left alone", async () => 
   await meta.chats(page, "messenger", false);
   assert.equal(calls[0].url.searchParams.get("fields"), "updated_time");
   meta.remembered.clear();
-  answer(no, no, no, no, no, no, no);
+  answer(no, no, no, no, no, no, no, no);
   await assert.rejects(meta.chats(page, "messenger", false), { code: "again" });
   await assert.rejects(meta.chats(page, "messenger", false), { code: "again" });
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 8);
+  assert.match(calls[7].url.pathname, /^\/v27/);
+  assert.match(calls[0].url.pathname, /^\/v23/);
   meta.remembered.clear();
 });
 

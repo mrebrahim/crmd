@@ -374,6 +374,7 @@ void main() {
         },
         'send' when '${body['text']}'.contains('متأخر') => throw ChatFailure(
           metaProblem('window', null),
+          elsewhere: true,
         ),
         _ => <String, dynamic>{},
       };
@@ -449,6 +450,9 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
     expect(find.textContaining('24 ساعة'), findsOneWidget);
+    expect(find.text('انسخ وافتح'), findsOneWidget);
+    await t.tap(find.text('إلغاء'));
+    await t.pumpAndSettle();
     expect(find.text('رد متأخر'), findsOneWidget);
     await t.pumpAndSettle(const Duration(seconds: 1));
     meta.pause();
