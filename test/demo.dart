@@ -70,7 +70,15 @@ Future<void> main() async {
     'name': 'صفحة تجريبية',
     'instagram': 'demo.page',
     'account_id': crm.accounts[1].id,
+    'active': true,
   });
+  for (final i in [2, 3]) {
+    api.tables['meta_pages']!.add({
+      'page_id': '$i',
+      'name': 'صفحة عميل $i',
+      'active': false,
+    });
+  }
   final seconds = now.millisecondsSinceEpoch ~/ 1000;
   api.onMeta = (body) async => switch (body['action']) {
     'chats' => {

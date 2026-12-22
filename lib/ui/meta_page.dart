@@ -47,7 +47,7 @@ class _MetaPagesPageState extends State<MetaPagesPage> {
             '(Assign assets) واعمل توكن جديد.';
       } else {
         _token.clear();
-        if (mounted) toast(context, 'اتربط. الرسايل بتتسحب دلوقتي');
+        if (mounted) toast(context, 'اتربط. شغّل الصفحات اللي عايزها');
       }
     } on ChatFailure catch (e) {
       _error = e.message;
@@ -58,11 +58,36 @@ class _MetaPagesPageState extends State<MetaPagesPage> {
     if (mounted) setState(() => _busy = false);
   }
 
+  /// Turning a Page off can also take back the customers it brought in.
+  Future<void> _toggle(MetaPage page, bool on) async {
+    final crm = Scope.read(context);
+    if (!await attempt(context, () => crm.setPageActive(page, on))) return;
+    if (on || !mounted) return;
+    final count = crm.untouchedOf(page);
+    if (count == 0) return;
+    if (!await confirm(
+      context,
+      '${page.name} اتقفلت. تشيل كمان العملاء الجداد اللي دخلوا منها '
+          '($count)؟ أي حد قيّمته أو كلمته أو كتبت عليه كومنت هيفضل موجود، '
+          'والشاتات نفسها مش بتتمسح من فيسبوك.',
+      'شيلهم',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    var removed = 0;
+    final ok = await attempt(
+      context,
+      () async => removed = await crm.removeUntouched(page),
+    );
+    if (ok && mounted) toast(context, 'اتشال $removed عميل');
+  }
+
   Future<void> _unlink(MetaPage page) async {
     if (!await confirm(
       context,
-      'تفك ربط ${page.name}؟ العملاء هيفضلوا موجودين.',
-      'فك الربط',
+      'تشيل ${page.name} من القايمة؟ عشان ترجعها هتحتاج تلصق التوكن تاني.',
+      'شيلها',
     )) {
       return;
     }
@@ -81,7 +106,14 @@ class _MetaPagesPageState extends State<MetaPagesPage> {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            for (final p in pages)
+            if (pages.isNotEmpty)
+              const Text('شغّل الصفحات اللي عايز عملاءها بس.'),
+            const SizedBox(height: 8),
+            // The chosen ones on top.
+            for (final p in [
+              ...pages.where((p) => p.active),
+              ...pages.where((p) => !p.active),
+            ])
               _page(p, meta.sessions.where((s) => s.page.id == p.id)),
             SectionTitle(pages.isEmpty ? 'اربط صفحتك' : 'اربط تاني'),
             TextField(
@@ -167,49 +199,55 @@ class _MetaPagesPageState extends State<MetaPagesPage> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'فك الربط',
-                    icon: const Icon(Icons.link_off),
-                    onPressed: () => _unlink(p),
-                  ),
+                  Switch(value: p.active, onChanged: (on) => _toggle(p, on)),
                 ],
               ),
-              for (final (platform, label) in [
-                ('messenger', 'ماسنجر'),
-                if (p.instagram != null)
-                  ('instagram', 'انستجرام ${p.instagram}'),
-              ])
-                Text(switch (session?.status) {
-                  _ when problems[platform] != null =>
-                    '$label: ${problems[platform]}',
-                  LinkStatus.ready => '$label: شغال',
-                  LinkStatus.failed => '$label: ${session?.error}',
-                  _ => '$label: بسحب الرسايل',
-                }),
-              if (p.instagram == null)
-                const Text('انستجرام مش مربوط بالصفحة دي على فيسبوك.'),
-              if (session?.status == LinkStatus.failed || problems.isNotEmpty)
-                TextButton(
-                  onPressed: session?.retry,
-                  child: const Text('جرب تاني'),
-                ),
-              if (crm.accounts.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                const Text('عملاء الصفحة دي تبع:'),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final a in crm.accounts)
-                      ChoiceChip(
-                        label: Text(a.name),
-                        selected: p.accountId == a.id,
-                        onSelected: (on) => attempt(
-                          context,
-                          () => crm.setPageAccount(p, on ? a.id : null),
+              if (!p.active)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: () => _unlink(p),
+                    child: const Text('شيلها من القايمة'),
+                  ),
+                )
+              else ...[
+                for (final (platform, label) in [
+                  ('messenger', 'ماسنجر'),
+                  if (p.instagram != null)
+                    ('instagram', 'انستجرام ${p.instagram}'),
+                ])
+                  Text(switch (session?.status) {
+                    _ when problems[platform] != null =>
+                      '$label: ${problems[platform]}',
+                    LinkStatus.ready => '$label: شغال',
+                    LinkStatus.failed => '$label: ${session?.error}',
+                    _ => '$label: بسحب الرسايل',
+                  }),
+                if (p.instagram == null)
+                  const Text('انستجرام مش مربوط بالصفحة دي على فيسبوك.'),
+                if (session?.status == LinkStatus.failed || problems.isNotEmpty)
+                  TextButton(
+                    onPressed: session?.retry,
+                    child: const Text('جرب تاني'),
+                  ),
+                if (crm.accounts.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Text('عملاء الصفحة دي تبع:'),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final a in crm.accounts)
+                        ChoiceChip(
+                          label: Text(a.name),
+                          selected: p.accountId == a.id,
+                          onSelected: (on) => attempt(
+                            context,
+                            () => crm.setPageAccount(p, on ? a.id : null),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ],
             ],
           ),

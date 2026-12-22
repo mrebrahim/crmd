@@ -178,7 +178,9 @@ class Crm extends ChangeNotifier {
   /// The same for the chats of a Page.
   Future<void> importMetaChats(MetaPage page, List<Chat> chats) =>
       _inTurn(() async {
-        if (!loaded || metaPages.every((p) => p.id != page.id)) return;
+        if (!loaded || metaPages.every((p) => p.id != page.id || !p.active)) {
+          return;
+        }
         final known = {
           for (final c in _contacts.values)
             if (c.metaPage == page.id) c.metaId: c,
@@ -227,6 +229,37 @@ class Crm extends ChangeNotifier {
         if (c.waId == null) await saveContact(c.id, {'account_id': accountId});
       }
     }
+  }
+
+  Future<void> setPageActive(MetaPage page, bool active) async {
+    await api.updateMetaPage(page.id, {'active': active});
+    await loadMetaPages();
+  }
+
+  /// Takes its turn, so an import that is still running cannot undo it.
+  Future<int> removeUntouched(MetaPage page) async {
+    var count = 0;
+    await _inTurn(() async {
+      count = await api.removeUntouched(page.id);
+      await _load();
+    });
+    return count;
+  }
+
+  /// The new customers of [page] nobody worked on, as far as is known here.
+  int untouchedOf(MetaPage page) {
+    final planned = {for (final f in _followUps) f.contactId};
+    return _contacts.values
+        .where(
+          (c) =>
+              c.metaPage == page.id &&
+              c.status == Status.inbox &&
+              c.lastContactAt == null &&
+              c.phone == null &&
+              c.waId == null &&
+              !planned.contains(c.id),
+        )
+        .length;
   }
 
   /// The customers stay; only the chats stop coming.

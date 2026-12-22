@@ -356,6 +356,7 @@ void main() {
             'name': 'بوند',
             'instagram': 'bond',
             'account_id': null,
+            'active': false,
           });
           return {'pages': 1};
         }(),
@@ -403,6 +404,10 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'TOKEN');
     await t.tap(find.text('اربط'));
+    await t.pumpAndSettle();
+    // Nothing comes in before the Page is chosen.
+    expect(crm.contacts, isEmpty);
+    await t.tap(find.byType(Switch));
     await t.pumpAndSettle();
     expect(find.text('ماسنجر: شغال'), findsOneWidget);
     // Until the note at the bottom is gone.
@@ -456,6 +461,7 @@ void main() {
       await crm.load();
       await crm.saveContact(null, {'name': 'سارة علي', 'instagram': 'sara'});
       await meta.connect('TOKEN');
+      await crm.setPageActive(crm.metaPages.single, true);
       await pumpEventQueue();
       expect(crm.contacts.single.name, 'سارة علي');
       expect(crm.contacts.single.metaId, 'instagram:5');
@@ -468,6 +474,33 @@ void main() {
       expect(crm.contacts, hasLength(1));
     },
   );
+
+  testWidgets('turning a Page off takes back only untouched customers', (
+    t,
+  ) async {
+    page([metaChat('messenger:9', 'منى'), metaChat('messenger:8', 'هدى')]);
+    await crm.load();
+    await meta.connect('TOKEN');
+    await crm.setPageActive(crm.metaPages.single, true);
+    await start(t);
+    expect(crm.contacts, hasLength(2));
+    final mona = crm.contacts.firstWhere((c) => c.name == 'منى');
+    await crm.saveContact(mona.id, {'status': 'qualified'});
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('الأكونتات'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('بوند'));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Switch));
+    await t.pumpAndSettle();
+    expect(find.textContaining('(1)'), findsOneWidget);
+    await t.tap(find.text('شيلهم'));
+    await t.pumpAndSettle();
+    expect(crm.contacts.single.name, 'منى');
+    expect(meta.sessions, isEmpty);
+    await meta.lookAll();
+    expect(crm.contacts, hasLength(1));
+  });
 
   test('importing chats never doubles or revives a customer', () async {
     final old = await customer();

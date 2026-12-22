@@ -113,11 +113,15 @@ class MetaPage {
     : id = m['page_id'] as String,
       name = m['name'] as String,
       instagram = m['instagram'] as String?,
-      accountId = m['account_id'] as String?;
+      accountId = m['account_id'] as String?,
+      active = m['active'] as bool;
 
   final String id;
   final String name;
   final String? instagram;
+
+  /// Whether its chats come in; a token reaches Pages nobody asked for.
+  final bool active;
   final String? accountId;
 }
 

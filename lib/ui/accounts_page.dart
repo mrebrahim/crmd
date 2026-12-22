@@ -46,9 +46,12 @@ class AccountsPage extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.forum),
               title: Text(
-                crm.metaPages.isEmpty
+                !crm.metaPages.any((p) => p.active)
                     ? 'اربط صفحتك'
-                    : crm.metaPages.map((p) => p.name).join('، '),
+                    : crm.metaPages
+                          .where((p) => p.active)
+                          .map((p) => p.name)
+                          .join('، '),
               ),
               subtitle: const Text('الرسايل تدخل في العملاء وترد من هنا'),
               onTap: () => Navigator.push(

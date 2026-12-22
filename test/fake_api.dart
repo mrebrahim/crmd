@@ -43,6 +43,19 @@ class FakeApi implements Api {
       tables['meta_pages']!.removeWhere((p) => p['page_id'] == pageId);
 
   @override
+  Future<int> removeUntouched(String pageId) async {
+    final contacts = tables['contacts']!;
+    final before = contacts.length;
+    contacts.removeWhere(
+      (c) =>
+          c['meta_page'] == pageId &&
+          c['status'] == 'inbox' &&
+          c['last_contact_at'] == null,
+    );
+    return before - contacts.length;
+  }
+
+  @override
   Future<Row> meta(Row body) => onMeta!(body);
 
   @override

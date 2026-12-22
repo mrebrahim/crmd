@@ -24,6 +24,7 @@ export class MetaError extends Error {
 
 function codeOf(e: Json): string {
   if (e.code === 190) return "token";
+  if (e.code === 1 || e.code === 2) return "again";
   if ([4, 17, 32, 613, 80006].includes(e.code)) return "busy";
   if ([2018278, 2534022].includes(e.error_subcode)) return "window";
   if (e.code === 551 || e.error_subcode === 1545041) return "unreachable";
@@ -95,19 +96,39 @@ export async function chats(page: Page, platform: Platform, deep: boolean) {
   const oldest = Date.now() / 1000 - DAYS * 86400;
   const list: Json[] = [];
   let after = "";
-  // Instagram refuses bigger pages.
-  for (let i = 0; i < (deep ? 12 : 1); i++) {
-    const { data = [], paging } = await graph(
-      page.token,
-      `${page.page_id}/conversations`,
-      {
-        platform,
-        limit: messenger ? "50" : "20",
-        fields: `updated_time,participants,${messenger ? "unread_count," : ""}` +
-          "messages.limit(1){message,from,sticker,attachments{mime_type}}",
-        ...(after && { after }),
-      },
-    );
+  const basic = `updated_time,participants${messenger ? ",unread_count" : ""}`;
+  const full = basic +
+    ",messages.limit(1){message,from,sticker,attachments{mime_type}}";
+  // On a busy Page Meta answers a big question with "unexpected error", so ask
+  // for less and less, in the end without the last message.
+  const ways: [number, string][] = [
+    [messenger ? 50 : 20, full],
+    [10, full],
+    [25, basic],
+    [5, "updated_time,participants"],
+  ];
+  const ask = async () => {
+    while (true) {
+      const [limit, fields] = ways[0];
+      try {
+        return await graph(page.token, `${page.page_id}/conversations`, {
+          platform,
+          limit: String(limit),
+          fields,
+          ...(after && { after }),
+        });
+      } catch (e) {
+        if (!(e instanceof MetaError) || e.code !== "again" || ways.length < 2) {
+          throw e;
+        }
+        console.warn(`${platform}, ${limit} chats: ${e.message}`);
+        ways.shift();
+      }
+    }
+  };
+  const end = Date.now() + 45000;
+  for (let i = 0; i < (deep ? 40 : 1) && Date.now() < end; i++) {
+    const { data = [], paging } = await ask();
     for (const c of data) {
       const person = c.participants?.data?.find((p: Json) => !isPage(page, p));
       const t = seconds(c.updated_time);

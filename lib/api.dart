@@ -24,6 +24,9 @@ abstract class Api {
   Future<void> updateMetaPage(String pageId, Row row);
   Future<void> deleteMetaPage(String pageId);
 
+  /// Removes the customers a Page brought in that nobody worked on.
+  Future<int> removeUntouched(String pageId);
+
   /// Asks the "meta" edge function. Throws a [ChatFailure] when Meta refuses.
   Future<Row> meta(Row body);
 
@@ -118,6 +121,10 @@ class SupabaseApi implements Api {
   @override
   Future<void> deleteMetaPage(String pageId) =>
       _db.from('meta_pages').delete().eq('page_id', pageId);
+
+  @override
+  Future<int> removeUntouched(String pageId) =>
+      _db.rpc<int>('remove_untouched', params: {'page': pageId});
 
   @override
   Future<Row> meta(Row body) async {

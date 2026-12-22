@@ -15,6 +15,7 @@ String metaProblem(String code, String? message) => switch (code) {
     'فات أكتر من 24 ساعة على آخر رسالة من العميل، وميتا مش بتسمح بالرد من هنا',
   'permission' =>
     'ميتا رفضت: التطبيق بتاعك ناقصه صلاحية${message == null ? '' : '\n$message'}',
+  'again' => 'ميتا مش بترد على الصفحة دي دلوقتي. هجرب تاني لوحدي',
   'busy' => 'ميتا بتقول الطلبات كتير. هجرب تاني بعد شوية',
   'unreachable' => 'العميل ده مش متاح ليه رسايل دلوقتي',
   _ => 'ميتا رجعت مشكلة${message == null ? '' : ': $message'}',
@@ -167,7 +168,10 @@ class MetaHub extends ChangeNotifier {
   List<MetaSession> get sessions => _sessions.values.toList();
 
   void _follow() {
-    final pages = {for (final p in crm.metaPages) p.id: p};
+    final pages = {
+      for (final p in crm.metaPages)
+        if (p.active) p.id: p,
+    };
     for (final id in _sessions.keys.toList()) {
       if (!pages.containsKey(id)) {
         _sessions.remove(id)!.removeListener(notifyListeners);
