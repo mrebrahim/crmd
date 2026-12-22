@@ -240,6 +240,12 @@ class WaFailure implements Exception {
   String toString() => 'WhatsApp: $message';
 }
 
+/// JavaScript: whether this page belongs to a linked account. The chat list is
+/// the sure sign; the stored id tells it earlier, when the page opened linked.
+const linkedPage =
+    "document.getElementById('side') || (!window.__crmLinking && "
+    "(localStorage.getItem('last-wid-md') || localStorage.getItem('last-wid')))";
+
 /// Keeps every account's session running and feeds the customers from them.
 class WhatsAppHub extends ChangeNotifier {
   WhatsAppHub(this.crm, {bool? supported})
@@ -405,12 +411,13 @@ class WhatsAppHub extends ChangeNotifier {
       }
     }
 
+    // Only on a linked page: WhatsApp's own linking has to run untouched.
     // Once per page load. The library's own analytics and link preview
     // servers stay off: nothing goes anywhere but WhatsApp.
     Future<void> injectBridge() async {
       try {
         final had = await web.runJavaScriptReturningResult(
-          '(() => { if (window.__crmBridge) return 1; '
+          '(() => { if (window.__crmBridge || !($linkedPage)) return 1; '
           'window.__crmBridge = true; return 0; })()',
         );
         if ('$had' != '0') return;
@@ -429,7 +436,11 @@ class WhatsAppHub extends ChangeNotifier {
     await web.setJavaScriptMode(JavaScriptMode.unrestricted);
     await web.addJavaScriptChannel(
       'CRM',
-      onMessageReceived: (m) => s.receive(m.message),
+      onMessageReceived: (m) {
+        s.receive(m.message);
+        // Linking just finished, or the chat list is up.
+        if (s.page.linked == true) injectBridge();
+      },
     );
     await web.setNavigationDelegate(
       NavigationDelegate(
@@ -437,7 +448,8 @@ class WhatsAppHub extends ChangeNotifier {
         // the script runs only the first time on each page.
         onPageFinished: (_) {
           inject();
-          injectBridge();
+          // Time for the linking screen to show up, if there is going to be one.
+          Timer(const Duration(seconds: 6), injectBridge);
         },
         onProgress: (progress) {
           if (progress > 60) inject();

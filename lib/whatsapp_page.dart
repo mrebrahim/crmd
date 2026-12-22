@@ -165,7 +165,7 @@ const whatsAppScript = r'''
 
   function report(side, main) {
     if (side) linking = false;
-    else if (location.pathname.startsWith('/login') || document.querySelector('canvas, [data-link-code]')) linking = true;
+    else if (location.pathname.startsWith('/login') || document.querySelector('canvas, [data-link-code]')) linking = window.__crmLinking = true;
     const state = { linked: side ? true : linking ? false : null };
     if (linking) { const row = codeRow(); state.code = row ? row.code : null; }
     if (main && !stay) {
