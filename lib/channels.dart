@@ -49,8 +49,18 @@ class Launcher {
     }
   }
 
-  Future<void> call(Contact c) =>
-      _open(Uri(scheme: 'tel', path: '+${c.phone}'));
+  static const _native = MethodChannel('sales_crm/native');
+
+  /// Rings right away; opens the dialer if the user refused the permission.
+  Future<void> call(Contact c) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return _open(Uri(scheme: 'tel', path: '+${c.phone}'));
+    }
+    final ok = await _native.invokeMethod<bool>('call', {
+      'number': '+${c.phone}',
+    });
+    if (ok != true) throw const LaunchFailure('مقدرتش أفتح الاتصال');
+  }
 
   Future<void> message(
     Contact c,

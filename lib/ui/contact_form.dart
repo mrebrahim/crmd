@@ -7,8 +7,11 @@ import '../text_utils.dart';
 import 'common.dart';
 
 class ContactForm extends StatefulWidget {
-  const ContactForm({super.key, this.contact});
+  const ContactForm({super.key, this.contact, this.initial = const {}});
   final Contact? contact;
+
+  /// What is already known about a new customer, by column name.
+  final Map<String, String?> initial;
 
   @override
   State<ContactForm> createState() => _ContactFormState();
@@ -37,11 +40,13 @@ class _ContactFormState extends State<ContactForm> {
       f: TextEditingController(
         text: f == 'phone' && widget.contact?.phone != null
             ? '+${widget.contact!.phone}'
-            : widget.contact?.text(f),
+            : widget.contact?.text(f) ?? widget.initial[f],
       ),
   };
-  late String? _accountId = widget.contact?.accountId;
-  late String? _source = widget.contact?.text('source');
+  late String? _accountId =
+      widget.contact?.accountId ?? widget.initial['account_id'];
+  late String? _source =
+      widget.contact?.text('source') ?? widget.initial['source'];
   bool _saving = false;
 
   @override
@@ -104,13 +109,14 @@ class _ContactFormState extends State<ContactForm> {
           f: profileHandle(_fields[f]!.text),
         'account_id': _accountId,
         'source': _source,
+        'wa_name': ?widget.initial['wa_name'],
       });
     });
     if (!mounted) return;
     setState(() => _saving = false);
     if (!ok) return;
     Navigator.pop(context);
-    if (isNew) openContact(context, saved.id);
+    if (isNew && widget.initial.isEmpty) openContact(context, saved.id);
   }
 
   Widget _field(

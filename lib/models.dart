@@ -118,6 +118,8 @@ class Contact {
   String? get instagram => text('instagram');
   String? get tiktok => text('tiktok');
 
+  String? get waName => text('wa_name');
+
   String get subtitle => [?job, ?company].join(' · ');
 }
 

@@ -28,6 +28,19 @@ class Crm extends ChangeNotifier {
   Contact? byPhone(String phone) =>
       _contacts.values.where((c) => c.phone == phone).firstOrNull;
 
+  /// Asks the WhatsApp tab to show this customer's chat.
+  final chatRequest = ValueNotifier<Contact?>(null);
+
+  /// The customer behind an open WhatsApp chat: by number when the chat shows
+  /// one, else by the chat title remembered for this sales account.
+  Contact? byChat({String? phone, String? title, String? accountId}) {
+    if (phone != null) return byPhone(phone);
+    if (title == null) return null;
+    return _contacts.values
+        .where((c) => c.waName == title && c.accountId == accountId)
+        .firstOrNull;
+  }
+
   /// Open customers nobody planned a next step for: the ones that get lost.
   List<Contact> get withoutNextStep {
     final planned = {for (final f in _followUps) f.contactId};
@@ -155,10 +168,12 @@ class Crm extends ChangeNotifier {
 
   /// Saves how a step with the customer went: result, comment, status and the
   /// next step. [activity] is the timeline entry when it is already recorded;
+  /// [type] overrides what gets recorded when it is not.
   /// [followUp] is the reminder being ticked off, if that is how we got here.
   Future<void> finishStep(
     Contact contact,
     FollowUpKind kind, {
+    ActivityType? type,
     Activity? activity,
     FollowUp? followUp,
     CallOutcome? outcome,
@@ -179,14 +194,19 @@ class Crm extends ChangeNotifier {
     if (activity == null) {
       await log(
         contact.id,
-        switch (kind) {
-          FollowUpKind.call => ActivityType.call,
-          FollowUpKind.visit => ActivityType.visit,
-          FollowUpKind.meeting => ActivityType.meeting,
-          FollowUpKind.message => ActivityType.note,
-        },
+        type ??
+            switch (kind) {
+              FollowUpKind.call => ActivityType.call,
+              FollowUpKind.visit => ActivityType.visit,
+              FollowUpKind.meeting => ActivityType.meeting,
+              FollowUpKind.message => ActivityType.note,
+            },
         outcome: outcome?.name,
-        body: comment ?? (kind == FollowUpKind.message ? 'اتبعتت رسالة' : null),
+        body:
+            comment ??
+            (type == null && kind == FollowUpKind.message
+                ? 'اتبعتت رسالة'
+                : null),
       );
     } else if (outcome != null || comment != null) {
       await updateActivity(

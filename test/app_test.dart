@@ -6,6 +6,8 @@ import 'package:sales_crm/channels.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/store.dart';
+import 'package:sales_crm/ui/whatsapp_tab.dart';
+import 'package:sales_crm/whatsapp_page.dart';
 
 import 'fake_api.dart';
 
@@ -145,6 +147,57 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('مهم'), findsNothing);
     expect(api.tables['activities']!.single['body'], 'مهم');
+  });
+
+  testWidgets('rate a customer from the open WhatsApp chat', (t) async {
+    await crm.saveAccount(null, {
+      'name': 'كورسات',
+      'color': 0xFF2563EB,
+      'whatsapp_app': 'any',
+    });
+    final account = crm.accounts.single.id;
+    Future<void> show(ChatState chat) async {
+      await t.pumpWidget(
+        App(
+          crm: crm,
+          launcher: launcher,
+          onSignOut: () async {},
+          gate: (_) => Scaffold(
+            body: CustomerBar(chat: chat, accountId: account, onBack: () {}),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+    }
+
+    await show(const ChatState(title: 'منى كورس'));
+    await t.tap(find.text('سجل العميل'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('حفظ'));
+    await t.tap(find.text('حفظ'));
+    await t.pumpAndSettle();
+    final saved = crm.contacts.single;
+    expect(
+      (saved.name, saved.waName, saved.accountId),
+      ('منى كورس', 'منى كورس', account),
+    );
+
+    await t.tap(find.text('قيّم'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Negotiation'));
+    await t.enterText(find.widgetWithText(TextField, 'الكومنت'), 'عايزة خصم');
+    await t.ensureVisible(find.text('حفظ'));
+    await t.tap(find.text('حفظ'));
+    await t.pumpAndSettle();
+    expect(find.text('Negotiation'), findsOneWidget);
+    final chat = api.tables['activities']!.firstWhere(
+      (a) => a['type'] == 'whatsapp',
+    );
+    expect(chat['body'], 'عايزة خصم');
+    expect(crm.contacts.single.status, Status.negotiation);
+
+    await show(const ChatState(title: 'فريق', isGroup: true));
+    expect(find.text('سجل العميل'), findsNothing);
   });
 
   test('unanswered call stays due unless something new is planned', () async {

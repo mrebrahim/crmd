@@ -1,7 +1,7 @@
 name: sales_crm
 description: "Mobile sales CRM: call, message, follow up."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.14.4
@@ -15,6 +15,9 @@ dependencies:
   timezone: ^0.11.2
   intl: ^0.20.3
   android_intent_plus: ^6.1.0
+  webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
+  file_picker: ^13.6.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

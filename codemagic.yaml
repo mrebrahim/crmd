@@ -23,6 +23,7 @@ workflows:
       - name: Test
         script: flutter test
       - name: Build APK
-        script: flutter build apk --release --build-number=$PROJECT_BUILD_NUMBER
+        # Offset: Android refuses a lower number than the installed app has.
+        script: flutter build apk --release --build-number=$((PROJECT_BUILD_NUMBER + 100))
     artifacts:
       - build/app/outputs/flutter-apk/app-release.apk

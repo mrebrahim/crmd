@@ -134,6 +134,15 @@ class _MessageSheetState extends State<MessageSheet> {
             channel == null ? 'افتح الشات' : 'افتح ${channel.type.label}',
           ),
         ),
+        if (channel == Channel.whatsapp && widget.contact.accountId != null)
+          TextButton(
+            onPressed: () {
+              final crm = Scope.read(context);
+              Navigator.of(context).popUntil((route) => route.isFirst);
+              crm.chatRequest.value = widget.contact;
+            },
+            child: const Text('افتح الشات جوه الأبلكيشن'),
+          ),
       ],
     );
   }

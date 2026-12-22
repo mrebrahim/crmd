@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../store.dart';
 import 'accounts_page.dart';
 import 'common.dart';
 import 'contact_form.dart';
 import 'contacts_tab.dart';
 import 'today_tab.dart';
+import 'whatsapp_tab.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -17,7 +19,13 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  static const _whatsApp = 2;
+
   int _tab = 0;
+  final _whatsAppKey = GlobalKey<WhatsAppTabState>();
+  bool _whatsAppUsed = false;
+  bool _inChat = false;
+  late final Crm _crm = Scope.read(context);
   bool _failed = false;
   late final AppLifecycleListener _lifecycle;
   DateTime _loadedAt = DateTime.now();
@@ -32,6 +40,7 @@ class _HomePageState extends State<HomePage> {
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _crm.chatRequest.addListener(_openChat);
       _load();
       Scope.read(context).reminders.askPermission();
     });
@@ -40,7 +49,23 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _crm.chatRequest.removeListener(_openChat);
     super.dispose();
+  }
+
+  void _select(int tab) => setState(() {
+    _tab = tab;
+    if (tab == _whatsApp) _whatsAppUsed = true;
+  });
+
+  void _openChat() {
+    final contact = _crm.chatRequest.value;
+    if (contact?.accountId == null) return;
+    _crm.chatRequest.value = null;
+    _select(_whatsApp);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _whatsAppKey.currentState?.open(contact!.accountId!, contact),
+    );
   }
 
   Future<void> _load() async {
@@ -62,54 +87,101 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final crm = Scope.watch(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_tab == 0 ? 'النهارده' : 'العملاء'),
-        actions: [
-          IconButton(
-            tooltip: 'الأكونتات',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => const AccountsPage()),
-            ),
-          ),
-        ],
-      ),
-      body: !crm.loaded
-          ? Center(
-              child: _failed
-                  ? EmptyState(
-                      Icons.cloud_off,
-                      'مقدرتش أجيب البيانات. اتأكد من النت',
-                      action: FilledButton(
-                        onPressed: _load,
-                        child: const Text('جرب تاني'),
+    final whatsApp = _tab == _whatsApp;
+    final fullScreen = whatsApp && _inChat;
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (fullScreen) {
+          _whatsAppKey.currentState?.closeChat();
+        } else {
+          _select(0);
+        }
+      },
+      child: Scaffold(
+        appBar: whatsApp
+            ? null
+            : AppBar(
+                title: Text(_tab == 0 ? 'النهارده' : 'العملاء'),
+                actions: [
+                  IconButton(
+                    tooltip: 'الأكونتات',
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AccountsPage(),
                       ),
-                    )
-                  : const CircularProgressIndicator(),
-            )
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: _tab == 0 ? const TodayTab() : const ContactsTab(),
-            ),
-      floatingActionButton: !crm.loaded
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(builder: (_) => const ContactForm()),
+                    ),
+                  ),
+                ],
               ),
-              icon: const Icon(Icons.person_add),
-              label: const Text('عميل جديد'),
-            ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.today), label: 'النهارده'),
-          NavigationDestination(icon: Icon(Icons.people), label: 'العملاء'),
-        ],
+        body: !crm.loaded
+            ? Center(
+                child: _failed
+                    ? EmptyState(
+                        Icons.cloud_off,
+                        'مقدرتش أجيب البيانات. اتأكد من النت',
+                        action: FilledButton(
+                          onPressed: _load,
+                          child: const Text('جرب تاني'),
+                        ),
+                      )
+                    : const CircularProgressIndicator(),
+              )
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (!whatsApp)
+                    RefreshIndicator(
+                      onRefresh: _load,
+                      child: _tab == 0 ? const TodayTab() : const ContactsTab(),
+                    ),
+                  // Stays alive behind the other tabs: WhatsApp takes a few
+                  // seconds to load.
+                  if (_whatsAppUsed)
+                    Offstage(
+                      offstage: !whatsApp,
+                      child: SafeArea(
+                        child: WhatsAppTab(
+                          key: _whatsAppKey,
+                          onChatOpen: (open) => setState(() => _inChat = open),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+        floatingActionButton: !crm.loaded || whatsApp
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const ContactForm()),
+                ),
+                icon: const Icon(Icons.person_add),
+                label: const Text('عميل جديد'),
+              ),
+        bottomNavigationBar: fullScreen
+            ? null
+            : NavigationBar(
+                selectedIndex: _tab,
+                onDestinationSelected: _select,
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.today),
+                    label: 'النهارده',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.people),
+                    label: 'العملاء',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.chat),
+                    label: 'واتساب',
+                  ),
+                ],
+              ),
       ),
     );
   }

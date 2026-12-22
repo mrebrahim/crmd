@@ -11,11 +11,13 @@ class ResultSheet extends StatefulWidget {
     super.key,
     required this.contact,
     required this.kind,
+    this.type,
     this.activity,
     this.followUp,
   });
   final Contact contact;
   final FollowUpKind kind;
+  final ActivityType? type;
   final Activity? activity;
   final FollowUp? followUp;
 
@@ -44,6 +46,7 @@ class _ResultSheetState extends State<ResultSheet> {
       () => Scope.read(context).finishStep(
         widget.contact,
         widget.kind,
+        type: widget.type,
         activity: widget.activity,
         followUp: widget.followUp,
         outcome: _outcome,
@@ -67,7 +70,7 @@ class _ResultSheetState extends State<ResultSheet> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        '${widget.kind.label} ${widget.contact.name}: حصل إيه؟',
+        '${widget.type?.label ?? widget.kind.label} ${widget.contact.name}: حصل إيه؟',
         style: Theme.of(context).textTheme.titleLarge,
       ),
       if (widget.kind == FollowUpKind.call) ...[

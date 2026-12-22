@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sales_crm/channels.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/text_utils.dart';
+import 'package:sales_crm/whatsapp_page.dart';
 
 void main() {
   test('phone numbers become international digits', () {
@@ -51,5 +52,18 @@ void main() {
       'https://wa.me/201012345678?text=a%20b%26c%0Ad',
     );
     expect(Channel.messenger.availableFor(c), isFalse);
+  });
+
+  test('open chat is read from the page', () {
+    final unsaved = ChatState.parse(
+      '{"linked":true,"title":"\u202a+20 10 1234 5678\u202c"}',
+    );
+    expect(unsaved.phone, '201012345678');
+    final saved = ChatState.parse(
+      '{"linked":true,"title":"Shop 01012345678","phone":"966501234567"}',
+    );
+    expect(saved.phone, '966501234567');
+    expect(ChatState.parse('{"linked":true,"title":"Mona"}').phone, isNull);
+    expect(ChatState.parse('{"linked":false}').inChat, isFalse);
   });
 }
