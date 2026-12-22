@@ -31,8 +31,10 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     // "Today" moves on while the app sits in the background.
     _lifecycle = AppLifecycleListener(
+      onPause: () => Scope.metaOf(context).pause(),
       onResume: () {
         Scope.hubOf(context).resume();
+        Scope.metaOf(context).resume();
         if (DateTime.now().difference(_loadedAt).inMinutes >= 5) _load();
       },
     );
@@ -116,7 +118,11 @@ class _HomePageState extends State<HomePage> {
             : whatsApp
             ? WhatsAppTab(onShowContacts: () => _select(1))
             : RefreshIndicator(
-                onRefresh: _load,
+                onRefresh: () async {
+                  final meta = Scope.metaOf(context);
+                  await _load();
+                  await meta.lookAll();
+                },
                 child: _tab == 0
                     ? TodayTab(onInbox: () => _select(1, Status.inbox))
                     : ContactsTab(initialStatus: _contactsStatus),

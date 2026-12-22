@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'chats.dart';
 import 'models.dart';
 import 'reminders.dart';
 import 'text_utils.dart';
-import 'wa_hub.dart';
 
 /// Everything on screen reads from here; every change goes through here.
 class Crm extends ChangeNotifier {
@@ -17,6 +17,7 @@ class Crm extends ChangeNotifier {
   int callsToday = 0;
   List<Account> accounts = [];
   List<Template> templates = [];
+  List<MetaPage> metaPages = [];
   Map<String, Contact> _contacts = {};
   List<FollowUp> _followUps = [];
 
@@ -30,7 +31,7 @@ class Crm extends ChangeNotifier {
   Contact? byPhone(String phone) =>
       _contacts.values.where((c) => c.phone == phone).firstOrNull;
 
-  /// WhatsApp arrivals nobody looked at yet.
+  /// Arrivals from the chats nobody looked at yet.
   int get inboxCount =>
       _contacts.values.where((c) => c.status == Status.inbox).length;
 
@@ -59,11 +60,12 @@ class Crm extends ChangeNotifier {
   Future<void> load() => _inTurn(_load);
 
   Future<void> _load() async {
-    final (a, c, f, t, calls) = await (
+    final (a, c, f, t, p, calls) = await (
       api.accounts(),
       api.contacts(),
       api.openFollowUps(),
       api.templates(),
+      api.metaPages(),
       api.callsSince(dayOf(DateTime.now())),
     ).wait;
     accounts = a.map(Account.fromMap).toList();
@@ -72,6 +74,7 @@ class Crm extends ChangeNotifier {
     };
     _followUps = f.map(FollowUp.fromMap).toList();
     templates = t.map(Template.fromMap).toList();
+    metaPages = p.map(MetaPage.fromMap).toList();
     callsToday = calls;
     loaded = true;
     _changed();
@@ -98,10 +101,10 @@ class Crm extends ChangeNotifier {
 
   /// Makes a customer out of every chat that does not have one yet, and fills
   /// in what WhatsApp knows about the existing ones. Safe to repeat.
-  Future<void> importChats(String accountId, List<WaChat> chats) =>
+  Future<void> importChats(String accountId, List<Chat> chats) =>
       _inTurn(() => _import(accountId, chats));
 
-  Future<void> _import(String accountId, List<WaChat> chats) async {
+  Future<void> _import(String accountId, List<Chat> chats) async {
     if (!loaded || account(accountId) == null) return;
     final byWaId = <String, Contact>{};
     final byNumber = <String, Contact>{};
@@ -155,7 +158,10 @@ class Crm extends ChangeNotifier {
         'created_at': chat.time.toUtc().toIso8601String(),
       });
     }
-    if (fresh.isEmpty) return;
+    await _addAll(fresh);
+  }
+
+  Future<void> _addAll(List<Row> fresh) async {
     for (var i = 0; i < fresh.length; i += 200) {
       final rows = await api.insertAll(
         'contacts',
@@ -169,15 +175,84 @@ class Crm extends ChangeNotifier {
     }
   }
 
-  /// A deleted WhatsApp customer leaves a bare "not a customer" row behind:
+  /// The same for the chats of a Page.
+  Future<void> importMetaChats(MetaPage page, List<Chat> chats) =>
+      _inTurn(() async {
+        if (!loaded || metaPages.every((p) => p.id != page.id)) return;
+        final known = {
+          for (final c in _contacts.values)
+            if (c.metaPage == page.id) c.metaId: c,
+        };
+        final byInstagram = {
+          for (final c in _contacts.values)
+            if (c.metaId == null) ?c.instagram?.toLowerCase(): c,
+        };
+        final fresh = <Row>[];
+        for (final chat in chats) {
+          final link = {'meta_id': chat.id, 'meta_page': page.id};
+          if (known[chat.id] case final c?) {
+            if (c.nameless && chat.name != null && c.phone == null) {
+              await saveContact(c.id, {'name': chat.name});
+            }
+          } else if (byInstagram.remove(chat.username?.toLowerCase())
+              case final c?) {
+            await saveContact(c.id, link);
+          } else {
+            final instagram = chat.id.startsWith('instagram:');
+            fresh.add({
+              ...link,
+              'name': chat.name ?? Contact.noMetaName,
+              'instagram': chat.username,
+              'account_id': page.accountId,
+              'source': instagram ? 'انستجرام' : 'ماسنجر',
+              'status': Status.inbox.name,
+              'created_at': chat.time.toUtc().toIso8601String(),
+            });
+          }
+        }
+        await _addAll(fresh);
+      });
+
+  Future<void> loadMetaPages() async {
+    metaPages = (await api.metaPages()).map(MetaPage.fromMap).toList();
+    notifyListeners();
+  }
+
+  /// Which account the customers of [page] belong to, those already here too.
+  Future<void> setPageAccount(MetaPage page, String? accountId) async {
+    await api.updateMetaPage(page.id, {'account_id': accountId});
+    await loadMetaPages();
+    for (final c in contacts) {
+      if (c.metaPage == page.id && c.accountId == page.accountId) {
+        if (c.waId == null) await saveContact(c.id, {'account_id': accountId});
+      }
+    }
+  }
+
+  /// The customers stay; only the chats stop coming.
+  Future<void> unlinkPage(MetaPage page) async {
+    await api.deleteMetaPage(page.id);
+    metaPages = metaPages.where((p) => p.id != page.id).toList();
+    notifyListeners();
+  }
+
+  /// A deleted customer who came from a chat leaves a bare "not a customer" row behind:
   /// the chat still exists and would bring them right back.
   Future<void> deleteContact(String id) async {
     final old = _contacts[id];
     await api.delete('contacts', id);
     _contacts = {..._contacts}..remove(id);
-    if (old?.waId != null) {
+    if (old?.hasChat ?? false) {
       final row = await api.insert('contacts', {
-        for (final k in ['name', 'phone', 'account_id', 'wa_id'])
+        for (final k in [
+          'name',
+          'phone',
+          'account_id',
+          'wa_id',
+          'meta_id',
+          'meta_page',
+          'instagram',
+        ])
           k: old!.map[k],
         'status': Status.ignored.name,
       });
@@ -419,6 +494,7 @@ class Crm extends ChangeNotifier {
     loaded = false;
     accounts = [];
     templates = [];
+    metaPages = [];
     _downloaded.clear();
     _contacts = {};
     _followUps = [];

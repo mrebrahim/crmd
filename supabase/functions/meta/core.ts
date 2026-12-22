@@ -1,0 +1,228 @@
+// Talks to Meta's Graph API for the user's own Pages. No storage in here, so
+// it runs in tests with a made-up Meta: node --test supabase/functions/meta/
+
+const GRAPH = "https://graph.facebook.com/v23.0";
+const DAYS = 90;
+
+export type Platform = "messenger" | "instagram";
+export type Page = {
+  page_id: string;
+  name: string;
+  instagram: string | null;
+  token: string;
+};
+type Json = Record<string, any>;
+
+/** `code` is what the app explains to the user; `message` is Meta's own. */
+export class MetaError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function codeOf(e: Json): string {
+  if (e.code === 190) return "token";
+  if ([4, 17, 32, 613, 80006].includes(e.code)) return "busy";
+  if ([2018278, 2534022].includes(e.error_subcode)) return "window";
+  if (e.code === 551 || e.error_subcode === 1545041) return "unreachable";
+  if (e.code === 10 && /outside.*window/i.test(e.message ?? "")) return "window";
+  if (e.code === 10 || (e.code >= 200 && e.code < 300)) return "permission";
+  return "other";
+}
+
+export async function graph(
+  token: string,
+  path: string,
+  params: Record<string, string> = {},
+  body?: Json,
+): Promise<Json> {
+  const url = `${GRAPH}/${path}?${new URLSearchParams(params)}`;
+  const response = await fetch(url, {
+    method: body ? "POST" : "GET",
+    // In a header, so the token never lands in a logged address.
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body && { "Content-Type": "application/json" }),
+    },
+    body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(40000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.error) {
+    const e = data.error ?? {};
+    throw new MetaError(codeOf(e), e.message ?? `HTTP ${response.status}`);
+  }
+  return data;
+}
+
+export async function pagesOf(token: string): Promise<Page[]> {
+  const { data } = await graph(token, "me/accounts", {
+    fields: "id,name,access_token,instagram_business_account{username}",
+    limit: "100",
+  });
+  return (data ?? [])
+    .filter((p: Json) => p.access_token)
+    .map((p: Json) => ({
+      page_id: p.id,
+      name: p.name,
+      instagram: p.instagram_business_account?.username ?? null,
+      token: p.access_token,
+    }));
+}
+
+const seconds = (t: string) => Math.floor(Date.parse(t) / 1000);
+
+function kindOf(m: Json): string {
+  const a = m.attachments?.data?.[0];
+  if (!a) return m.sticker ? "sticker" : m.message ? "chat" : "other";
+  const mime = a.mime_type ?? "";
+  if (a.image_data || mime.startsWith("image/")) return "image";
+  if (a.video_data || mime.startsWith("video/")) return "video";
+  if (mime.startsWith("audio/")) return "audio";
+  return "document";
+}
+
+const isPage = (page: Page, who?: Json) =>
+  !!who &&
+  (who.id === page.page_id ||
+    (!!page.instagram && who.username === page.instagram));
+
+/** The newest chats, or with `deep` everything from the last months. */
+export async function chats(page: Page, platform: Platform, deep: boolean) {
+  const messenger = platform === "messenger";
+  const oldest = Date.now() / 1000 - DAYS * 86400;
+  const list: Json[] = [];
+  let after = "";
+  // Instagram refuses bigger pages.
+  for (let i = 0; i < (deep ? 12 : 1); i++) {
+    const { data = [], paging } = await graph(
+      page.token,
+      `${page.page_id}/conversations`,
+      {
+        platform,
+        limit: messenger ? "50" : "20",
+        fields: `updated_time,participants,${messenger ? "unread_count," : ""}` +
+          "messages.limit(1){message,from,sticker,attachments{mime_type}}",
+        ...(after && { after }),
+      },
+    );
+    for (const c of data) {
+      const person = c.participants?.data?.find((p: Json) => !isPage(page, p));
+      const t = seconds(c.updated_time);
+      if (!person || t < oldest) continue;
+      const last = c.messages?.data?.[0];
+      list.push({
+        id: `${platform}:${person.id}`,
+        name: person.name ?? person.username ?? null,
+        username: person.username ?? null,
+        t,
+        unread: c.unread_count ?? 0,
+        last: last && {
+          fromMe: isPage(page, last.from),
+          kind: kindOf(last),
+          text: last.message?.slice(0, 120) || null,
+        },
+      });
+    }
+    after = paging?.next ? paging.cursors?.after ?? "" : "";
+    if (!after || seconds(data.at(-1).updated_time) < oldest) break;
+  }
+  return list;
+}
+
+/** `chat` is "messenger:<person>" or "instagram:<person>". */
+function parse(chat: string): [Platform, string] {
+  const m = /^(messenger|instagram):(\d+)$/.exec(chat ?? "");
+  if (!m) throw new MetaError("other", "bad chat");
+  return [m[1] as Platform, m[2]];
+}
+
+export async function messages(page: Page, chat: string, count: number) {
+  const [platform, person] = parse(chat);
+  // Instagram only tells what is in the newest 20.
+  const limit = platform === "instagram" ? 20 : Math.min(count, 200);
+  const { data } = await graph(page.token, `${page.page_id}/conversations`, {
+    platform,
+    user_id: person,
+    fields: `messages.limit(${limit}){id,created_time,from,message,sticker,` +
+      "attachments{mime_type,name,file_url,image_data,video_data}}",
+  });
+  return (data?.[0]?.messages?.data ?? []).map((m: Json) => {
+    const a = m.attachments?.data?.[0];
+    return {
+      id: m.id,
+      fromMe: isPage(page, m.from),
+      kind: kindOf(m),
+      text: m.message || a?.name || null,
+      t: seconds(m.created_time),
+      ack: 1,
+      url: a?.image_data?.url ?? a?.video_data?.url ?? a?.file_url ??
+        m.sticker ?? null,
+    };
+  });
+}
+
+/** Cuts at line or word ends; Instagram counts bytes, Messenger letters. */
+export function split(text: string, platform: Platform): string[] {
+  const size = (s: string) =>
+    platform === "instagram" ? new TextEncoder().encode(s).length : s.length;
+  const max = platform === "instagram" ? 1000 : 2000;
+  const parts: string[] = [];
+  let part = "";
+  for (let piece of text.split(/(?<=\n)|(?<= )/)) {
+    if (part && size(part + piece) > max) {
+      parts.push(part);
+      part = "";
+    }
+    while (size(piece) > max) {
+      let cut = "";
+      for (const letter of piece) {
+        if (size(cut + letter) > max) break;
+        cut += letter;
+      }
+      parts.push(cut);
+      piece = piece.slice(cut.length);
+    }
+    part += piece;
+  }
+  if (part) parts.push(part);
+  return parts.map((p) => p.trim()).filter(Boolean);
+}
+
+const deliver = (page: Page, person: string, message: Json) =>
+  graph(page.token, `${page.page_id}/messages`, {}, {
+    recipient: { id: person },
+    messaging_type: "RESPONSE",
+    message,
+  });
+
+export async function sendText(page: Page, chat: string, text: string) {
+  const [platform, person] = parse(chat);
+  for (const part of split(text, platform)) {
+    await deliver(page, person, { text: part });
+  }
+}
+
+export async function sendFile(
+  page: Page,
+  chat: string,
+  url: string,
+  mime: string,
+) {
+  const [, person] = parse(chat);
+  const family = mime.split("/")[0];
+  const type = ["image", "video", "audio"].includes(family) ? family : "file";
+  await deliver(page, person, {
+    attachment: { type, payload: { url, is_reusable: false } },
+  });
+}
+
+export async function markSeen(page: Page, chat: string) {
+  const [, person] = parse(chat);
+  await graph(page.token, `${page.page_id}/messages`, {}, {
+    recipient: { id: person },
+    sender_action: "mark_seen",
+  });
+}

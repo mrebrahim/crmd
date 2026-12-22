@@ -4,6 +4,8 @@ import '../app.dart';
 import '../models.dart';
 import '../store.dart';
 import '../text_utils.dart';
+import '../chats.dart';
+import '../meta_hub.dart';
 import '../wa_hub.dart';
 import 'common.dart';
 
@@ -44,19 +46,21 @@ class _ContactsTabState extends State<ContactsTab> {
     final crm = Scope.watch(context);
     final all = crm.contacts;
     final hub = Scope.hubOf(context);
+    final meta = Scope.metaOf(context);
     return ListenableBuilder(
-      listenable: hub,
-      builder: (context, _) => _list(crm, hub, all),
+      listenable: Listenable.merge([hub, meta]),
+      builder: (context, _) => _list(crm, hub, meta, all),
     );
   }
 
-  Widget _list(Crm crm, WhatsAppHub hub, List<Contact> all) {
+  Widget _list(Crm crm, WhatsAppHub hub, MetaHub meta, List<Contact> all) {
     // Whoever wrote or was talked to last comes first.
     final shown = [
       for (final c in all)
-        if (_matches(c)) (contact: c, chat: hub.chatWith(c)?.chat),
+        if (_matches(c))
+          (contact: c, chat: chatsWith(hub, meta, c).firstOrNull?.chat),
     ];
-    DateTime at(({WaChat? chat, Contact contact}) x) => [
+    DateTime at(({Chat? chat, Contact contact}) x) => [
       x.contact.createdAt,
       ?x.contact.lastContactAt,
       ?x.chat?.time,
@@ -141,7 +145,7 @@ class _ContactsTabState extends State<ContactsTab> {
 class _ContactCard extends StatelessWidget {
   const _ContactCard(this.contact, this.chat, {super.key});
   final Contact contact;
-  final WaChat? chat;
+  final Chat? chat;
 
   @override
   Widget build(BuildContext context) {
@@ -185,6 +189,13 @@ class _ContactCard extends StatelessWidget {
               children: [
                 StatusBadge(contact.status),
                 if (account != null) AccountBadge(account),
+                if (contact.metaId != null)
+                  Icon(
+                    contact.metaId!.startsWith('instagram:')
+                        ? ActivityType.instagram.icon
+                        : ActivityType.messenger.icon,
+                    size: 18,
+                  ),
               ],
             ),
           ],

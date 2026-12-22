@@ -1,0 +1,135 @@
+import 'package:flutter/foundation.dart';
+
+import 'models.dart';
+import 'text_utils.dart';
+
+DateTime _time(Object? seconds) => DateTime.fromMillisecondsSinceEpoch(
+  ((seconds as num?) ?? 0).toInt() * 1000,
+);
+
+/// A one-to-one chat with a customer, as shown in a list.
+class Chat {
+  Chat.fromMap(Map<String, dynamic> m)
+    : id = m['id'] as String,
+      phone = switch (m['phone']) {
+        final String p => normalizePhone('+$p'),
+        _ => null,
+      },
+      username = m['username'] as String?,
+      name = switch ((m['name'] as String?)?.trim()) {
+        '' => null,
+        final name => name,
+      },
+      time = _time(m['t']),
+      unread = (m['unread'] as num?)?.toInt() ?? 0,
+      preview = switch (m['last']) {
+        final Map<String, dynamic> l =>
+          '${l['fromMe'] == true ? 'انت: ' : ''}'
+              '${l['text'] ?? MessageKind.of(l['kind']).label}',
+        _ => null,
+      };
+
+  final String id;
+  final String? phone;
+  final String? name;
+
+  /// On Instagram.
+  final String? username;
+  final DateTime time;
+  final int unread;
+  final String? preview;
+}
+
+enum MessageKind {
+  chat(''),
+  image('📷 صورة'),
+  video('🎬 فيديو'),
+  ptt('🎤 فويس'),
+  audio('🎵 صوت'),
+  document('📄 ملف'),
+  sticker('ستيكر'),
+  location('📍 مكان'),
+  vcard('👤 جهة اتصال'),
+  // ignore: constant_identifier_names
+  multi_vcard('👤 جهات اتصال'),
+  // ignore: constant_identifier_names
+  call_log('📞 مكالمة واتساب'),
+  revoked('🚫 رسالة اتمسحت'),
+  other('رسالة مش بتتعرض هنا');
+
+  const MessageKind(this.label);
+  final String label;
+
+  static MessageKind of(Object? name) => values.asNameMap()[name] ?? other;
+}
+
+class Message {
+  Message.fromMap(Map<String, dynamic> m, {int? ack})
+    : map = m,
+      id = m['id'] as String,
+      fromMe = m['fromMe'] == true,
+      kind = MessageKind.of(m['kind']),
+      text = m['text'] as String?,
+      time = _time(m['t']),
+      url = m['url'] as String?,
+      ack = ack ?? (m['ack'] as num?)?.toInt() ?? 0;
+
+  final Map<String, dynamic> map;
+  final String id;
+  final bool fromMe;
+  final MessageKind kind;
+  final String? text;
+  final DateTime time;
+
+  /// Where its picture or file can be fetched, if it is a plain address.
+  final String? url;
+
+  /// 0 waiting, 1 sent, 2 delivered, 3 and up read.
+  final int ack;
+}
+
+enum LinkStatus { starting, needsLink, syncing, ready, failed }
+
+/// One linked WhatsApp, or one Page with its Messenger and Instagram.
+abstract class ChatSession extends ChangeNotifier {
+  LinkStatus status = LinkStatus.starting;
+  String? error;
+
+  /// By chat id.
+  final Map<String, Chat> chats = {};
+  final Map<String, List<Message>> history = {};
+
+  ActivityType typeOf(String chatId);
+  List<Message>? messages(String chatId) => history[chatId];
+
+  /// Loads the newest messages of a chat and keeps them up to date.
+  Future<void> open(String chatId, {int count = 40});
+  Future<void> markRead(String chatId);
+  Future<void> send(String chatId, String text);
+  Future<void> sendFile(
+    String chatId, {
+    required String name,
+    required String mime,
+    required Uint8List bytes,
+  });
+  Future<Uint8List> image(Message message);
+  Future<void> retry();
+
+  void setStatus(LinkStatus value, [String? message]) {
+    status = value;
+    error = message;
+    notifyListeners();
+  }
+}
+
+/// Something that went wrong and can be said to the user as it is.
+class ChatFailure implements Exception {
+  const ChatFailure(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// A way to talk to a customer. [chat] is null before the first message.
+typedef ChatLink = ({ChatSession session, String chatId, Chat? chat});

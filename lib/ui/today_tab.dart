@@ -42,7 +42,7 @@ class TodayTab extends StatelessWidget {
               color: Theme.of(context).colorScheme.primaryContainer,
               child: ListTile(
                 leading: const Icon(Icons.mark_chat_unread_outlined),
-                title: Text('جداد من الواتساب: ${crm.inboxCount}'),
+                title: Text('عملاء جداد: ${crm.inboxCount}'),
                 subtitle: const Text('اتصل بيهم وصنفهم'),
                 onTap: onInbox,
               ),

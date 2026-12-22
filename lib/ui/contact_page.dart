@@ -4,6 +4,7 @@ import '../app.dart';
 import '../channels.dart';
 import '../models.dart';
 import '../text_utils.dart';
+import '../meta_hub.dart';
 import 'chat_view.dart';
 import 'common.dart';
 import 'contact_form.dart';
@@ -68,7 +69,7 @@ class _ContactPageState extends State<ContactPage> {
     if (!await confirm(
       context,
       'تمسح ${c.name} وكل الكومنتات والمواعيد بتاعته؟ مش هترجع تاني.'
-          '${c.waId == null ? '' : '\nالشات بتاعه على الواتساب مش هيتمسح، وهيتحط في "مش عميل".'}',
+          '${c.hasChat ? '\nالشات نفسه مش هيتمسح، والعميل هيتحط في "مش عميل".' : ''}',
       'امسح',
     )) {
       return;
@@ -85,8 +86,12 @@ class _ContactPageState extends State<ContactPage> {
     final crm = Scope.watch(context);
     final c = crm.contact(widget.id);
     if (c == null) return const Scaffold();
-    final hub = Scope.hubOf(context);
-    final hasChat = c.waId != null || hub.chatWith(c)?.chat != null;
+    final link = chatsWith(
+      Scope.hubOf(context),
+      Scope.metaOf(context),
+      c,
+    ).firstOrNull;
+    final hasChat = c.hasChat || link?.chat != null;
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return DefaultTabController(
       length: 2,
@@ -114,7 +119,7 @@ class _ContactPageState extends State<ContactPage> {
             PopupMenuButton<VoidCallback>(
               onSelected: (action) => action(),
               itemBuilder: (_) => [
-                if (c.waId != null)
+                if (c.hasChat)
                   PopupMenuItem(
                     value: () => _setIgnored(c),
                     child: Text(
@@ -155,7 +160,8 @@ class _ContactPageState extends State<ContactPage> {
                             contact: c,
                             kind: FollowUpKind.message,
                             type: hasChat
-                                ? ActivityType.whatsapp
+                                ? link?.session.typeOf(link.chatId) ??
+                                      ActivityType.note
                                 : ActivityType.note,
                           ),
                         ),
@@ -173,7 +179,7 @@ class _ContactPageState extends State<ContactPage> {
                   onPressed: () =>
                       showSheet<void>(context, _NameSheet(contact: c)),
                   icon: const Icon(Icons.person_add_alt),
-                  label: const Text('الاسم مش باين على الواتساب. سجله'),
+                  label: const Text('الاسم مش باين. سجله'),
                 ),
               ),
             const TabBar(

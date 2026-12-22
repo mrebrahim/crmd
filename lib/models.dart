@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'text_utils.dart';
 
 enum Status {
-  /// Arrived from WhatsApp by itself; nobody looked at it yet.
+  /// Arrived from a chat by itself; nobody looked at it yet.
   inbox('جديد', Color(0xFF0E7490)),
   lead('Lead', Color(0xFF2563EB)),
   qualified('Qualified', Color(0xFFB7860B)),
@@ -12,7 +12,7 @@ enum Status {
   closed('Closed', Color(0xFF15803D)),
   lost('Lost', Color(0xFFDC2626)),
 
-  /// Not a customer. Kept so that WhatsApp does not add it again.
+  /// Not a customer. Kept so that the chat does not add it again.
   ignored('مش عميل', Color(0xFF6B7280));
 
   const Status(this.label, this.color);
@@ -107,6 +107,20 @@ class Account {
   final WhatsAppApp whatsApp;
 }
 
+/// A linked Facebook Page, with the Instagram that belongs to it.
+class MetaPage {
+  MetaPage.fromMap(Map<String, dynamic> m)
+    : id = m['page_id'] as String,
+      name = m['name'] as String,
+      instagram = m['instagram'] as String?,
+      accountId = m['account_id'] as String?;
+
+  final String id;
+  final String name;
+  final String? instagram;
+  final String? accountId;
+}
+
 class Contact {
   Contact.fromMap(this.map)
     : id = map['id'] as String,
@@ -123,10 +137,13 @@ class Contact {
   final DateTime createdAt;
 
   static const noName = 'عميل واتساب';
+  static const noMetaName = 'عميل من ميتا';
 
-  /// Listed under a stand-in, because WhatsApp did not say the name.
+  /// Listed under a stand-in, because the chat did not say the name.
   bool get nameless =>
-      name == noName || (phone != null && name == localPhone(phone!));
+      name == noName ||
+      name == noMetaName ||
+      (phone != null && name == localPhone(phone!));
 
   String? text(String field) => map[field]?.toString();
   String? get accountId => text('account_id');
@@ -141,6 +158,13 @@ class Contact {
 
   /// The WhatsApp chat of this customer, in the account's own WhatsApp.
   String? get waId => text('wa_id');
+
+  /// "messenger:123" or "instagram:123": who this is to the Page [metaPage].
+  String? get metaId => text('meta_id');
+  String? get metaPage => text('meta_page');
+
+  /// Came from a chat, which would bring them back if they were deleted.
+  bool get hasChat => waId != null || metaId != null;
 
   String get subtitle => [?job, ?company].join(' · ');
 }

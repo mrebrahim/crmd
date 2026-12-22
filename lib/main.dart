@@ -6,6 +6,7 @@ import 'api.dart';
 import 'app.dart';
 import 'channels.dart';
 import 'config.dart';
+import 'meta_hub.dart';
 import 'reminders.dart';
 import 'store.dart';
 import 'ui/login.dart';
@@ -20,6 +21,7 @@ Future<void> main() async {
     App(
       crm: crm,
       hub: WhatsAppHub(crm),
+      meta: MetaHub(crm),
       launcher: Launcher(),
       onSignOut: () async {
         crm.clear();

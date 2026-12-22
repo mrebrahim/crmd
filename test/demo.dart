@@ -7,6 +7,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sales_crm/app.dart';
 import 'package:sales_crm/channels.dart';
+import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/store.dart';
@@ -17,7 +18,9 @@ import 'fake_api.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('ar');
-  final crm = Crm(FakeApi(), Reminders());
+  final api = FakeApi();
+  final crm = Crm(api, Reminders());
+  final meta = MetaHub(crm);
   await crm.saveAccount(null, {
     'name': 'كورسات',
     'color': 0xFF2563EB,
@@ -62,6 +65,49 @@ Future<void> main() async {
     now.add(const Duration(days: 1)),
     'عرض الخدمات في العيادة',
   );
+  api.tables['meta_pages']!.add({
+    'page_id': '1',
+    'name': 'صفحة تجريبية',
+    'instagram': 'demo.page',
+    'account_id': crm.accounts[1].id,
+  });
+  final seconds = now.millisecondsSinceEpoch ~/ 1000;
+  api.onMeta = (body) async => switch (body['action']) {
+    'chats' => {
+      'problems': <Object>[],
+      'chats': [
+        for (final (id, name) in [
+          ('messenger:9', 'عميلة ماسنجر'),
+          ('instagram:5', 'عميل انستجرام'),
+        ])
+          {
+            'id': id,
+            'name': name,
+            't': seconds + 60,
+            'unread': 1,
+            'last': {
+              'fromMe': false,
+              'kind': 'chat',
+              'text': 'التفاصيل لو سمحت',
+            },
+          },
+      ],
+    },
+    'messages' => {
+      'messages': [
+        for (final (i, text) in ['التفاصيل لو سمحت', 'أهلا بحضرتك'].indexed)
+          {
+            'id': 'm$i',
+            'fromMe': i == 1,
+            'kind': 'chat',
+            'text': text,
+            't': seconds - 90000 + i * 60,
+            'ack': 1,
+          },
+      ],
+    },
+    _ => <String, dynamic>{},
+  };
   final hub = WhatsAppHub(crm, supported: false);
   final session = WaSession(crm.accounts.first.id);
   hub.add(session);
@@ -121,6 +167,7 @@ Future<void> main() async {
     App(
       crm: crm,
       hub: hub,
+      meta: meta,
       launcher: Launcher(),
       onSignOut: () async {},
       gate: (home) => home,

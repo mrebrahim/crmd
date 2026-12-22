@@ -23,6 +23,11 @@ without it, a new APK cannot update the installed app.
   [wa-js](https://github.com/wppconnect-team/wa-js) (Apache-2.0, bundled as is). If chats
   stop arriving after a WhatsApp update, try a newer wa-js first
 - `lib/ui/chat_view.dart`: the chat as the app draws it
+- `lib/chats.dart`: what a chat, a message and a linked line are, for every channel
+- `lib/meta_hub.dart`: the user's Facebook Pages (Messenger and Instagram), asked
+  for news every 45 seconds while the app is in front
+- `supabase/functions/meta`: the only holder of the Pages' tokens; talks to the
+  Graph API. Test with `node --test supabase/functions/meta/core.test.ts`
 - `lib/ui/templates.dart`: ready-made messages; their files are in the private
   `templates` storage bucket
 - `lib/ui/whatsapp_tab.dart`: linking. `lib/qr_server.dart` shows the QR code on a
@@ -36,5 +41,7 @@ without it, a new APK cannot update the installed app.
 
 WhatsApp messages leave only when the user presses send. They go through a linked
 WhatsApp Web session, which WhatsApp does not officially support.
-Messenger, Instagram and TikTok cannot receive text through a link, so the
-message is copied for pasting.
+Messenger and Instagram go through Meta's official API with a token from the
+user's own Meta app; replies are limited to 24 hours after the customer wrote.
+Outside a linked line, Messenger, Instagram and TikTok cannot receive text through
+a link, so the message is copied for pasting.

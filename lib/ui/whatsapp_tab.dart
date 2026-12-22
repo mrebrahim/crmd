@@ -4,6 +4,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app.dart';
 import '../qr_server.dart';
+import '../chats.dart';
 import '../wa_hub.dart';
 import 'accounts_page.dart';
 import 'common.dart';
@@ -92,7 +93,7 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
 
   Widget _body(WhatsAppHub hub, WaSession session) {
     final web = session.web;
-    if (session.status == WaStatus.failed) {
+    if (session.status == LinkStatus.failed) {
       return Center(
         child: EmptyState(
           Icons.cloud_off,
@@ -105,7 +106,7 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
       );
     }
     if (web == null) return const Center(child: CircularProgressIndicator());
-    if (!_showPage && session.status == WaStatus.ready) {
+    if (!_showPage && session.status == LinkStatus.ready) {
       return Center(
         child: SingleChildScrollView(
           child: EmptyState(
@@ -129,7 +130,7 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
         ),
       );
     }
-    if (!_showPage && session.status == WaStatus.syncing) {
+    if (!_showPage && session.status == LinkStatus.syncing) {
       return Center(
         child: SingleChildScrollView(
           child: EmptyState(
@@ -183,7 +184,7 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
         Expanded(
           child: WebViewWidget(key: ObjectKey(web), controller: web),
         ),
-        if (session.status == WaStatus.needsLink)
+        if (session.status == LinkStatus.needsLink)
           LinkHint(key: ObjectKey(session), session: session),
       ],
     );

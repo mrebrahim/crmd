@@ -10,7 +10,11 @@ class FakeApi implements Api {
     'activities': [],
     'followups': [],
     'templates': [],
+    'meta_pages': [],
   };
+
+  /// Stands in for the edge function.
+  Future<Row> Function(Row body)? onMeta;
   final files = <String, Uint8List>{};
   int _id = 0;
   bool offline = false;
@@ -24,6 +28,22 @@ class FakeApi implements Api {
     await _net();
     return [...tables['accounts']!];
   }
+
+  @override
+  Future<List<Row>> metaPages() async => [...tables['meta_pages']!];
+
+  @override
+  Future<void> updateMetaPage(String pageId, Row row) async =>
+      tables['meta_pages']!
+          .firstWhere((p) => p['page_id'] == pageId)
+          .addAll(row);
+
+  @override
+  Future<void> deleteMetaPage(String pageId) async =>
+      tables['meta_pages']!.removeWhere((p) => p['page_id'] == pageId);
+
+  @override
+  Future<Row> meta(Row body) => onMeta!(body);
 
   @override
   Future<List<Row>> templates() async => [...tables['templates']!];

@@ -3,9 +3,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app.dart';
 import '../channels.dart';
+import '../chats.dart';
 import '../models.dart';
 import '../text_utils.dart';
-import '../wa_hub.dart';
+import '../meta_hub.dart';
 import 'contact_page.dart';
 import 'message_sheet.dart';
 import 'result_sheet.dart';
@@ -125,11 +126,15 @@ Future<void> messageContact(
   Contact contact, [
   Channel? channel,
 ]) {
-  final link = Scope.hubOf(context).chatWith(contact);
-  // A linked WhatsApp has the chat right here, on the customer's page.
+  final link = chatsWith(
+    Scope.hubOf(context),
+    Scope.metaOf(context),
+    contact,
+  ).firstOrNull;
+  // A linked line has the chat right here, on the customer's page.
   if (channel == null &&
       link?.chat != null &&
-      link!.session.status == WaStatus.ready) {
+      link!.session.status == LinkStatus.ready) {
     openContact(context, contact.id);
     return Future.value();
   }

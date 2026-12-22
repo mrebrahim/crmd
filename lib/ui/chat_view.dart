@@ -2,15 +2,18 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
 import '../models.dart';
+import '../chats.dart';
+import '../meta_hub.dart';
 import '../text_utils.dart';
 import '../wa_hub.dart';
 import 'common.dart';
 import 'templates.dart';
 
-/// The customer's WhatsApp chat, drawn by the app.
+/// The customer's chat, drawn by the app, whichever app it comes from.
 class ChatView extends StatefulWidget {
   const ChatView({super.key, required this.contact});
   final Contact contact;
@@ -22,6 +25,12 @@ class ChatView extends StatefulWidget {
 class _ChatViewState extends State<ChatView> {
   final _text = TextEditingController();
   late final WhatsAppHub _hub = Scope.hubOf(context);
+  late final MetaHub _meta = Scope.metaOf(context);
+  late final Listenable _hubs = Listenable.merge([_hub, _meta]);
+  late final Timer _poll;
+
+  /// The one the user picked when there are several.
+  ActivityType? _picked;
   int _count = 40;
   DateTime? _readUpTo;
   String? _opened;
@@ -32,23 +41,52 @@ class _ChatViewState extends State<ChatView> {
   @override
   void initState() {
     super.initState();
-    _hub.addListener(_refresh);
+    _hubs.addListener(_refresh);
+    // Meta does not call by itself; an open chat asks more often.
+    _poll = Timer.periodic(const Duration(seconds: 12), (_) => _ask());
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
   @override
   void dispose() {
-    _hub.removeListener(_refresh);
+    _poll.cancel();
+    _hubs.removeListener(_refresh);
     _text.dispose();
     super.dispose();
+  }
+
+  List<ChatLink> get _links => chatsWith(_hub, _meta, widget.contact);
+
+  ChatLink? get _link {
+    final links = _links;
+    return links
+            .where((l) => l.session.typeOf(l.chatId) == _picked)
+            .firstOrNull ??
+        links.firstOrNull;
+  }
+
+  Future<void> _ask() async {
+    final link = _link;
+    if (link == null || _loading || _opened != link.chatId) return;
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return;
+    }
+    if (link.session case final MetaSession s) {
+      try {
+        await s.refresh(link.chatId);
+      } catch (e) {
+        debugPrint('$e');
+      }
+    }
   }
 
   /// Opens the chat as soon as its session is ready.
   void _refresh() {
     if (!mounted) return;
     setState(() {});
-    final link = _hub.chatWith(widget.contact);
-    if (link == null || link.session.status != WaStatus.ready) {
+    final link = _link;
+    if (link == null || link.session.status != LinkStatus.ready) {
       _opened = null;
     } else if (!_loading && !_failed && _opened != link.chatId) {
       _load();
@@ -65,7 +103,7 @@ class _ChatViewState extends State<ChatView> {
   }
 
   Future<void> _load() async {
-    final link = _hub.chatWith(widget.contact);
+    final link = _link;
     if (link == null || _loading) return;
     setState(() {
       _loading = true;
@@ -137,9 +175,9 @@ class _ChatViewState extends State<ChatView> {
   }
 
   Future<bool> _send(
-    Future<void> Function(WaSession session, String chatId) action,
+    Future<void> Function(ChatSession session, String chatId) action,
   ) async {
-    final link = _hub.chatWith(widget.contact);
+    final link = _link;
     if (link == null || _sending) return false;
     final crm = Scope.read(context);
     final contact = widget.contact;
@@ -154,7 +192,7 @@ class _ChatViewState extends State<ChatView> {
       // The chat keeps the messages; the log only needs "contacted today".
       final last = crm.contact(contact.id)?.lastContactAt;
       if (last == null || daysFromToday(last) != 0) {
-        await crm.log(contact.id, ActivityType.whatsapp);
+        await crm.log(contact.id, link.session.typeOf(link.chatId));
       }
     } catch (e) {
       debugPrint('$e');
@@ -163,6 +201,8 @@ class _ChatViewState extends State<ChatView> {
           context,
           ok
               ? 'اتبعتت، بس متسجلتش في المتابعة'
+              : e is ChatFailure
+              ? e.message
               : 'مش متأكد إن الرسالة اتبعتت. بص على الشات الأول',
         );
       }
@@ -173,30 +213,71 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   Widget build(BuildContext context) {
-    final link = _hub.chatWith(widget.contact);
+    final link = _link;
     if (link == null) {
       return const Center(
         child: EmptyState(
           Icons.chat_outlined,
-          'اربط الواتساب من تبويب "واتساب" عشان الشات يظهر هنا.',
+          'اربط الواتساب من تبويب "واتساب"، أو ماسنجر وانستجرام من '
+          'الإعدادات، عشان الشات يظهر هنا.',
         ),
       );
     }
     final session = link.session;
+    final type = session.typeOf(link.chatId);
+    final crm = Scope.watch(context);
+    final hint = switch (session) {
+      final WaSession s when crm.accounts.length > 1 =>
+        'رسالة من ${crm.account(s.accountId)?.name}',
+      MetaSession() => 'رسالة على ${type.label}',
+      _ => 'اكتب رسالة',
+    };
+    final chat = _chat(link, hint);
+    final links = _links;
+    if (links.length < 2) return chat;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              for (final l in links)
+                ChoiceChip(
+                  label: Text(l.session.typeOf(l.chatId).label),
+                  selected: l.chatId == link.chatId,
+                  onSelected: (_) {
+                    _picked = l.session.typeOf(l.chatId);
+                    _failed = false;
+                    _count = 40;
+                    _refresh();
+                  },
+                ),
+            ],
+          ),
+        ),
+        Expanded(child: chat),
+      ],
+    );
+  }
+
+  Widget _chat(ChatLink link, String hint) {
+    final session = link.session;
+    final type = session.typeOf(link.chatId);
     final messages = session.messages(link.chatId);
-    final ready = !_sending && session.status == WaStatus.ready;
+    final ready = !_sending && session.status == LinkStatus.ready;
     if (messages == null) {
       return Center(
         child: switch (session.status) {
-          WaStatus.needsLink => const EmptyState(
+          LinkStatus.needsLink => const EmptyState(
             Icons.link_off,
             'الواتساب مش مربوط. افتح تبويب "واتساب" واربطه.',
           ),
-          WaStatus.failed => EmptyState(
+          LinkStatus.failed => EmptyState(
             Icons.cloud_off,
-            session.error ?? 'مقدرتش أفتح الواتساب',
+            session.error ?? 'مقدرتش أفتح الشات',
             action: FilledButton(
-              onPressed: () => _hub.retry(session),
+              onPressed: session.retry,
               child: const Text('جرب تاني'),
             ),
           ),
@@ -213,7 +294,7 @@ class _ChatViewState extends State<ChatView> {
             children: [
               CircularProgressIndicator(),
               SizedBox(height: 12),
-              Text('بجيب الشات من الواتساب'),
+              Text('بجيب الشات'),
             ],
           ),
         },
@@ -232,7 +313,8 @@ class _ChatViewState extends State<ChatView> {
                   itemCount: messages.length + 1,
                   itemBuilder: (context, i) {
                     if (i == messages.length) {
-                      return messages.length < _count - 10
+                      return messages.length < _count - 10 ||
+                              type == ActivityType.instagram
                           ? const SizedBox()
                           : TextButton(
                               onPressed: _loading
@@ -253,6 +335,15 @@ class _ChatViewState extends State<ChatView> {
                   },
                 ),
         ),
+        if (session is MetaSession && _tooLate(messages))
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              'فات 24 ساعة على آخر رسالة من العميل. ميتا غالباً هترفض الرد '
+              'من هنا؛ كلمه أو رد من Meta Business Suite.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
         Material(
           color: Theme.of(context).colorScheme.surface,
           child: Padding(
@@ -275,12 +366,7 @@ class _ChatViewState extends State<ChatView> {
                     controller: _text,
                     minLines: 1,
                     maxLines: 5,
-                    decoration: InputDecoration(
-                      hintText: Scope.watch(context).accounts.length > 1
-                          ? 'رسالة من ${Scope.watch(context).account(session.accountId)?.name}'
-                          : 'اكتب رسالة',
-                      isDense: true,
-                    ),
+                    decoration: InputDecoration(hintText: hint, isDense: true),
                   ),
                 ),
                 IconButton(
@@ -302,10 +388,16 @@ class _ChatViewState extends State<ChatView> {
   }
 }
 
+/// Meta lets a Page answer for a day after the customer last wrote.
+bool _tooLate(List<Message> messages) {
+  final last = messages.where((m) => !m.fromMe).lastOrNull;
+  return last != null && DateTime.now().difference(last.time).inHours >= 24;
+}
+
 class _Bubble extends StatelessWidget {
   const _Bubble({super.key, required this.message, required this.session});
-  final WaMessage message;
-  final WaSession session;
+  final Message message;
+  final ChatSession session;
 
   @override
   Widget build(BuildContext context) {
@@ -329,9 +421,21 @@ class _Bubble extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             switch (m.kind) {
-              WaKind.chat => const SizedBox(),
-              WaKind.ptt || WaKind.audio => _Voice(m, session),
-              WaKind.image || WaKind.sticker => _Picture(m, session),
+              MessageKind.chat => const SizedBox(),
+              MessageKind.image || MessageKind.sticker => _Picture(m, session),
+              _ when m.url != null => TextButton.icon(
+                onPressed: () => attempt(
+                  context,
+                  () => launchUrl(
+                    Uri.parse(m.url!),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text('${m.kind.label} (افتح)'),
+              ),
+              MessageKind.ptt || MessageKind.audio when session is WaSession =>
+                _Voice(m, session as WaSession),
               _ => Text(m.kind.label),
             },
             if (m.text != null && m.text!.isNotEmpty)
@@ -374,7 +478,7 @@ class _Bubble extends StatelessWidget {
 
 class _Voice extends StatefulWidget {
   const _Voice(this.message, this.session);
-  final WaMessage message;
+  final Message message;
   final WaSession session;
 
   @override
@@ -427,8 +531,8 @@ class _VoiceState extends State<_Voice> {
 
 class _Picture extends StatefulWidget {
   const _Picture(this.message, this.session);
-  final WaMessage message;
-  final WaSession session;
+  final Message message;
+  final ChatSession session;
 
   @override
   State<_Picture> createState() => _PictureState();
@@ -441,7 +545,7 @@ class _PictureState extends State<_Picture> {
   Future<void> _load() async {
     setState(() => _busy = true);
     try {
-      _bytes = await widget.session.image(widget.message.id);
+      _bytes = await widget.session.image(widget.message);
     } catch (e) {
       debugPrint('$e');
       if (mounted) toast(context, 'مقدرتش أفتح الصورة');

@@ -7,6 +7,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sales_crm/app.dart';
 import 'package:sales_crm/channels.dart';
+import 'package:sales_crm/chats.dart';
+import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/store.dart';
@@ -43,6 +45,7 @@ void main() {
   late Crm crm;
   late FakeLauncher launcher;
   late WhatsAppHub hub;
+  late MetaHub meta;
   late List<String> asked;
 
   setUpAll(() => initializeDateFormatting('ar'));
@@ -51,6 +54,7 @@ void main() {
     crm = Crm(api, FakeReminders());
     launcher = FakeLauncher();
     hub = WhatsAppHub(crm, supported: false);
+    meta = MetaHub(crm);
     asked = [];
   });
 
@@ -65,6 +69,7 @@ void main() {
       App(
         crm: crm,
         hub: hub,
+        meta: meta,
         launcher: launcher,
         onSignOut: () async {},
         gate: (home) => home,
@@ -219,7 +224,7 @@ void main() {
     final session = await link();
     push(session, [chat('1@lid', '201012345678', 'منى', 1700000000)]);
     await start(t);
-    await t.tap(find.text('جداد من الواتساب: 1'));
+    await t.tap(find.text('عملاء جداد: 1'));
     await t.pumpAndSettle();
     expect(find.text('بكام الكورس؟'), findsOneWidget);
     await t.tap(find.text('منى'));
@@ -282,11 +287,11 @@ void main() {
     );
     push(session, [chat('1@lid', '201012345678', null, 1700000000)]);
     await start(t);
-    await t.tap(find.text('جداد من الواتساب: 1'));
+    await t.tap(find.text('عملاء جداد: 1'));
     await t.pumpAndSettle();
     await t.tap(find.text('01012345678'));
     await t.pumpAndSettle();
-    await t.tap(find.text('الاسم مش باين على الواتساب. سجله'));
+    await t.tap(find.text('الاسم مش باين. سجله'));
     await t.pumpAndSettle();
     await t.enterText(find.widgetWithText(TextField, 'الاسم'), 'كريم');
     await t.tap(find.text('حفظ'));
@@ -338,6 +343,131 @@ void main() {
     expect(api.files, isEmpty);
     expect(crm.templates, isEmpty);
   });
+
+  /// A Page whose Messenger has [chats]; what is asked of it is recorded.
+  List<Map<String, dynamic>> page(List<Map<String, dynamic>> chats) {
+    final requests = <Map<String, dynamic>>[];
+    api.onMeta = (body) async {
+      requests.add(body);
+      return switch (body['action']) {
+        'connect' => () {
+          api.tables['meta_pages']!.add({
+            'page_id': '1',
+            'name': 'بوند',
+            'instagram': 'bond',
+            'account_id': null,
+          });
+          return {'pages': 1};
+        }(),
+        'chats' => {'chats': chats, 'problems': <Object>[]},
+        'messages' => {
+          'messages': [
+            {
+              'id': 'm1',
+              'fromMe': false,
+              'kind': 'chat',
+              'text': 'بكام؟',
+              't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            },
+          ],
+        },
+        'send' when '${body['text']}'.contains('متأخر') => throw ChatFailure(
+          metaProblem('window', null),
+        ),
+        _ => <String, dynamic>{},
+      };
+    };
+    return requests;
+  }
+
+  Map<String, dynamic> metaChat(String id, String name, {String? username}) => {
+    'id': id,
+    'name': name,
+    'username': username,
+    't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    'unread': 0,
+    'last': {'fromMe': false, 'kind': 'chat', 'text': 'بكام؟'},
+  };
+
+  testWidgets('linking a Page brings its customers, who can be answered', (
+    t,
+  ) async {
+    final requests = page([
+      metaChat('messenger:9', 'منى'),
+      metaChat('instagram:5', 'سارة', username: 'sara'),
+    ]);
+    await start(t);
+    await t.tap(find.byTooltip('الأكونتات'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('اربط صفحتك'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'TOKEN');
+    await t.tap(find.text('اربط'));
+    await t.pumpAndSettle();
+    expect(find.text('ماسنجر: شغال'), findsOneWidget);
+    // Until the note at the bottom is gone.
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(find.text('انستجرام bond: شغال'), findsOneWidget);
+    expect(
+      {for (final c in crm.contacts) c.name: c.text('source')},
+      {'منى': 'ماسنجر', 'سارة': 'انستجرام'},
+    );
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    await t.tap(find.text('عملاء جداد: 2'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('منى'));
+    await t.pumpAndSettle();
+    expect(find.text('بكام؟'), findsWidgets);
+
+    final box = find.widgetWithText(TextField, 'رسالة على ماسنجر');
+    await t.enterText(box, 'أهلا');
+    await t.tap(find.byTooltip('ابعت'));
+    await t.pumpAndSettle(const Duration(seconds: 1));
+    expect(requests.where((r) => r['action'] == 'send').single, {
+      'action': 'send',
+      'page': '1',
+      'chat': 'messenger:9',
+      'text': 'أهلا',
+    });
+    expect(
+      api.tables['activities']!.map((a) => a['type']),
+      contains('messenger'),
+    );
+
+    // A refusal says why and keeps what was typed.
+    await t.enterText(box, 'رد متأخر');
+    await t.tap(find.byTooltip('ابعت'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('24 ساعة'), findsOneWidget);
+    expect(find.text('رد متأخر'), findsOneWidget);
+    await t.pumpAndSettle(const Duration(seconds: 1));
+    meta.pause();
+  });
+
+  test(
+    'Page chats never double a customer or bring back a deleted one',
+    () async {
+      page([metaChat('instagram:5', 'سارة', username: 'Sara')]);
+      await crm.load();
+      await crm.saveContact(null, {'name': 'سارة علي', 'instagram': 'sara'});
+      await meta.connect('TOKEN');
+      await pumpEventQueue();
+      expect(crm.contacts.single.name, 'سارة علي');
+      expect(crm.contacts.single.metaId, 'instagram:5');
+      await crm.deleteContact(crm.contacts.single.id);
+      await meta.lookAll();
+      await crm.load();
+      expect(crm.contacts.single.status, Status.ignored);
+      await crm.unlinkPage(crm.metaPages.single);
+      expect(meta.sessions, isEmpty);
+      expect(crm.contacts, hasLength(1));
+    },
+  );
 
   test('importing chats never doubles or revives a customer', () async {
     final old = await customer();

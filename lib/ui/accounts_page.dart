@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../models.dart';
 import 'common.dart';
+import 'meta_page.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
@@ -11,7 +12,7 @@ class AccountsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final crm = Scope.watch(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('الأكونتات')),
+      appBar: AppBar(title: const Text('الأكونتات والربط')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -38,6 +39,23 @@ class AccountsPage extends StatelessWidget {
             onPressed: () => showSheet<void>(context, const _AccountSheet()),
             icon: const Icon(Icons.add),
             label: const Text('ضيف أكونت'),
+          ),
+          const SectionTitle('ماسنجر وانستجرام'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.forum),
+              title: Text(
+                crm.metaPages.isEmpty
+                    ? 'اربط صفحتك'
+                    : crm.metaPages.map((p) => p.name).join('، '),
+              ),
+              subtitle: const Text('الرسايل تدخل في العملاء وترد من هنا'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const MetaPagesPage()),
+              ),
+            ),
           ),
           const SizedBox(height: 32),
           TextButton(

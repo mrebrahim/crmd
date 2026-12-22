@@ -2,6 +2,9 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'chats.dart';
+import 'meta_hub.dart';
+
 typedef Row = Map<String, dynamic>;
 
 /// The storage operations the app needs; tests swap in an in-memory one.
@@ -16,6 +19,13 @@ abstract class Api {
   Future<List<Row>> insertAll(String table, List<Row> rows);
   Future<Row> update(String table, String id, Row row);
   Future<void> delete(String table, String id);
+
+  Future<List<Row>> metaPages();
+  Future<void> updateMetaPage(String pageId, Row row);
+  Future<void> deleteMetaPage(String pageId);
+
+  /// Asks the "meta" edge function. Throws a [ChatFailure] when Meta refuses.
+  Future<Row> meta(Row body);
 
   /// Stores a file and returns where.
   Future<String> upload(String name, String mime, Uint8List bytes);
@@ -96,6 +106,33 @@ class SupabaseApi implements Api {
   @override
   Future<void> delete(String table, String id) =>
       _db.from(table).delete().eq('id', id);
+
+  @override
+  Future<List<Row>> metaPages() =>
+      _db.from('meta_pages').select().order('created_at', ascending: true);
+
+  @override
+  Future<void> updateMetaPage(String pageId, Row row) =>
+      _db.from('meta_pages').update(row).eq('page_id', pageId);
+
+  @override
+  Future<void> deleteMetaPage(String pageId) =>
+      _db.from('meta_pages').delete().eq('page_id', pageId);
+
+  @override
+  Future<Row> meta(Row body) async {
+    try {
+      final answer = await _db.functions.invoke('meta', body: body);
+      return answer.data as Row;
+    } on FunctionException catch (e) {
+      if (e.details case {'code': final String code}) {
+        throw ChatFailure(
+          metaProblem(code, (e.details as Map)['message'] as String?),
+        );
+      }
+      rethrow;
+    }
+  }
 
   StorageFileApi get _files => _db.storage.from('templates');
 
