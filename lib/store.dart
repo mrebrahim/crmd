@@ -4,6 +4,7 @@ import 'api.dart';
 import 'models.dart';
 import 'reminders.dart';
 import 'text_utils.dart';
+import 'wa_hub.dart';
 
 /// Everything on screen reads from here; every change goes through here.
 class Crm extends ChangeNotifier {
@@ -28,18 +29,9 @@ class Crm extends ChangeNotifier {
   Contact? byPhone(String phone) =>
       _contacts.values.where((c) => c.phone == phone).firstOrNull;
 
-  /// Asks the WhatsApp tab to show this customer's chat.
-  final chatRequest = ValueNotifier<Contact?>(null);
-
-  /// The customer behind an open WhatsApp chat: by number when the chat shows
-  /// one, else by the chat title remembered for this sales account.
-  Contact? byChat({String? phone, String? title, String? accountId}) {
-    if (phone != null) return byPhone(phone);
-    if (title == null) return null;
-    return _contacts.values
-        .where((c) => c.waName == title && c.accountId == accountId)
-        .firstOrNull;
-  }
+  /// WhatsApp arrivals nobody looked at yet.
+  int get inboxCount =>
+      _contacts.values.where((c) => c.status == Status.inbox).length;
 
   /// Open customers nobody planned a next step for: the ones that get lost.
   List<Contact> get withoutNextStep {
@@ -49,7 +41,23 @@ class Crm extends ChangeNotifier {
         .toList();
   }
 
-  Future<void> load() async {
+  Future<void>? _running;
+
+  /// Loading and importing both replace the list of customers, so they take
+  /// turns.
+  Future<void> _inTurn(Future<void> Function() work) {
+    final before = _running;
+    final run = () async {
+      if (before != null) await before;
+      await work();
+    }();
+    _running = run.catchError((_) {});
+    return run;
+  }
+
+  Future<void> load() => _inTurn(_load);
+
+  Future<void> _load() async {
     final (a, c, f, calls) = await (
       api.accounts(),
       api.contacts(),
@@ -85,9 +93,99 @@ class Crm extends ChangeNotifier {
     return contact;
   }
 
+  /// Makes a customer out of every chat that does not have one yet, and fills
+  /// in what WhatsApp knows about the existing ones. Safe to repeat.
+  Future<void> importChats(String accountId, List<WaChat> chats) =>
+      _inTurn(() => _import(accountId, chats));
+
+  static const _nameless = 'عميل واتساب';
+
+  Future<void> _import(String accountId, List<WaChat> chats) async {
+    if (!loaded || account(accountId) == null) return;
+    final byWaId = <String, Contact>{};
+    final byNumber = <String, Contact>{};
+    final byTitle = <String, Contact>{};
+    for (final c in _contacts.values) {
+      if (c.phone case final p?) byNumber[p] = c;
+      if (c.accountId != accountId) continue;
+      if (c.waId case final w?) {
+        byWaId[w] = c;
+      } else if (c.waName case final n?) {
+        byTitle[n] = c;
+      }
+    }
+    final numbers = byNumber.keys.toSet();
+    final fresh = <Row>[];
+    for (final chat in chats) {
+      final phone = chat.phone;
+      final known =
+          byWaId[chat.id] ??
+          (phone == null ? byTitle[chat.name] : byNumber[phone]);
+      if (known != null) {
+        final free = known.accountId == null || known.accountId == accountId;
+        final nameless =
+            known.status == Status.inbox &&
+            (known.name == _nameless ||
+                (known.phone != null &&
+                    known.name == localPhone(known.phone!)));
+        final better =
+            chat.name ??
+            (known.name == _nameless && phone != null
+                ? localPhone(phone)
+                : null);
+        final changes = {
+          if (nameless && better != null && better != known.name)
+            'name': better,
+          if (known.waId == null && free) ...{
+            'wa_id': chat.id,
+            'account_id': accountId,
+          },
+          if (known.phone == null && phone != null && numbers.add(phone))
+            'phone': phone,
+        };
+        if (changes.isNotEmpty) await saveContact(known.id, changes);
+        continue;
+      }
+      // The same number can sit in two chats, an old one and a new one.
+      if (phone != null && !numbers.add(phone)) continue;
+      fresh.add({
+        'name': chat.name ?? (phone == null ? _nameless : localPhone(phone)),
+        'phone': phone,
+        'account_id': accountId,
+        'wa_id': chat.id,
+        'source': sources.first,
+        'status': Status.inbox.name,
+        'created_at': chat.time.toUtc().toIso8601String(),
+      });
+    }
+    if (fresh.isEmpty) return;
+    for (var i = 0; i < fresh.length; i += 200) {
+      final rows = await api.insertAll(
+        'contacts',
+        fresh.sublist(i, i + 200 > fresh.length ? fresh.length : i + 200),
+      );
+      _contacts = {
+        for (final r in rows) r['id'] as String: Contact.fromMap(r),
+        ..._contacts,
+      };
+      _changed();
+    }
+  }
+
+  /// A deleted WhatsApp customer leaves a bare "not a customer" row behind:
+  /// the chat still exists and would bring them right back.
   Future<void> deleteContact(String id) async {
+    final old = _contacts[id];
     await api.delete('contacts', id);
     _contacts = {..._contacts}..remove(id);
+    if (old?.waId != null) {
+      final row = await api.insert('contacts', {
+        for (final k in ['name', 'phone', 'account_id', 'wa_id'])
+          k: old!.map[k],
+        'status': Status.ignored.name,
+      });
+      _contacts[row['id'] as String] = Contact.fromMap(row);
+    }
     _followUps = _followUps.where((f) => f.contactId != id).toList();
     _changed();
   }

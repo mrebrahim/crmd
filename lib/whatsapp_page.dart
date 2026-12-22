@@ -63,7 +63,7 @@ const whatsAppScript = r'''
     html[data-crm=list] [data-crm-part=list] { flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important; }
     html[data-crm=list] [data-crm-part=chat] { display: none !important; }
     html[data-crm=chat] [data-crm-part=chat] { flex: 0 0 100% !important; width: 100% !important; min-width: 0 !important; max-width: none !important; }
-    html[data-crm=chat] [data-crm-part=list] { position: absolute !important; width: 100% !important; max-width: none !important; height: 100% !important; visibility: hidden !important; pointer-events: none !important; }
+    html[data-crm=chat] [data-crm-part=list] { position: absolute !important; width: 100% !important; max-width: none !important; height: 100% !important; opacity: 0 !important; z-index: -1 !important; visibility: hidden !important; pointer-events: none !important; }
     html[data-crm=chat] [data-crm-part=root] > header { display: none !important; }
   `;
   (document.head || html).appendChild(style);
@@ -112,7 +112,8 @@ const whatsAppScript = r'''
     html.style.zoom = value === 1 ? '' : value;
   }
   function fitLogin() {
-    if (window.__crmFull) return;
+    // Off screen the page has no size to fit to; showing it is a resize.
+    if (window.__crmFull || innerWidth < 100) return;
     mark(html, 'data-crm', 'login');
     let ratio = 1, relaxed = false;
     for (const el of [html, ...document.querySelectorAll('body, body *')]) {

@@ -1,18 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 
 enum Status {
+  /// Arrived from WhatsApp by itself; nobody looked at it yet.
+  inbox('جديد', Color(0xFF0E7490)),
   lead('Lead', Color(0xFF2563EB)),
   qualified('Qualified', Color(0xFFB7860B)),
   negotiation('Negotiation', Color(0xFFEA580C)),
   meeting('Meeting', Color(0xFF7C3AED)),
   closed('Closed', Color(0xFF15803D)),
-  lost('Lost', Color(0xFFDC2626));
+  lost('Lost', Color(0xFFDC2626)),
+
+  /// Not a customer. Kept so that WhatsApp does not add it again.
+  ignored('مش عميل', Color(0xFF6B7280));
 
   const Status(this.label, this.color);
   final String label;
   final Color color;
 
-  bool get isOpen => this != closed && this != lost;
+  /// What the user can rate a customer as.
+  static const ratings = [lead, qualified, negotiation, meeting, closed, lost];
+
+  bool get isOpen => switch (this) {
+    lead || qualified || negotiation || meeting => true,
+    _ => false,
+  };
 }
 
 /// A planned next step with a customer.
@@ -119,6 +130,9 @@ class Contact {
   String? get tiktok => text('tiktok');
 
   String? get waName => text('wa_name');
+
+  /// The WhatsApp chat of this customer, in the account's own WhatsApp.
+  String? get waId => text('wa_id');
 
   String get subtitle => [?job, ?company].join(' · ');
 }

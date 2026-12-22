@@ -10,6 +10,7 @@ abstract class Api {
   Future<List<Row>> activities(String contactId);
   Future<int> callsSince(DateTime since);
   Future<Row> insert(String table, Row row);
+  Future<List<Row>> insertAll(String table, List<Row> rows);
   Future<Row> update(String table, String id, Row row);
   Future<void> delete(String table, String id);
 }
@@ -71,6 +72,10 @@ class SupabaseApi implements Api {
   @override
   Future<Row> insert(String table, Row row) =>
       _db.from(table).insert(row).select().single();
+
+  @override
+  Future<List<Row>> insertAll(String table, List<Row> rows) =>
+      _db.from(table).insert(rows).select();
 
   @override
   Future<Row> update(String table, String id, Row row) =>

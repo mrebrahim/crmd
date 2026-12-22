@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,8 +9,7 @@ import 'package:sales_crm/channels.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/store.dart';
-import 'package:sales_crm/ui/whatsapp_tab.dart';
-import 'package:sales_crm/whatsapp_page.dart';
+import 'package:sales_crm/wa_hub.dart';
 
 import 'fake_api.dart';
 
@@ -39,12 +41,16 @@ void main() {
   late FakeApi api;
   late Crm crm;
   late FakeLauncher launcher;
+  late WhatsAppHub hub;
+  late List<String> asked;
 
   setUpAll(() => initializeDateFormatting('ar'));
   setUp(() async {
     api = FakeApi();
     crm = Crm(api, FakeReminders());
     launcher = FakeLauncher();
+    hub = WhatsAppHub(crm, supported: false);
+    asked = [];
   });
 
   Future<Contact> customer() =>
@@ -57,6 +63,7 @@ void main() {
     await tester.pumpWidget(
       App(
         crm: crm,
+        hub: hub,
         launcher: launcher,
         onSignOut: () async {},
         gate: (home) => home,
@@ -100,6 +107,8 @@ void main() {
     );
     expect(call['outcome'], 'answered');
     expect(call['body'], 'مهتم');
+    await t.drag(find.byType(ListView).last, const Offset(0, -800));
+    await t.pumpAndSettle();
     expect(find.text('مكالمة · رد'), findsOneWidget);
     expect(find.text('الحالة بقت Qualified'), findsOneWidget);
   });
@@ -149,55 +158,163 @@ void main() {
     expect(api.tables['activities']!.single['body'], 'مهم');
   });
 
-  testWidgets('rate a customer from the open WhatsApp chat', (t) async {
+  Map<String, dynamic> chat(String id, String? phone, String? name, int t) => {
+    'id': id,
+    'phone': phone,
+    'name': name,
+    't': t,
+    'unread': 1,
+    'last': {'fromMe': false, 'kind': 'chat', 'text': 'بكام الكورس؟'},
+  };
+
+  Future<WaSession> link() async {
     await crm.saveAccount(null, {
       'name': 'كورسات',
       'color': 0xFF2563EB,
       'whatsapp_app': 'any',
     });
-    final account = crm.accounts.single.id;
-    Future<void> show(ChatState chat) async {
-      await t.pumpWidget(
-        App(
-          crm: crm,
-          launcher: launcher,
-          onSignOut: () async {},
-          gate: (_) => Scaffold(
-            body: CustomerBar(chat: chat, accountId: account, onBack: () {}),
-          ),
+    await crm.load();
+    final session = WaSession(crm.accounts.single.id);
+    // Stands in for the page: answers every request.
+    session.run = (script) async {
+      final m = RegExp(
+        r"__bridge\.call\((\d+), '(\w+)', (.*)\)$",
+        dotAll: true,
+      ).firstMatch(script)!;
+      asked.add('${m[2]} ${m[3]}');
+      final value = m[2] != 'open'
+          ? null
+          : [
+              {
+                'id': 'a',
+                'fromMe': false,
+                'kind': 'chat',
+                'text': 'بكام الكورس؟',
+                't': 1700000000,
+                'ack': 0,
+              },
+            ];
+      scheduleMicrotask(
+        () => session.receive(
+          jsonEncode({
+            'type': 'reply',
+            'request': int.parse(m[1]!),
+            'value': value,
+          }),
         ),
       );
-      await t.pumpAndSettle();
-    }
+    };
+    hub.add(session);
+    session.receive('{"type":"ready"}');
+    return session;
+  }
 
-    await show(const ChatState(title: 'منى كورس'));
-    await t.tap(find.text('سجل العميل'));
+  void push(WaSession s, List<Map<String, dynamic>> chats) =>
+      s.receive(jsonEncode({'type': 'chats', 'chats': chats}));
+
+  testWidgets('a WhatsApp chat becomes a customer: read, reply, call, rate', (
+    t,
+  ) async {
+    final session = await link();
+    push(session, [chat('1@lid', '201012345678', 'منى', 1700000000)]);
+    await start(t);
+    await t.tap(find.text('جداد من الواتساب: 1'));
     await t.pumpAndSettle();
-    await t.ensureVisible(find.text('حفظ'));
-    await t.tap(find.text('حفظ'));
+    expect(find.text('بكام الكورس؟'), findsOneWidget);
+    await t.tap(find.text('منى'));
     await t.pumpAndSettle();
-    final saved = crm.contacts.single;
-    expect(
-      (saved.name, saved.waName, saved.accountId),
-      ('منى كورس', 'منى كورس', account),
+    expect(find.text('بكام الكورس؟'), findsOneWidget);
+    expect(asked, [
+      'open {"chat":"1@lid","count":40}',
+      'read {"chat":"1@lid"}',
+    ]);
+
+    await t.enterText(find.widgetWithText(TextField, 'اكتب رسالة'), 'أهلا');
+    await t.tap(find.byTooltip('ابعت'));
+    await t.pumpAndSettle();
+    expect(asked.last, 'send {"chat":"1@lid","text":"أهلا"}');
+    session.receive(
+      jsonEncode({
+        'type': 'message',
+        'chat': '1@lid',
+        'message': {
+          'id': 'b',
+          'fromMe': true,
+          'kind': 'chat',
+          'text': 'أهلا',
+          't': 1700000100,
+          'ack': 1,
+        },
+      }),
     );
-
-    await t.tap(find.text('قيّم'));
     await t.pumpAndSettle();
+    expect(find.text('أهلا'), findsOneWidget);
+
+    await t.tap(find.text('اتصل'));
+    await t.pumpAndSettle();
+    expect(launcher.opened, ['tel 201012345678']);
     await t.tap(find.text('Negotiation'));
     await t.enterText(find.widgetWithText(TextField, 'الكومنت'), 'عايزة خصم');
     await t.ensureVisible(find.text('حفظ'));
     await t.tap(find.text('حفظ'));
     await t.pumpAndSettle();
-    expect(find.text('Negotiation'), findsOneWidget);
-    final chat = api.tables['activities']!.firstWhere(
-      (a) => a['type'] == 'whatsapp',
-    );
-    expect(chat['body'], 'عايزة خصم');
     expect(crm.contacts.single.status, Status.negotiation);
+    expect(find.text('قيّم: Negotiation'), findsOneWidget);
+    await t.tap(find.text('المتابعة'));
+    await t.pumpAndSettle();
+    await t.drag(find.byType(ListView).last, const Offset(0, -800));
+    await t.pumpAndSettle();
+    expect(find.textContaining('عايزة خصم'), findsOneWidget);
+  });
 
-    await show(const ChatState(title: 'فريق', isGroup: true));
-    expect(find.text('سجل العميل'), findsNothing);
+  test('importing chats never doubles or revives a customer', () async {
+    final old = await customer();
+    final session = await link();
+    final chats = [
+      chat('1@lid', '201012345678', 'Ahmed WA', 1700000000),
+      chat('2@lid', null, 'سارة', 1700000000),
+      chat('201112345678@c.us', '201112345678', null, 1700000000),
+      chat('3@lid', '201112345678', null, 1700000000),
+    ];
+    api.offline = true;
+    push(session, chats);
+    await pumpEventQueue();
+    expect(crm.contacts, hasLength(1));
+    api.offline = false;
+    push(session, chats);
+    push(session, chats);
+    await pumpEventQueue();
+    // The known one keeps the name it was given here.
+    expect(crm.contact(old.id)!.name, 'أحمد');
+    expect(crm.contact(old.id)!.waId, '1@lid');
+    expect(crm.contacts.map((c) => c.name).toSet(), {
+      'أحمد',
+      'سارة',
+      '01112345678',
+    });
+    expect(crm.contacts, hasLength(3));
+
+    // The number shows up later.
+    push(session, [chat('2@lid', '201212345678', 'سارة', 1700000000)]);
+    await pumpEventQueue();
+    final sara = crm.contacts.firstWhere((c) => c.waId == '2@lid');
+    expect((sara.phone, sara.status), ('201212345678', Status.inbox));
+
+    // And a name replaces the number it was listed under.
+    push(session, [
+      chat('201112345678@c.us', '201112345678', 'هدى', 1700000000),
+    ]);
+    await pumpEventQueue();
+    expect(crm.byPhone('201112345678')!.name, 'هدى');
+
+    await crm.deleteContact(sara.id);
+    push(session, chats);
+    await pumpEventQueue();
+    expect(crm.contacts, hasLength(3));
+    expect(
+      crm.contacts.firstWhere((c) => c.waId == '2@lid').status,
+      Status.ignored,
+    );
   });
 
   test('unanswered call stays due unless something new is planned', () async {

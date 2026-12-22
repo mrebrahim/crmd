@@ -2,11 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../models.dart';
+import '../store.dart';
 import '../text_utils.dart';
+import '../wa_hub.dart';
 import 'common.dart';
 
 class ContactsTab extends StatefulWidget {
-  const ContactsTab({super.key});
+  const ContactsTab({super.key, this.initialStatus});
+  final Status? initialStatus;
 
   @override
   State<ContactsTab> createState() => _ContactsTabState();
@@ -14,11 +17,13 @@ class ContactsTab extends StatefulWidget {
 
 class _ContactsTabState extends State<ContactsTab> {
   String _query = '';
-  Status? _status;
+  late Status? _status = widget.initialStatus;
   String? _accountId;
 
   bool _matches(Contact c) {
-    if (_status != null && c.status != _status) return false;
+    if (_status == null ? c.status == Status.ignored : c.status != _status) {
+      return false;
+    }
     if (_accountId != null && c.accountId != _accountId) return false;
     final q = latinDigits(_query).trim().toLowerCase();
     if (q.isEmpty) return true;
@@ -38,7 +43,26 @@ class _ContactsTabState extends State<ContactsTab> {
   Widget build(BuildContext context) {
     final crm = Scope.watch(context);
     final all = crm.contacts;
-    final shown = all.where(_matches).toList();
+    final hub = Scope.hubOf(context);
+    return ListenableBuilder(
+      listenable: hub,
+      builder: (context, _) => _list(crm, hub, all),
+    );
+  }
+
+  Widget _list(Crm crm, WhatsAppHub hub, List<Contact> all) {
+    // Whoever wrote or was talked to last comes first.
+    final shown = [
+      for (final c in all)
+        if (_matches(c)) (contact: c, chat: hub.chatWith(c)?.chat),
+    ];
+    DateTime at(({WaChat? chat, Contact contact}) x) => [
+      x.contact.createdAt,
+      ?x.contact.lastContactAt,
+      ?x.chat?.time,
+    ].reduce((a, b) => a.isAfter(b) ? a : b);
+    final times = {for (final x in shown) x.contact.id: at(x)};
+    shown.sort((a, b) => times[b.contact.id]!.compareTo(times[a.contact.id]!));
     return Column(
       children: [
         Padding(
@@ -58,18 +82,6 @@ class _ContactsTabState extends State<ContactsTab> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
-              for (final a in crm.accounts)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: FilterChip(
-                    label: Text(a.name),
-                    avatar: CircleAvatar(backgroundColor: a.color, radius: 6),
-                    selected: _accountId == a.id,
-                    showCheckmark: false,
-                    onSelected: (on) =>
-                        setState(() => _accountId = on ? a.id : null),
-                  ),
-                ),
               for (final s in Status.values)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
@@ -80,6 +92,18 @@ class _ContactsTabState extends State<ContactsTab> {
                     selected: _status == s,
                     showCheckmark: false,
                     onSelected: (on) => setState(() => _status = on ? s : null),
+                  ),
+                ),
+              for (final a in crm.accounts)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  child: FilterChip(
+                    label: Text(a.name),
+                    avatar: CircleAvatar(backgroundColor: a.color, radius: 6),
+                    selected: _accountId == a.id,
+                    showCheckmark: false,
+                    onSelected: (on) =>
+                        setState(() => _accountId = on ? a.id : null),
                   ),
                 ),
             ],
@@ -102,7 +126,11 @@ class _ContactsTabState extends State<ContactsTab> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                   itemCount: shown.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, i) => _ContactCard(shown[i]),
+                  itemBuilder: (context, i) => _ContactCard(
+                    shown[i].contact,
+                    shown[i].chat,
+                    key: ValueKey(shown[i].contact.id),
+                  ),
                 ),
         ),
       ],
@@ -111,8 +139,9 @@ class _ContactsTabState extends State<ContactsTab> {
 }
 
 class _ContactCard extends StatelessWidget {
-  const _ContactCard(this.contact);
+  const _ContactCard(this.contact, this.chat, {super.key});
   final Contact contact;
+  final WaChat? chat;
 
   @override
   Widget build(BuildContext context) {
@@ -121,14 +150,35 @@ class _ContactCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         onTap: () => openContact(context, contact.id),
-        title: Text(
-          contact.name,
-          style: const TextStyle(fontWeight: FontWeight.w700),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                contact.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            if (chat != null && chat!.unread > 0)
+              Badge(label: Text('${chat!.unread}')),
+          ],
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (contact.subtitle.isNotEmpty) Text(contact.subtitle),
+            if (chat?.preview != null)
+              Text(
+                chat!.preview!.replaceAll('\n', ' '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            if (chat != null)
+              Text(
+                formatWhen(chat!.time),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             const SizedBox(height: 4),
             Wrap(
               spacing: 6,

@@ -5,6 +5,7 @@ import '../app.dart';
 import '../channels.dart';
 import '../models.dart';
 import '../text_utils.dart';
+import '../wa_hub.dart';
 import 'contact_page.dart';
 import 'message_sheet.dart';
 import 'result_sheet.dart';
@@ -123,8 +124,20 @@ Future<void> messageContact(
   BuildContext context,
   Contact contact, [
   Channel? channel,
-]) =>
-    showSheet<void>(context, MessageSheet(contact: contact, initial: channel));
+]) {
+  final link = Scope.hubOf(context).chatWith(contact);
+  // A linked WhatsApp has the chat right here, on the customer's page.
+  if (channel == null &&
+      link?.chat != null &&
+      link!.session.status == WaStatus.ready) {
+    openContact(context, contact.id);
+    return Future.value();
+  }
+  return showSheet<void>(
+    context,
+    MessageSheet(contact: contact, initial: channel),
+  );
+}
 
 void openContact(BuildContext context, String id) => Navigator.push(
   context,
@@ -182,7 +195,7 @@ class StatusPicker extends StatelessWidget {
   Widget build(BuildContext context) => Wrap(
     spacing: 8,
     children: [
-      for (final s in Status.values)
+      for (final s in Status.ratings)
         ChoiceChip(
           label: Text(s.label),
           selected: s == value,

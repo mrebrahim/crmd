@@ -8,7 +8,8 @@ import 'common.dart';
 import 'result_sheet.dart';
 
 class TodayTab extends StatelessWidget {
-  const TodayTab({super.key});
+  const TodayTab({super.key, required this.onInbox});
+  final VoidCallback onInbox;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +34,20 @@ class TodayTab extends StatelessWidget {
         Text(
           'اتصلت النهارده: ${crm.callsToday}  ·  فاضل: ${late.length + today.length}',
         ),
+        if (crm.inboxCount > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              color: Theme.of(context).colorScheme.primaryContainer,
+              child: ListTile(
+                leading: const Icon(Icons.mark_chat_unread_outlined),
+                title: Text('جداد من الواتساب: ${crm.inboxCount}'),
+                subtitle: const Text('اتصل بيهم وصنفهم'),
+                onTap: onInbox,
+              ),
+            ),
+          ),
         if (crm.contacts.isEmpty)
           const EmptyState(
             Icons.person_add_alt,

@@ -27,7 +27,10 @@ class ResultSheet extends StatefulWidget {
 
 class _ResultSheetState extends State<ResultSheet> {
   final _comment = TextEditingController();
-  late Status _status = widget.contact.status;
+  // Someone the user is rating is at least a lead.
+  late Status _status = widget.contact.status == Status.inbox
+      ? Status.lead
+      : widget.contact.status;
   CallOutcome? _outcome;
   NextStep _next = const NextStep();
   bool _saving = false;

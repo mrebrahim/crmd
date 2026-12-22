@@ -27,6 +27,11 @@ String? normalizePhone(String input) {
   return d.length < 8 || d.length > 15 ? null : d;
 }
 
+/// How people here write a number: 01... in Egypt, 00 and the country code
+/// elsewhere. No "+", which lands on the wrong side in right-to-left text.
+String localPhone(String phone) =>
+    phone.startsWith('20') ? '0${phone.substring(2)}' : '00$phone';
+
 /// Accepts "@name", "name" or a full profile link and keeps the user name.
 String? profileHandle(String input) {
   var s = input.trim();

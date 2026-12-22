@@ -4,16 +4,19 @@ import 'channels.dart';
 import 'store.dart';
 import 'ui/contact_page.dart';
 import 'ui/home.dart';
+import 'wa_hub.dart';
 
 class Scope extends InheritedNotifier<Crm> {
   const Scope({
     super.key,
     required Crm crm,
+    required this.hub,
     required this.launcher,
     required this.signOut,
     required super.child,
   }) : super(notifier: crm);
 
+  final WhatsAppHub hub;
   final Launcher launcher;
   final Future<void> Function() signOut;
 
@@ -25,6 +28,7 @@ class Scope extends InheritedNotifier<Crm> {
       context.getInheritedWidgetOfExactType<Scope>()!;
 
   static Crm read(BuildContext context) => _of(context).notifier!;
+  static WhatsAppHub hubOf(BuildContext context) => _of(context).hub;
   static Launcher launcherOf(BuildContext context) => _of(context).launcher;
   static Future<void> Function() signOutOf(BuildContext context) =>
       _of(context).signOut;
@@ -34,12 +38,14 @@ class App extends StatefulWidget {
   const App({
     super.key,
     required this.crm,
+    required this.hub,
     required this.launcher,
     required this.onSignOut,
     required this.gate,
   });
 
   final Crm crm;
+  final WhatsAppHub hub;
   final Launcher launcher;
   final Future<void> Function() onSignOut;
 
@@ -118,6 +124,7 @@ class _AppState extends State<App> {
   @override
   Widget build(BuildContext context) => Scope(
     crm: widget.crm,
+    hub: widget.hub,
     launcher: widget.launcher,
     signOut: widget.onSignOut,
     child: MaterialApp(

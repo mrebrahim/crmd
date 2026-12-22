@@ -56,6 +56,11 @@ class FakeApi implements Api {
     return {...saved};
   }
 
+  @override
+  Future<List<Row>> insertAll(String table, List<Row> rows) async => [
+    for (final r in rows) await insert(table, r),
+  ];
+
   Row _row(String table, String id) =>
       tables[table]!.firstWhere((r) => r['id'] == id);
 

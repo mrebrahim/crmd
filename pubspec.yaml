@@ -1,7 +1,7 @@
 name: sales_crm
 description: "Mobile sales CRM: call, message, follow up."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 1.1.1+3
+version: 1.2.0+4
 
 environment:
   sdk: ^3.14.4
@@ -24,6 +24,8 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/whatsapp/
   fonts:
     - family: Cairo
       fonts:

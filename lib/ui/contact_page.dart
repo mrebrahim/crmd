@@ -4,6 +4,7 @@ import '../app.dart';
 import '../channels.dart';
 import '../models.dart';
 import '../text_utils.dart';
+import 'chat_view.dart';
 import 'common.dart';
 import 'contact_form.dart';
 import 'result_sheet.dart';
@@ -66,7 +67,8 @@ class _ContactPageState extends State<ContactPage> {
   Future<void> _delete(Contact c) async {
     if (!await confirm(
       context,
-      'تمسح ${c.name} وكل الكومنتات والمواعيد بتاعته؟ مش هترجع تاني.',
+      'تمسح ${c.name} وكل الكومنتات والمواعيد بتاعته؟ مش هترجع تاني.'
+          '${c.waId == null ? '' : '\nالشات بتاعه على الواتساب مش هيتمسح، وهيتحط في "مش عميل".'}',
       'امسح',
     )) {
       return;
@@ -83,126 +85,217 @@ class _ContactPageState extends State<ContactPage> {
     final crm = Scope.watch(context);
     final c = crm.contact(widget.id);
     if (c == null) return const Scaffold();
-    final account = crm.account(c.accountId);
-    final followUps = crm.followUpsOf(c.id);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(c.name),
-        actions: [
-          IconButton(
-            tooltip: 'تعديل',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => ContactForm(contact: c)),
-            ),
-          ),
-          IconButton(
-            tooltip: 'مسح',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () => _delete(c),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          if (c.subtitle.isNotEmpty) Text(c.subtitle),
-          Text(
-            c.lastContactAt == null
-                ? 'لسه متكلمتوش'
-                : 'آخر تواصل ${formatWhen(c.lastContactAt!)}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          if (account != null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: AccountBadge(account),
-            ),
-          const SizedBox(height: 12),
-          Row(
+    final hub = Scope.hubOf(context);
+    final hasChat = c.waId != null || hub.chatWith(c)?.chat != null;
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return DefaultTabController(
+      length: 2,
+      initialIndex: hasChat ? 0 : 1,
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: 0,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (c.phone != null)
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () => callContact(context, c),
-                    icon: const Icon(Icons.call),
-                    label: const Text('اتصل'),
-                  ),
+              Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (c.phone != null && c.name != localPhone(c.phone!))
+                Text(
+                  localPhone(c.phone!),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
-              for (final ch in Channel.values)
-                if (ch.availableFor(c))
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 8),
-                    child: IconButton.filled(
-                      tooltip: ch.type.label,
-                      style: IconButton.styleFrom(
-                        backgroundColor: ch.color,
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: Icon(ch.type.icon),
-                      onPressed: () => messageContact(context, c, ch),
-                    ),
-                  ),
             ],
           ),
-          const SectionTitle('الحالة'),
-          StatusPicker(
-            value: c.status,
-            onChanged: (s) {
-              if (s == c.status) return;
-              attempt(context, () => crm.saveContact(c.id, {'status': s.name}));
-            },
-          ),
-          const SectionTitle('الخطوة الجاية'),
-          for (final f in followUps)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: FollowUpCard(followUp: f, contact: c, showContact: false),
+          actions: [
+            IconButton(
+              tooltip: 'تعديل',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => _edit(c),
             ),
-          OutlinedButton.icon(
-            onPressed: () =>
-                showSheet<void>(context, FollowUpSheet(contact: c)),
-            icon: const Icon(Icons.add_alert_outlined),
-            label: const Text('حدد معاد'),
-          ),
-          ..._details(c),
-          const SectionTitle('السجل'),
-          TextField(
-            controller: _comment,
-            minLines: 1,
-            maxLines: 5,
-            decoration: InputDecoration(
-              hintText: 'اكتب كومنت',
-              suffixIcon: IconButton(
-                tooltip: 'ضيف الكومنت',
-                icon: const Icon(Icons.send),
-                onPressed: _addComment,
+            PopupMenuButton<VoidCallback>(
+              onSelected: (action) => action(),
+              itemBuilder: (_) => [
+                if (c.waId != null)
+                  PopupMenuItem(
+                    value: () => _setIgnored(c),
+                    child: Text(
+                      c.status == Status.ignored ? 'رجّعه للعملاء' : 'مش عميل',
+                    ),
+                  ),
+                PopupMenuItem(
+                  value: () => _delete(c),
+                  child: const Text('امسح'),
+                ),
+              ],
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            // Gives the chat the room while the keyboard is up.
+            if (!typing)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => c.phone == null
+                            ? _edit(c)
+                            : callContact(context, c),
+                        icon: const Icon(Icons.call),
+                        label: Text(c.phone == null ? 'ضيف الرقم' : 'اتصل'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: () => showSheet<void>(
+                          context,
+                          ResultSheet(
+                            contact: c,
+                            kind: FollowUpKind.message,
+                            type: hasChat
+                                ? ActivityType.whatsapp
+                                : ActivityType.note,
+                          ),
+                        ),
+                        icon: const Icon(Icons.flag_outlined),
+                        label: Text('قيّم: ${c.status.label}'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const TabBar(
+              tabs: [
+                Tab(text: 'الشات'),
+                Tab(text: 'المتابعة'),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  ChatView(contact: c),
+                  _details(c),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          if (_failed)
-            TextButton(
-              onPressed: _load,
-              child: const Text('مقدرتش أجيب السجل. جرب تاني'),
-            )
-          else if (_activities == null)
-            const Center(child: CircularProgressIndicator())
-          else
-            for (final a in _activities!)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(a.type.icon),
-                title: Text(a.title),
-                subtitle: Text([?a.body, formatWhen(a.createdAt)].join('\n')),
-              ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  List<Widget> _details(Contact c) {
+  void _edit(Contact c) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => ContactForm(contact: c)),
+  );
+
+  Future<void> _setIgnored(Contact c) async {
+    final navigator = Navigator.of(context);
+    final ignore = c.status != Status.ignored;
+    final ok = await attempt(
+      context,
+      () => Scope.read(context).saveContact(c.id, {
+        'status': (ignore ? Status.ignored : Status.inbox).name,
+      }),
+    );
+    if (ok && ignore) navigator.pop();
+  }
+
+  Widget _details(Contact c) {
+    final crm = Scope.read(context);
+    final account = crm.account(c.accountId);
+    final followUps = crm.followUpsOf(c.id);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: [
+        if (c.subtitle.isNotEmpty) Text(c.subtitle),
+        Text(
+          c.lastContactAt == null
+              ? 'لسه متكلمتوش'
+              : 'آخر تواصل ${formatWhen(c.lastContactAt!)}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        if (account != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AccountBadge(account),
+          ),
+        if (Channel.values.any((ch) => ch.availableFor(c))) ...[
+          const SectionTitle('ابعتله من بره'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final ch in Channel.values)
+                if (ch.availableFor(c))
+                  IconButton.filled(
+                    tooltip: ch.type.label,
+                    style: IconButton.styleFrom(
+                      backgroundColor: ch.color,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: Icon(ch.type.icon),
+                    onPressed: () => messageContact(context, c, ch),
+                  ),
+            ],
+          ),
+        ],
+        const SectionTitle('الحالة'),
+        StatusPicker(
+          value: c.status,
+          onChanged: (s) {
+            if (s == c.status) return;
+            attempt(context, () => crm.saveContact(c.id, {'status': s.name}));
+          },
+        ),
+        const SectionTitle('الخطوة الجاية'),
+        for (final f in followUps)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: FollowUpCard(followUp: f, contact: c, showContact: false),
+          ),
+        OutlinedButton.icon(
+          onPressed: () => showSheet<void>(context, FollowUpSheet(contact: c)),
+          icon: const Icon(Icons.add_alert_outlined),
+          label: const Text('حدد معاد'),
+        ),
+        ..._facts(c),
+        const SectionTitle('السجل'),
+        TextField(
+          controller: _comment,
+          minLines: 1,
+          maxLines: 5,
+          decoration: InputDecoration(
+            hintText: 'اكتب كومنت',
+            suffixIcon: IconButton(
+              tooltip: 'ضيف الكومنت',
+              icon: const Icon(Icons.send),
+              onPressed: _addComment,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (_failed)
+          TextButton(
+            onPressed: _load,
+            child: const Text('مقدرتش أجيب السجل. جرب تاني'),
+          )
+        else if (_activities == null)
+          const Center(child: CircularProgressIndicator())
+        else
+          for (final a in _activities!)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(a.type.icon),
+              title: Text(a.title),
+              subtitle: Text([?a.body, formatWhen(a.createdAt)].join('\n')),
+            ),
+      ],
+    );
+  }
+
+  List<Widget> _facts(Contact c) {
     final rows = {
       'الرقم': c.phone == null ? null : '+${c.phone}',
       'الإيميل': c.text('email'),

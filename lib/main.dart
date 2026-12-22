@@ -9,6 +9,7 @@ import 'config.dart';
 import 'reminders.dart';
 import 'store.dart';
 import 'ui/login.dart';
+import 'wa_hub.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +19,7 @@ Future<void> main() async {
   runApp(
     App(
       crm: crm,
+      hub: WhatsAppHub(crm),
       launcher: Launcher(),
       onSignOut: () async {
         crm.clear();
