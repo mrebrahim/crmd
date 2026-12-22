@@ -53,7 +53,19 @@ export async function graph(
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.error) {
     const e = data.error ?? {};
-    throw new MetaError(codeOf(e), e.message ?? `HTTP ${response.status}`);
+    const code = codeOf(e);
+    if (code === "again" || code === "other") {
+      // The token is not in the path, and names are not in the error.
+      console.warn(JSON.stringify({
+        path: path.split("/").pop(),
+        status: response.status,
+        code: e.code,
+        subcode: e.error_subcode,
+        type: e.type,
+        trace: e.fbtrace_id,
+      }));
+    }
+    throw new MetaError(code, e.message ?? `HTTP ${response.status}`);
   }
   return data;
 }
@@ -90,6 +102,12 @@ const isPage = (page: Page, who?: Json) =>
   (who.id === page.page_id ||
     (!!page.instagram && who.username === page.instagram));
 
+/** What worked last for a Page, or until when to leave it alone. */
+export const remembered = new Map<
+  string,
+  { way: number; message: string; until?: number }
+>();
+
 /** The newest chats, or with `deep` everything from the last months. */
 export async function chats(page: Page, platform: Platform, deep: boolean) {
   const messenger = platform === "messenger";
@@ -99,39 +117,64 @@ export async function chats(page: Page, platform: Platform, deep: boolean) {
   const basic = `updated_time,participants${messenger ? ",unread_count" : ""}`;
   const full = basic +
     ",messages.limit(1){message,from,sticker,attachments{mime_type}}";
-  // On a busy Page Meta answers a big question with "unexpected error", so ask
-  // for less and less, in the end without the last message.
-  const ways: [number, string][] = [
-    [messenger ? 50 : 20, full],
-    [10, full],
-    [25, basic],
-    [5, "updated_time,participants"],
+  const plain = "updated_time,participants";
+  // Some Pages get "unexpected error" for a question others answer, so there
+  // are several ways to ask, the most telling first.
+  const ways: Record<string, string>[] = [
+    { platform, limit: messenger ? "50" : "20", fields: full },
+    { platform, limit: "10", fields: full },
+    { platform, limit: "25", fields: basic },
+    { platform, limit: "5", fields: plain },
+    { platform, limit: "25", fields: "updated_time" },
+    ...(messenger
+      ? [
+        { folder: "inbox", limit: "25", fields: plain },
+        { limit: "25", fields: plain },
+      ]
+      : []),
   ];
+  const key = `${page.page_id} ${platform}`;
+  const past = remembered.get(key);
+  if (past?.until && past.until > Date.now()) {
+    throw new MetaError("again", past.message);
+  }
+  let way = past?.way ?? 0;
   const ask = async () => {
     while (true) {
-      const [limit, fields] = ways[0];
       try {
-        return await graph(page.token, `${page.page_id}/conversations`, {
-          platform,
-          limit: String(limit),
-          fields,
+        const answer = await graph(page.token, `${page.page_id}/conversations`, {
+          ...ways[way],
           ...(after && { after }),
         });
+        remembered.set(key, { way, message: "" });
+        return answer;
       } catch (e) {
-        if (!(e instanceof MetaError) || e.code !== "again" || ways.length < 2) {
-          throw e;
-        }
-        console.warn(`${platform}, ${limit} chats: ${e.message}`);
-        ways.shift();
+        if (!(e instanceof MetaError) || e.code !== "again") throw e;
+        console.warn(`${key} way ${way}: ${e.message}`);
+        if (++way < ways.length) continue;
+        // Meta counts requests: leave a Page that refuses everything alone.
+        const until = Date.now() + 5 * 60000;
+        remembered.set(key, { way: 0, message: e.message, until });
+        throw e;
       }
     }
   };
+  let seen = 0, old = 0;
   const end = Date.now() + 45000;
   for (let i = 0; i < (deep ? 40 : 1) && Date.now() < end; i++) {
     const { data = [], paging } = await ask();
+    if (data.length && !data[0].participants) {
+      const details = await graph(page.token, "", {
+        ids: data.map((c: Json) => c.id).join(","),
+        fields: plain,
+      });
+      for (const c of data) Object.assign(c, details[c.id]);
+    }
+    seen += data.length;
     for (const c of data) {
       const person = c.participants?.data?.find((p: Json) => !isPage(page, p));
       const t = seconds(c.updated_time);
+      if (t < oldest) old++;
       if (!person || t < oldest) continue;
       const last = c.messages?.data?.[0];
       list.push({
@@ -149,6 +192,9 @@ export async function chats(page: Page, platform: Platform, deep: boolean) {
     }
     after = paging?.next ? paging.cursors?.after ?? "" : "";
     if (!after || seconds(data.at(-1).updated_time) < oldest) break;
+  }
+  if (deep) {
+    console.log(`${key}: ${seen} chats, ${old} too old, ${list.length} kept`);
   }
   return list;
 }

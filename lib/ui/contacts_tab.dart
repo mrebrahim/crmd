@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../channels.dart';
 import '../models.dart';
 import '../store.dart';
 import '../text_utils.dart';
@@ -21,12 +22,14 @@ class _ContactsTabState extends State<ContactsTab> {
   String _query = '';
   late Status? _status = widget.initialStatus;
   String? _accountId;
+  Channel? _channel;
 
   bool _matches(Contact c) {
     if (_status == null ? c.status == Status.ignored : c.status != _status) {
       return false;
     }
     if (_accountId != null && c.accountId != _accountId) return false;
+    if (_channel != null && !Channel.of(c).contains(_channel)) return false;
     final q = latinDigits(_query).trim().toLowerCase();
     if (q.isEmpty) return true;
     final digits = q
@@ -86,6 +89,19 @@ class _ContactsTabState extends State<ContactsTab> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
+              for (final ch in Channel.values)
+                if (all.any((c) => Channel.of(c).contains(ch)))
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: FilterChip(
+                      label: Text(ch.type.label),
+                      avatar: Icon(ch.type.icon, color: ch.color),
+                      selected: _channel == ch,
+                      showCheckmark: false,
+                      onSelected: (on) =>
+                          setState(() => _channel = on ? ch : null),
+                    ),
+                  ),
               for (final s in Status.values)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
@@ -150,9 +166,17 @@ class _ContactCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final account = Scope.watch(context).account(contact.accountId);
+    final channel = Channel.of(contact).firstOrNull;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: ListTile(
+        leading: channel == null
+            ? null
+            : CircleAvatar(
+                backgroundColor: channel.color,
+                foregroundColor: Colors.white,
+                child: Icon(channel.type.icon, size: 22),
+              ),
         onTap: () => openContact(context, contact.id),
         title: Row(
           children: [
@@ -186,16 +210,11 @@ class _ContactCard extends StatelessWidget {
             const SizedBox(height: 4),
             Wrap(
               spacing: 6,
+              runSpacing: 4,
               children: [
                 StatusBadge(contact.status),
                 if (account != null) AccountBadge(account),
-                if (contact.metaId != null)
-                  Icon(
-                    contact.metaId!.startsWith('instagram:')
-                        ? ActivityType.instagram.icon
-                        : ActivityType.messenger.icon,
-                    size: 18,
-                  ),
+                ...ChannelBadge.of(context, contact),
               ],
             ),
           ],

@@ -223,6 +223,16 @@ class _MetaPagesPageState extends State<MetaPagesPage> {
                     LinkStatus.failed => '$label: ${session?.error}',
                     _ => '$label: بسحب الرسايل',
                   }),
+                if (session?.status == LinkStatus.ready &&
+                    p.instagram != null &&
+                    problems['instagram'] == null &&
+                    !session!.chats.keys.any((k) => k.startsWith('instagram:')))
+                  const Text(
+                    'انستجرام مرجعش ولا شات. افتح انستجرام من الموبايل، '
+                    'الإعدادات، الرسايل، وشغّل السماح بالوصول للرسايل '
+                    '(Connected tools)، وبعدين جرب تاني.',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 if (p.instagram == null)
                   const Text('انستجرام مش مربوط بالصفحة دي على فيسبوك.'),
                 if (session?.status == LinkStatus.failed || problems.isNotEmpty)

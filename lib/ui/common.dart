@@ -157,6 +157,26 @@ class StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) => _Pill(status.label, status.color);
 }
 
+/// Which app the customer writes on, and for a Page, which Page.
+class ChannelBadge extends StatelessWidget {
+  const ChannelBadge(this.channel, {super.key, this.page});
+  final Channel channel;
+  final String? page;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Pill([channel.type.label, ?page].join(' · '), channel.color);
+
+  static List<Widget> of(BuildContext context, Contact c) {
+    final pages = Scope.watch(context).metaPages;
+    final page = pages.where((p) => p.id == c.metaPage).firstOrNull?.name;
+    return [
+      for (final ch in Channel.of(c))
+        ChannelBadge(ch, page: ch == Channel.whatsapp ? null : page),
+    ];
+  }
+}
+
 class AccountBadge extends StatelessWidget {
   const AccountBadge(this.account, {super.key});
   final Account account;
@@ -181,6 +201,8 @@ class _Pill extends StatelessWidget {
       ),
       child: Text(
         text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,

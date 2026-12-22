@@ -49,14 +49,24 @@ test("chats: Instagram goes by username, and deep follows the pages", async () =
   assert.equal(calls[1].url.searchParams.get("after"), "A");
 });
 
-test("a busy Page is asked for less until it answers", async () => {
-  const busy = { error: { code: 2, message: "An unexpected error has occurred." } };
-  const chat = { updated_time: now, participants: { data: [{ id: "9", name: "Mona" }] } };
-  answer(busy, busy, { data: [chat], paging: { next: "n", cursors: { after: "A" } } }, { data: [chat] });
-  assert.equal((await meta.chats(page, "messenger", true)).length, 2);
-  assert.deepEqual(calls.map((c) => c.url.searchParams.get("limit")), ["50", "10", "25", "25"]);
-  answer(busy, busy, busy, busy);
+test("a Page that refuses is asked in other ways, then left alone", async () => {
+  const no = { error: { code: 2, message: "An unexpected error has occurred." } };
+  const chat = { id: "t_1", updated_time: now, participants: { data: [{ id: "9", name: "Mona" }] } };
+  meta.remembered.clear();
+  answer(no, no, no, no, { data: [{ id: "t_1", updated_time: now }] }, { t_1: chat });
+  const [found] = await meta.chats(page, "messenger", true);
+  assert.equal(found.name, "Mona");
+  assert.equal(calls[5].url.searchParams.get("ids"), "t_1");
+  // The way that worked comes first the next time.
+  answer({ data: [chat] });
+  await meta.chats(page, "messenger", false);
+  assert.equal(calls[0].url.searchParams.get("fields"), "updated_time");
+  meta.remembered.clear();
+  answer(no, no, no, no, no, no, no);
   await assert.rejects(meta.chats(page, "messenger", false), { code: "again" });
+  await assert.rejects(meta.chats(page, "messenger", false), { code: "again" });
+  assert.equal(calls.length, 7);
+  meta.remembered.clear();
 });
 
 test("messages keep their files", async () => {

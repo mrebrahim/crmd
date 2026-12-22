@@ -172,6 +172,17 @@ class _ContactPageState extends State<ContactPage> {
                   ],
                 ),
               ),
+            if (!typing && c.hasChat)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Wrap(
+                    spacing: 6,
+                    children: ChannelBadge.of(context, c),
+                  ),
+                ),
+              ),
             if (!typing && c.nameless)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -20,6 +20,13 @@ enum Channel {
   final String field;
   final Color color;
 
+  /// The linked lines this customer writes on.
+  static List<Channel> of(Contact c) => [
+    if (c.waId != null) whatsapp,
+    if (c.metaId case final id?)
+      id.startsWith('instagram:') ? instagram : messenger,
+  ];
+
   bool availableFor(Contact c) => c.text(field) != null;
 
   /// WhatsApp takes the text in the link; the others need a paste.
