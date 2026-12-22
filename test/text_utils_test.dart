@@ -64,6 +64,7 @@ void main() {
     );
     expect(saved.phone, '966501234567');
     expect(ChatState.parse('{"linked":true,"title":"Mona"}').phone, isNull);
-    expect(ChatState.parse('{"linked":false}').inChat, isFalse);
+    final linking = ChatState.parse('{"linked":false,"code":"ABCD-1234"}');
+    expect((linking.inChat, linking.code), (false, 'ABCD-1234'));
   });
 }

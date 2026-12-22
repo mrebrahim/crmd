@@ -4,10 +4,19 @@ import 'text_utils.dart';
 
 /// What the WhatsApp Web page currently shows.
 class ChatState {
-  const ChatState({this.linked, this.title, this.phone, this.isGroup = false});
+  const ChatState({
+    this.linked,
+    this.code,
+    this.title,
+    this.phone,
+    this.isGroup = false,
+  });
 
   /// Null while the page is still loading.
   final bool? linked;
+
+  /// The code to type in the phone's WhatsApp, while linking.
+  final String? code;
   final String? title;
   final String? phone;
   final bool isGroup;
@@ -22,6 +31,7 @@ class ChatState {
     final hasTitle = title != null && title.isNotEmpty;
     return ChatState(
       linked: m['linked'] as bool?,
+      code: m['code'] as String?,
       title: hasTitle ? title : null,
       // A title is only a number when nothing else is in it; "Shop 0101..."
       // is a name.
@@ -93,17 +103,70 @@ const whatsAppScript = r'''
     mark(html, 'data-crm', main && !stay ? 'chat' : 'list');
   }
 
-  // The linking page keeps a desktop minimum width; let it shrink.
+  // The linking pages are made for a desktop: drop the minimum width, then
+  // shrink whatever is still wider than the phone.
+  let zoom = 1;
+  function setZoom(value) {
+    if (value === zoom) return;
+    zoom = value;
+    html.style.zoom = value === 1 ? '' : value;
+  }
   function fitLogin() {
     if (window.__crmFull) return;
-    for (const el of document.querySelectorAll('body *')) {
-      if (parseFloat(getComputedStyle(el).minWidth) > innerWidth) mark(el, 'data-crm-up', '');
-    }
     mark(html, 'data-crm', 'login');
+    let ratio = 1, relaxed = false;
+    for (const el of [html, ...document.querySelectorAll('body, body *')]) {
+      const css = getComputedStyle(el);
+      if (parseFloat(css.minWidth) > innerWidth && !el.hasAttribute('data-crm-up')) {
+        mark(el, 'data-crm-up', '');
+        relaxed = true;
+      }
+      const scrolls = el === html || /auto|scroll/.test(css.overflowX);
+      if (scrolls && el.clientWidth > innerWidth / 2 && el.scrollWidth > el.clientWidth + 1) {
+        ratio = Math.min(ratio, el.clientWidth / el.scrollWidth);
+      }
+    }
+    // The centred code row spills over both edges, which no scroller reports.
+    const row = codeRow();
+    if (row) {
+      let spill = 0;
+      for (const el of row.el.querySelectorAll('*')) {
+        const box = el.getBoundingClientRect();
+        if (box.width) spill = Math.max(spill, -box.left, box.right - innerWidth);
+      }
+      if (spill > 0) ratio = Math.min(ratio, innerWidth / (innerWidth + 2 * spill + 16));
+    }
+    if (relaxed) later(); // measure again without the minimum widths
+    else if (ratio < 1) setZoom(Math.max(0.4, Math.floor(zoom * ratio * 100) / 100));
   }
 
+  // The code is drawn one letter per box: XXXX-XXXX.
+  function codeRow() {
+    const marked = document.querySelector('[data-link-code]');
+    const read = (text) => {
+      const t = (text || '').replace(/[\s,\-\u2013\u200e\u200f]/g, '');
+      return /^[A-Z0-9]{8}$/.test(t) ? t.slice(0, 4) + '-' + t.slice(4) : null;
+    };
+    if (marked) {
+      const code = read(marked.getAttribute('data-link-code')) || read(marked.textContent);
+      if (code) return { el: marked, code };
+    }
+    for (const el of document.querySelectorAll('body div')) {
+      if (el.querySelectorAll('*').length >= 8 && el.textContent.length < 24) {
+        const code = read(el.textContent);
+        if (code) return { el, code };
+      }
+    }
+    return null;
+  }
+
+  let linking = false;
+
   function report(side, main) {
-    const state = { linked: side ? true : location.pathname.startsWith('/login') || document.querySelector('canvas') ? false : null };
+    if (side) linking = false;
+    else if (location.pathname.startsWith('/login') || document.querySelector('canvas, [data-link-code]')) linking = true;
+    const state = { linked: side ? true : linking ? false : null };
+    if (linking) { const row = codeRow(); state.code = row ? row.code : null; }
     if (main && !stay) {
       const head = main.querySelector('header');
       const title = main.querySelector('[data-testid="conversation-info-header-chat-title"]')
@@ -124,7 +187,7 @@ const whatsAppScript = r'''
     const side = document.getElementById('side');
     const main = document.getElementById('main');
     if (!main) stay = false;
-    if (side) layout(side, main); else fitLogin();
+    if (side) { setZoom(1); layout(side, main); } else fitLogin();
     report(side, main);
   }
 
@@ -151,6 +214,7 @@ const whatsAppScript = r'''
     if (e.target.closest && e.target.closest('#side')) { stay = false; later(); }
   }, true);
   new MutationObserver(later).observe(html, { childList: true, subtree: true, characterData: true });
+  addEventListener('resize', later);
   update();
 })();
 ''';

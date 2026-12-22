@@ -101,8 +101,13 @@ class WhatsAppTabState extends State<WhatsAppTab> {
     );
     await web.setNavigationDelegate(
       NavigationDelegate(
-        onPageFinished: (_) =>
-            web.runJavaScript('window.__crmFull = $_fullPage;$whatsAppScript'),
+        // The page moves on by itself while loading, so ask more than once;
+        // the script runs only the first time on each page.
+        onPageFinished: (_) => _inject(web),
+        onProgress: (progress) {
+          if (progress > 60) _inject(web);
+        },
+        onUrlChange: (_) => _inject(web),
         onNavigationRequest: (request) {
           final uri = Uri.parse(request.url);
           if (uri.host == 'web.whatsapp.com' || uri.scheme == 'blob') {
@@ -136,6 +141,14 @@ class WhatsAppTabState extends State<WhatsAppTab> {
       return _pickFiles(many);
     });
     return web;
+  }
+
+  Future<void> _inject(WebViewController web) async {
+    try {
+      await web.runJavaScript('window.__crmFull = $_fullPage;$whatsAppScript');
+    } on PlatformException catch (e) {
+      debugPrint('$e');
+    }
   }
 
   Future<List<String>> _pickFiles(bool many) async {
@@ -246,7 +259,7 @@ class WhatsAppTabState extends State<WhatsAppTab> {
               ? const Center(child: CircularProgressIndicator())
               : WebViewWidget(key: ObjectKey(_web), controller: _web!),
         ),
-        if (_chat.linked == false) const LinkHint(),
+        if (_chat.linked == false) LinkHint(code: _chat.code),
         if (_chat.inChat)
           CustomerBar(chat: _chat, accountId: _accountId!, onBack: closeChat),
       ],
@@ -256,20 +269,58 @@ class WhatsAppTabState extends State<WhatsAppTab> {
 
 /// How to link, on the same phone, without a second screen for the QR code.
 class LinkHint extends StatelessWidget {
-  const LinkHint({super.key});
+  const LinkHint({super.key, this.code});
+  final String? code;
 
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
     color: Theme.of(context).colorScheme.surfaceContainerHigh,
     padding: const EdgeInsets.all(12),
-    child: const Text(
-      '1. دوس في الصفحة على "Log in with phone number" '
-      '(الدخول برقم الهاتف)، واختار مصر واكتب رقم الأكونت ده\n'
-      '2. هيطلعلك كود من 8 حروف\n'
-      '3. افتح الواتساب: الأجهزة المرتبطة، ربط جهاز، الربط برقم الهاتف، '
-      'واكتب الكود',
-    ),
+    child: code == null
+        ? const Text(
+            'دوس في الصفحة على "Log in with phone number" '
+            '(الدخول برقم الهاتف)، واختار مصر واكتب رقم الأكونت ده. '
+            'هيطلعلك كود تربط بيه.',
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Text('الكود: '),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SelectableText(
+                        code!,
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(
+                          fontSize: 30,
+                          letterSpacing: 3,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'انسخ الكود',
+                    icon: const Icon(Icons.copy),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: code!.replaceAll('-', '')),
+                      );
+                      if (context.mounted) toast(context, 'الكود اتنسخ');
+                    },
+                  ),
+                ],
+              ),
+              const Text(
+                'افتح الواتساب بتاع الرقم ده: الأجهزة المرتبطة، ربط جهاز، '
+                'الربط برقم الهاتف، واكتب الكود.',
+              ),
+            ],
+          ),
   );
 }
 
