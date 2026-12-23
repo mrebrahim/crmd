@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
@@ -394,6 +395,42 @@ class _ChatViewState extends State<ChatView> {
     return ok;
   }
 
+  /// Where WhatsApp gets linked again, or another try at opening it.
+  void _connect(ChatSession session) {
+    if (session.status == LinkStatus.failed) {
+      session.retry().ignore();
+      return;
+    }
+    final hub = Scope.hubOf(context);
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    hub.askLink();
+  }
+
+  /// A button that does nothing says why instead.
+  VoidCallback? _able(ChatSession session, VoidCallback action) => _sending
+      ? null
+      : switch (session.status) {
+          LinkStatus.needsLink || LinkStatus.failed => () => toast(
+            context,
+            session.status == LinkStatus.failed
+                ? session.error ?? 'مفيش اتصال. دوس "جرب تاني"'
+                : 'الواتساب مش مربوط. دوس "اربط" الأول',
+          ),
+          _ => action,
+        };
+
+  /// What is sent while WhatsApp opens leaves as soon as it is there.
+  static Future<void> _whenOpen(ChatSession s) async {
+    for (
+      var i = 0;
+      i < 240 &&
+          (s.status == LinkStatus.starting || s.status == LinkStatus.syncing);
+      i++
+    ) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+  }
+
   Future<bool> _deliver(
     ChatLink link,
     Future<void> Function(ChatSession session, String chatId) action,
@@ -403,6 +440,7 @@ class _ChatViewState extends State<ChatView> {
     final contact = widget.contact;
     var ok = false;
     try {
+      await _whenOpen(link.session);
       await action(link.session, link.chatId);
       ok = true;
       if (mounted && (link.session.messages(link.chatId)?.isEmpty ?? true)) {
@@ -577,7 +615,9 @@ class _ChatViewState extends State<ChatView> {
     final type = session.typeOf(link.chatId);
     final known = session.messages(link.chatId);
     final messages = known ?? const <Message>[];
-    final ready = !_sending && session.status == LinkStatus.ready;
+    final cut =
+        session.status == LinkStatus.needsLink ||
+        session.status == LinkStatus.failed;
     final shown = _withOutgoing(link.chatId, messages);
     return Column(
       children: [
@@ -684,8 +724,34 @@ class _ChatViewState extends State<ChatView> {
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(
-              'الواتساب بيفتح. ده آخر اللي كان في الشات.',
+              'الواتساب بيفتح. ده آخر اللي كان في الشات، واللي تبعته هيخرج '
+              'أول ما يفتح.',
               style: TextStyle(fontSize: 12),
+            ),
+          )
+        else if (session is WaSession && cut)
+          Material(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      session.status == LinkStatus.failed
+                          ? session.error ?? 'مقدرتش أفتح الواتساب'
+                          : 'الواتساب مش مربوط، فمش هتقدر تبعت أو تسمع فويس.',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _connect(session),
+                    child: Text(
+                      session.status == LinkStatus.failed ? 'جرب تاني' : 'اربط',
+                    ),
+                  ),
+                ],
+              ),
             ),
           )
         else if (session is WaSession && !session.online)
@@ -730,13 +796,13 @@ class _ChatViewState extends State<ChatView> {
                       IconButton(
                         tooltip: 'رسايل جاهزة',
                         icon: const Icon(Icons.bolt),
-                        onPressed: ready ? _sendTemplate : null,
+                        onPressed: _able(session, _sendTemplate),
                       ),
                       PopupMenuButton<VoidCallback>(
                         tooltip: 'ملف أو عرض سعر',
                         icon: const Icon(Icons.attach_file),
-                        enabled: ready,
-                        onSelected: (action) => action(),
+                        enabled: !_sending,
+                        onSelected: (action) => _able(session, action)?.call(),
                         itemBuilder: (_) => [
                           for (final (icon, label, action) in [
                             (
@@ -778,7 +844,9 @@ class _ChatViewState extends State<ChatView> {
                                       )
                                     : const Icon(Icons.auto_awesome),
                                 onPressed:
-                                    ready && !_thinking && messages.isNotEmpty
+                                    !_sending &&
+                                        !_thinking &&
+                                        messages.isNotEmpty
                                     ? _suggest
                                     : null,
                               ),
@@ -800,11 +868,10 @@ class _ChatViewState extends State<ChatView> {
                                     ),
                                   )
                                 : Icon(talk ? Icons.mic : Icons.send),
-                            onPressed: !ready
-                                ? null
-                                : talk
-                                ? _record
-                                : _sendText,
+                            onPressed: _able(
+                              session,
+                              talk ? _record : _sendText,
+                            ),
                           );
                         },
                       ),
@@ -988,47 +1055,104 @@ class _Voice extends StatefulWidget {
 }
 
 class _VoiceState extends State<_Voice> {
-  late final StreamSubscription<String> _ended;
-  bool _playing = false;
+  /// One at a time.
+  static _VoiceState? _now;
+
+  VideoPlayerController? _sound;
   bool _busy = false;
 
   @override
-  void initState() {
-    super.initState();
-    _ended = widget.session.played.listen((id) {
-      if (mounted && id == widget.message.id) setState(() => _playing = false);
-    });
-  }
-
-  @override
   void dispose() {
-    _ended.cancel();
-    if (_playing) widget.session.stop().ignore();
+    if (_now == this) _now = null;
+    _sound?.dispose().ignore();
     super.dispose();
   }
 
-  Future<void> _toggle() async {
-    setState(() => _busy = true);
-    try {
-      if (_playing) {
-        await widget.session.stop();
-      } else {
-        await widget.session.play(widget.message.id);
-      }
-      _playing = !_playing;
-    } catch (e) {
-      debugPrint('$e');
-      if (mounted) toast(context, 'مقدرتش أشغل الصوت');
-    }
-    if (mounted) setState(() => _busy = false);
+  void _show() {
+    if (mounted) setState(() {});
   }
 
+  Future<void> _toggle() async {
+    final sound = _sound;
+    if (sound != null && sound.value.isPlaying) return sound.pause();
+    _now?._sound?.pause().ignore();
+    _now = this;
+    if (sound != null) {
+      if (sound.value.isCompleted) await sound.seekTo(Duration.zero);
+      return sound.play();
+    }
+    setState(() => _busy = true);
+    VideoPlayerController? made;
+    try {
+      final file = await ChatView.files.get(widget.session, widget.message);
+      if (!mounted) return;
+      made = VideoPlayerController.file(file);
+      await made.initialize();
+      if (!mounted) return made.dispose().ignore();
+      _sound = made..addListener(_show);
+      // The user may have gone on to another one meanwhile.
+      if (_now == this) await made.play();
+    } catch (e) {
+      debugPrint('Voice: $e');
+      if (_sound == null) made?.dispose().ignore();
+      if (mounted) toast(context, _notHere('الفويس', e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  static String _clock(Duration d) =>
+      '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
   @override
-  Widget build(BuildContext context) => TextButton.icon(
-    onPressed: _busy ? null : _toggle,
-    icon: Icon(_playing ? Icons.stop_circle : Icons.play_circle, size: 32),
-    label: Text(_busy ? 'ثواني' : widget.message.kind.label),
-  );
+  Widget build(BuildContext context) {
+    final sound = _sound?.value;
+    final seconds = widget.message.seconds;
+    final length =
+        sound?.duration ??
+        (seconds == null ? null : Duration(seconds: seconds));
+    final started = sound != null && sound.position > Duration.zero;
+    return TextButton.icon(
+      onPressed: _busy ? null : _toggle,
+      icon: _busy
+          ? const SizedBox.square(
+              dimension: 32,
+              child: CircularProgressIndicator(strokeWidth: 3),
+            )
+          : Icon(
+              sound?.isPlaying ?? false
+                  ? Icons.pause_circle
+                  : Icons.play_circle,
+              size: 32,
+            ),
+      label: Text(
+        _busy
+            ? 'بينزل'
+            : [
+                widget.message.kind.label,
+                if (started && !sound.isCompleted)
+                  _clock(sound.position)
+                else if (length != null && length > Duration.zero)
+                  _clock(length),
+              ].join('  '),
+      ),
+    );
+  }
+}
+
+/// Why [what] could not be had, with the reason for a screenshot.
+String _notHere(String what, Object e) {
+  final said = switch (e) {
+    TimeoutException() => 'timeout',
+    WaFailure(:final message) => message,
+    PlatformException(:final code) => 'player $code',
+    _ => '${e.runtimeType}',
+  };
+  if (said == 'not ready') {
+    return 'الواتساب مش متصل. لو مش مربوط اربطه، ولو بيفتح استنى وجرب تاني.';
+  }
+  return '$what منزلش. افتح الواتساب على موبايلك وجرب تاني، ولو قديم اطلبه '
+      'من العميل. (${said.length <= 60 ? said : said.substring(0, 60)})';
 }
 
 /// A video, played here, or a document, opened in the phone's own app.
@@ -1072,24 +1196,11 @@ class _AttachmentState extends State<_Attachment> {
     } catch (e) {
       debugPrint('Media: $e');
       if (mounted) {
-        toast(
-          context,
-          '${video ? 'الفيديو' : 'الملف'} منزلش. افتح الواتساب على موبايلك '
-          'وجرب تاني، ولو قديم اطلبه من العميل. (${_short(e)})',
-        );
+        toast(context, _notHere(video ? 'الفيديو' : 'الملف', e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  static String _short(Object e) {
-    final said = e is TimeoutException
-        ? 'timeout'
-        : e is WaFailure
-        ? e.message
-        : e.runtimeType.toString();
-    return said.length <= 60 ? said : said.substring(0, 60);
   }
 
   @override

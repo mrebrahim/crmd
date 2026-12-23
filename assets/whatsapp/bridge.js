@@ -597,13 +597,29 @@
     tell(false, size < count ? note : null);
   }
   const uploads = new Map();
-  const urls = new Map();
-  async function mediaUrl(id) {
-    if (!urls.has(id)) urls.set(id, URL.createObjectURL(await WPP.chat.downloadMedia(id)));
-    return urls.get(id);
+  // The library looks a message up by the chat named in its id, which may be
+  // the customer's other id by now, or not have the message at hand yet.
+  async function ownId(id) {
+    const [me, chat, ...rest] = id.split('_');
+    const here = (x) => attempt(() => WPP.whatsapp.MsgStore.get(x));
+    if (here(id)) return id;
+    const entry = await soon(() => WPP.contact.getPnLidEntry(chat));
+    const other = entry && [entry.lid, entry.phoneNumber].map(idOf).find((x) => x && x !== chat);
+    const ids = other ? [id, [me, other, ...rest].join('_')] : [id];
+    for (const x of ids) {
+      if (here(x) || await soon(() => WPP.chat.getMessageById(x), 6000)) return x;
+    }
+    return id;
   }
-  let player = null;
-  let held = null;
+  async function blobOf(id) {
+    const own = await ownId(id);
+    try { return await step('media', WPP.chat.downloadMedia(own), 60000); } catch (_) {
+      // Often it is only a hiccup, or the phone was asked for it meanwhile.
+      await new Promise((r) => setTimeout(r, 2000));
+      return await step('media', WPP.chat.downloadMedia(own), 180000);
+    }
+  }
+  const held = new Map();
   const inText = (blob) => new Promise((done, fail) => {
     const r = new FileReader();
     r.onload = () => done(String(r.result).split(',')[1] || '');
@@ -701,26 +717,20 @@
       return { id: sent.id };
     },
     async media({ id }) {
-      return await inText(await (await fetch(await mediaUrl(id))).blob());
+      return await inText(await blobOf(id));
     },
     // A video is too much for one answer: it is fetched, then handed over in
     // pieces. Only the last one is held.
     async fetch({ id }) {
-      held = { id, blob: await WPP.chat.downloadMedia(id) };
-      return { size: held.blob.size, mime: held.blob.type };
+      const blob = await blobOf(id);
+      held.set(id, blob);
+      return { size: blob.size, mime: blob.type };
     },
     async piece({ id, from, to }) {
-      if (!held || held.id !== id) throw new Error('media: gone');
-      return await inText(held.blob.slice(from, to));
+      if (!held.has(id)) throw new Error('media: gone');
+      return await inText(held.get(id).slice(from, to));
     },
-    async drop() { held = null; },
-    async play({ id }) {
-      if (player) player.pause();
-      player = new Audio(await mediaUrl(id));
-      player.onended = () => post({ type: 'played', id });
-      await player.play();
-    },
-    async stop() { if (player) player.pause(); },
+    async drop({ id }) { held.delete(id); },
   };
 
   window.__bridge = {

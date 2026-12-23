@@ -93,13 +93,10 @@ class WaSession extends ChatSession {
   final notes = <String, String>{};
 
   final _requests = <int, Completer<Object?>>{};
-  final _played = StreamController<String>.broadcast();
   int _next = 0;
 
   /// Called with the chats that changed.
   void Function(List<Chat> chats)? onChats;
-
-  Stream<String> get played => _played.stream;
 
   /// Starts the page again.
   Future<void> Function()? boot;
@@ -185,9 +182,6 @@ class WaSession extends ChatSession {
               ids.contains(x.id) ? Message.fromMap(x.map, ack: ack) : x,
           ];
         }
-      case 'played':
-        _played.add(m['id'] as String);
-        return;
       case 'reply':
         final waiting = _requests.remove(m['request']);
         if (m['error'] case final String e) {
@@ -400,6 +394,10 @@ class WaSession extends ChatSession {
     void Function(double done)? onProgress,
   }) async {
     const size = 768 * 1024;
+    // The chat may be on screen before the page is there.
+    for (var i = 0; i < 60 && status == LinkStatus.starting; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
     final about = await _ask('fetch', {
       'id': message.id,
     }, timeout: const Duration(minutes: 5)) as Map<String, dynamic>;
@@ -417,7 +415,7 @@ class WaSession extends ChatSession {
         onProgress?.call(to / all);
       }
     } finally {
-      _ask('drop', {}).ignore();
+      _ask('drop', {'id': message.id}).ignore();
     }
     return about['mime'] as String?;
   }
@@ -445,9 +443,6 @@ class WaSession extends ChatSession {
       ],
     });
   }
-
-  Future<void> play(String messageId) => _ask('play', {'id': messageId});
-  Future<void> stop() => _ask('stop', {});
 }
 
 class WaFailure implements Exception {
@@ -581,6 +576,20 @@ class WhatsAppHub extends ChangeNotifier {
     for (final s in sessions)
       if (s.loadingAll) s,
   ];
+
+  bool _linkAsked = false;
+
+  /// Has the home page show where WhatsApp gets linked.
+  void askLink() {
+    _linkAsked = true;
+    notifyListeners();
+  }
+
+  bool takeLinkAsk() {
+    final asked = _linkAsked;
+    _linkAsked = false;
+    return asked;
+  }
 
   /// Those whose chats came without their messages.
   WaSession? get lacking => sessions.where((s) => s.lacking).firstOrNull;

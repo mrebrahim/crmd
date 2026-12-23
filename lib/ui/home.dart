@@ -52,8 +52,24 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _hub?.removeListener(_showLinking);
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  WhatsAppHub? _hub;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final hub = Scope.hubOf(context);
+    if (hub == _hub) return;
+    _hub?.removeListener(_showLinking);
+    _hub = hub..addListener(_showLinking);
+  }
+
+  void _showLinking() {
+    if (_hub!.takeLinkAsk()) _select(_whatsApp);
   }
 
   void _select(int tab, [Status? status]) => setState(() {

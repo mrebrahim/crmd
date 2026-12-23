@@ -124,10 +124,11 @@ class FakeVideo extends VideoPlayerPlatform with MockPlatformInterfaceMixin {
   Widget buildViewWithOptions(VideoViewOptions options) => const SizedBox();
   @override
   Future<Duration> getPosition(int playerId) async => Duration.zero;
+  final played = <String>[];
   @override
-  Future<void> play(int playerId) async {}
+  Future<void> play(int playerId) async => played.add('play');
   @override
-  Future<void> pause(int playerId) async {}
+  Future<void> pause(int playerId) async => played.add('pause');
   @override
   Future<void> setLooping(int playerId, bool looping) async {}
   @override
@@ -1375,6 +1376,85 @@ void main() {
     await t.pumpAndSettle();
   });
 
+  testWidgets('a voice note plays from the phone, one at a time', (t) async {
+    final session = await openMona(t);
+    final folder = Directory.systemTemp.createTempSync('voice');
+    final before = ChatView.files;
+    addTearDown(() {
+      ChatView.files = before;
+      folder.deleteSync(recursive: true);
+    });
+    ChatView.files = ChatMedia(folder: () async => folder);
+    final player = FakeVideo();
+    VideoPlayerPlatform.instance = player;
+    final steps = <String>[];
+    session.run = (script) async {
+      final m = RegExp(
+        r"__bridge\.call\((\d+), '(\w+)', (.*)\)$",
+        dotAll: true,
+      ).firstMatch(script)!;
+      if (m[2] != 'open') steps.add(m[2]!);
+      final value = switch (m[2]) {
+        'fetch' => {'size': 3, 'mime': 'audio/ogg; codecs=opus'},
+        'piece' => base64Encode([1, 2, 3]),
+        'open' => <Object>[],
+        _ => null,
+      };
+      scheduleMicrotask(
+        () => session.receive(
+          jsonEncode({
+            'type': 'reply',
+            'request': int.parse(m[1]!),
+            'value': value,
+          }),
+        ),
+      );
+    };
+    for (final id in ['a', 'b']) {
+      session.receive(
+        jsonEncode({
+          'type': 'message',
+          'chat': '1@lid',
+          'message': {
+            'id': id,
+            'fromMe': false,
+            'kind': 'ptt',
+            't': id == 'a' ? 1700000100 : 1700000200,
+            'seconds': 9,
+          },
+        }),
+      );
+    }
+    await t.pumpAndSettle();
+    expect(find.text('🎤 فويس  0:09'), findsNWidgets(2));
+    Future<void> tap(Finder button) async {
+      await t.ensureVisible(button);
+      await t.pump();
+      await t.tap(button);
+      for (var i = 0; i < 20; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await t.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tap(find.textContaining('🎤 فويس').first);
+    expect(steps, ['fetch', 'piece', 'drop']);
+    // The player itself starts with a pause.
+    expect(player.played.last, 'play');
+    expect(find.byIcon(Icons.pause_circle), findsOneWidget);
+    await tap(find.textContaining('🎤 فويس').last);
+    expect(player.played.last, 'play');
+    expect(find.byIcon(Icons.pause_circle), findsOneWidget);
+    steps.clear();
+    await tap(find.textContaining('🎤 فويس').first);
+    expect(steps, isEmpty, reason: 'it is on the phone by now');
+    await tap(find.byIcon(Icons.pause_circle));
+    expect(find.byIcon(Icons.pause_circle), findsNothing);
+    expect(find.textContaining('منزلش'), findsNothing);
+  });
+
   test('leaving takes the kept messages and videos off the phone', () async {
     final root = Directory.systemTemp.createTempSync('cache');
     addTearDown(() => root.deleteSync(recursive: true));
@@ -1530,6 +1610,48 @@ void main() {
         {'chat': '2@lid', 'bare': false},
       ],
     ]);
+  });
+
+  testWidgets('without a link the chat says so and leads to it', (t) async {
+    final session = await openMona(t);
+    session.receive('{"linked":false}');
+    await t.pumpAndSettle();
+    expect(find.textContaining('مش مربوط، فمش هتقدر'), findsOneWidget);
+    for (final button in ['سجّل فويس', 'رسايل جاهزة']) {
+      await t.tap(find.byTooltip(button));
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('الواتساب مش مربوط. دوس "اربط" الأول'), findsOneWidget);
+      ScaffoldMessenger.of(t.element(find.byType(ChatView)))
+          .removeCurrentSnackBar();
+      await t.pumpAndSettle();
+    }
+    // The price list can be looked for in any case.
+    await t.tap(find.byTooltip('ملف أو عرض سعر'));
+    await t.pumpAndSettle();
+    expect(find.text('عرض سعر'), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+
+    // While it opens, what is sent waits and then leaves.
+    session.setStatus(LinkStatus.starting);
+    await t.pump();
+    await t.enterText(find.byType(TextField), 'السعر');
+    await t.pump();
+    await t.tap(find.byTooltip('ابعت'));
+    await t.pump(const Duration(seconds: 2));
+    expect(asked.where((a) => a.startsWith('send ')), isEmpty);
+    session.receive('{"type":"ready"}');
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 1));
+    expect(asked.where((a) => a.startsWith('send ')), hasLength(1));
+    await t.pump(const Duration(seconds: 11));
+
+    session.receive('{"linked":false}');
+    await t.pumpAndSettle();
+    await t.tap(find.text('اربط'));
+    await t.pumpAndSettle();
+    expect(find.byType(ChatView), findsNothing);
+    expect(find.widgetWithText(AppBar, 'واتساب'), findsOneWidget);
   });
 
   testWidgets('a text shows at once, and the next one need not wait', (
