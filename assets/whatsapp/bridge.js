@@ -2,7 +2,7 @@
 // about one-to-one chats and new messages, and answers its requests. It sends
 // a message only when the user pressed send in the app.
 (() => {
-  const DAYS = 90;
+  const DAYS = 365;
   const post = (m) => CRM.postMessage(JSON.stringify(m));
   const HIDDEN = new Set(['e2e_notification', 'notification', 'notification_template', 'gp2', 'protocol',
     'ciphertext', 'broadcast_notification', 'reaction', 'album', 'pinned_message']);
@@ -100,6 +100,7 @@
       fromMe: fromMe(m),
       kind: PLAIN.has(m.type) ? m.type : 'other',
       text: typeof text === 'string' ? text.slice(0, 5000) : null,
+      mime: m.type === 'document' && typeof m.mimetype === 'string' ? m.mimetype : null,
       t: m.t || 0,
       ack: typeof m.ack === 'number' ? m.ack : 0,
     };
@@ -157,6 +158,17 @@
   }
 
   const chatIdOf = (m) => idOf(attempt(() => m.chat.id)) || idOf(m.id && m.id.remote);
+  // A chat may be filed under the customer's hidden id instead of the number.
+  const askedAs = new Map();
+  async function find(id) {
+    const direct = attempt(() => WPP.chat.get(id));
+    if (direct) return direct;
+    const entry = await soon(() => WPP.contact.getPnLidEntry(id));
+    const other = entry && [entry.lid, entry.phoneNumber].map(idOf).find((x) => x && x !== id);
+    const c = other && attempt(() => WPP.chat.get(other));
+    if (c) askedAs.set(idOf(c.id), id);
+    return c || null;
+  }
   const uploads = new Map();
   const urls = new Map();
   async function mediaUrl(id) {
@@ -167,16 +179,36 @@
 
   const actions = {
     async open({ chat, count }) {
-      if (!WPP.chat.get(chat)) return [];
-      const list = await WPP.chat.getMessages(chat, { count });
-      return list.map(message).filter(Boolean);
+      const c = await find(chat);
+      if (!c) return [];
+      const id = idOf(c.id);
+      const last = attempt(() => idOf(c.lastReceivedKey));
+      // Looking back starts at the last message WhatsApp marked, which may not
+      // be the newest: what came after it, and what is on the page, count too.
+      const [back, after] = await Promise.all([
+        WPP.chat.getMessages(id, { count }).catch(() => []),
+        last ? soon(() => WPP.chat.getMessages(id, { count: 100, id: last, direction: 'after' })) : [],
+      ]);
+      const oldest = Math.min(...(back || []).map((m) => m.t || 0));
+      const here = (attempt(() => c.msgs.getModelsArray()) || []).filter((m) => !(back || []).length || m.t >= oldest);
+      const all = new Map();
+      for (const m of [...(back || []), ...(after || []), ...here].map(message)) if (m) all.set(m.id, m);
+      return [...all.values()].sort((a, b) => a.t - b.t);
+    },
+    // The app is back in front; the connection may have died meanwhile.
+    async wake() {
+      window.dispatchEvent(new Event('online'));
+      later();
     },
     async read({ chat }) {
-      if (WPP.chat.get(chat)) await WPP.chat.markIsRead(chat);
+      const c = await find(chat);
+      if (c) await WPP.chat.markIsRead(idOf(c.id));
     },
-    async send({ chat, text }) {
+    async send({ chat, text, confirmed }) {
       const sent = await WPP.chat.sendTextMessage(chat, text, {
         createChat: true, linkPreview: false, detectMentioned: false,
+        // Otherwise the message shows up at once and its ticks follow.
+        waitForAck: !!confirmed,
       });
       return { id: sent.id };
     },
@@ -184,11 +216,12 @@
       if (!uploads.has(upload)) uploads.set(upload, []);
       uploads.get(upload).push(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
     },
-    async file({ chat, upload, name, mime }) {
+    async file({ chat, upload, name, mime, voice }) {
       const file = new File(uploads.get(upload) || [], name, { type: mime });
       uploads.delete(upload);
       const sent = await WPP.chat.sendFileMessage(chat, file, {
-        type: 'auto-detect', filename: name, mimetype: mime, createChat: true, detectMentioned: false,
+        ...(voice ? { type: 'audio', isPtt: true, waveform: true } : { type: 'auto-detect' }), filename: name, mimetype: mime, createChat: true, detectMentioned: false,
+        waitForAck: false,
       });
       return { id: sent.id };
     },
@@ -229,12 +262,14 @@
     WPP.whatsapp.ChatStore.on('add remove change:t change:unreadCount change:name change:lastReceivedKey', later);
     WPP.on('chat.new_message', (m) => {
       const x = message(m);
-      if (x) post({ type: 'message', chat: chatIdOf(m), message: x });
+      const id = chatIdOf(m);
+      if (x) for (const chat of new Set([id, askedAs.get(id) || id])) post({ type: 'message', chat, message: x });
       later();
     });
     WPP.on('chat.msg_ack_change', (e) => {
       post({ type: 'ack', ack: e.ack, ids: (e.ids || []).map(idOf) });
     });
+    WPP.on('conn.online', (online) => { post({ type: 'online', online: !!online }); later(); });
     // History keeps arriving for a while after linking.
     setInterval(later, 20000);
   }

@@ -9,10 +9,13 @@ import '../assistant.dart';
 import '../models.dart';
 import '../chats.dart';
 import '../meta_hub.dart';
+import '../recorder.dart';
+import '../store.dart';
 import '../text_utils.dart';
 import '../wa_hub.dart';
 import 'assistant_page.dart';
 import 'common.dart';
+import 'quote_pages.dart';
 import 'templates.dart';
 
 /// The customer's chat, drawn by the app, whichever app it comes from.
@@ -20,16 +23,25 @@ class ChatView extends StatefulWidget {
   const ChatView({super.key, required this.contact});
   final Contact contact;
 
+  /// Tests put their own here.
+  static Recorder Function() recorder = Recorder.new;
+
   @override
   State<ChatView> createState() => _ChatViewState();
 }
 
 class _ChatViewState extends State<ChatView> {
   final _text = TextEditingController();
+  late final Crm _crm = Scope.read(context);
   late final WhatsAppHub _hub = Scope.hubOf(context);
   late final MetaHub _meta = Scope.metaOf(context);
   late final Listenable _hubs = Listenable.merge([_hub, _meta]);
   late final Timer _poll;
+  late final AppLifecycleListener _back;
+  bool _asking = false;
+
+  /// Asking for more brought nothing: this is all the linked device was given.
+  bool _whole = false;
 
   /// The one the user picked when there are several.
   ActivityType? _picked;
@@ -41,18 +53,35 @@ class _ChatViewState extends State<ChatView> {
   bool _sending = false;
   bool _thinking = false;
 
+  late final _recorder = ChatView.recorder();
+  bool _recorded = false;
+
+  /// Runs while the user is talking.
+  Timer? _clock;
+  int _seconds = 0;
+
   @override
   void initState() {
     super.initState();
+    // Now, as a text may still be leaving when this is gone.
+    _crm;
     _hubs.addListener(_refresh);
-    // Meta does not call by itself; an open chat asks more often.
-    _poll = Timer.periodic(const Duration(seconds: 12), (_) => _ask());
+    // Meta does not call by itself, and WhatsApp's page may miss one.
+    _poll = Timer.periodic(const Duration(seconds: 4), (t) => _ask(t.tick));
+    // Messages may have come while the app was away.
+    _back = AppLifecycleListener(onResume: _load);
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
   @override
   void dispose() {
     _poll.cancel();
+    _back.dispose();
+    _clock?.cancel();
+    if (_recorded) _recorder.dispose().ignore();
+    for (final o in _outgoing) {
+      o.gone?.cancel();
+    }
     _hubs.removeListener(_refresh);
     _text.dispose();
     super.dispose();
@@ -68,20 +97,25 @@ class _ChatViewState extends State<ChatView> {
         links.firstOrNull;
   }
 
-  Future<void> _ask() async {
+  Future<void> _ask(int tick) async {
     final link = _link;
-    if (link == null || _loading || _opened != link.chatId) return;
+    if (link == null || _loading || _asking || _opened != link.chatId) return;
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused ||
         !(ModalRoute.of(context)?.isCurrent ?? true)) {
       return;
     }
-    if (link.session case final MetaSession s) {
-      try {
-        await s.refresh(link.chatId);
-      } catch (e) {
-        debugPrint('$e');
+    _asking = true;
+    try {
+      switch (link.session) {
+        case final MetaSession s when tick % 3 == 0:
+          await s.refresh(link.chatId);
+        case final WaSession s when s.status == LinkStatus.ready:
+          await s.refresh(link.chatId);
       }
+    } catch (e) {
+      debugPrint('$e');
     }
+    _asking = false;
   }
 
   /// Opens the chat as soon as its session is ready.
@@ -113,7 +147,10 @@ class _ChatViewState extends State<ChatView> {
       _failed = false;
     });
     try {
+      int count() => link.session.messages(link.chatId)?.length ?? 0;
+      final before = count();
       await link.session.open(link.chatId, count: _count);
+      _whole = _count > 40 && _opened == link.chatId && count() == before;
       _opened = link.chatId;
     } catch (e) {
       debugPrint('$e');
@@ -124,10 +161,120 @@ class _ChatViewState extends State<ChatView> {
     if (!_failed) _refresh();
   }
 
-  Future<void> _sendText() async {
+  /// Written here and not yet in the chat, oldest first.
+  final _outgoing = <_Outgoing>[];
+
+  /// Texts leave one after the other, in the order they were written.
+  Future<void> _queue = Future.value();
+
+  /// Shows the text in the chat right away; the sending goes on behind it.
+  void _sendText() {
     final text = _text.text.trim();
-    if (text.isEmpty) return;
-    if (await _send((s, chatId) => s.send(chatId, text), text)) _text.clear();
+    final link = _link;
+    if (text.isEmpty || link == null) return;
+    final out = _Outgoing(link.chatId, text, {
+      for (final m in link.session.messages(link.chatId) ?? <Message>[]) m.id,
+    });
+    _text.clear();
+    setState(() => _outgoing.add(out));
+    _queue = _queue.then((_) async {
+      final ok = await _deliver(link, (s, id) => s.send(id, text), text);
+      if (!mounted) return;
+      if (ok) {
+        // Its message is there by now, or about to be.
+        out.gone = Timer(const Duration(seconds: 10), () => _forget(out));
+      } else {
+        _forget(out);
+        // Nothing typed since is lost either.
+        _text.text = [text, _text.text].where((x) => x.isNotEmpty).join('\n');
+      }
+    });
+  }
+
+  void _forget(_Outgoing out) {
+    if (mounted) setState(() => _outgoing.remove(out));
+  }
+
+  /// The chat with what is on its way at the end of it.
+  List<Message> _withOutgoing(String chatId, List<Message> messages) => [
+    ...messages,
+    for (final o in _outgoing)
+      if (o.chatId == chatId &&
+          !messages.any(
+            (m) => m.fromMe && m.text == o.text && !o.before.contains(m.id),
+          ))
+        o.message,
+  ];
+
+  Future<void> _record() async {
+    final session = _link?.session;
+    if (session == null) return;
+    _recorded = true;
+    try {
+      if (!await _recorder.start(opus: session is WaSession)) {
+        if (mounted) {
+          toast(context, 'اسمح للتطبيق يستخدم المايك من إعدادات الموبايل');
+        }
+        return;
+      }
+    } catch (e) {
+      debugPrint('$e');
+      if (mounted) toast(context, 'مقدرتش أشغل المايك');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _seconds = 0;
+      _clock = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => setState(() => _seconds++),
+      );
+    });
+  }
+
+  void _stopClock() => setState(() {
+    _clock?.cancel();
+    _clock = null;
+  });
+
+  Future<void> _dropVoice() async {
+    _stopClock();
+    try {
+      await _recorder.cancel();
+    } catch (e) {
+      debugPrint('$e');
+    }
+  }
+
+  Future<void> _sendVoice() async {
+    _stopClock();
+    final Recording? voice;
+    try {
+      voice = await _recorder.stop();
+    } catch (e) {
+      debugPrint('$e');
+      if (mounted) toast(context, 'التسجيل متحفظش. جرب تاني');
+      return;
+    }
+    if (voice == null || !mounted) return;
+    final (:name, :mime, :bytes, voice: note) = voice;
+    await _send(
+      (s, chatId) =>
+          s.sendFile(chatId, name: name, mime: mime, bytes: bytes, voice: note),
+    );
+  }
+
+  Future<void> _sendQuote() async {
+    final file = await pickQuote(context, widget.contact);
+    if (file == null || !mounted) return;
+    await _send(
+      (s, chatId) => s.sendFile(
+        chatId,
+        name: file.name,
+        mime: file.mime,
+        bytes: file.bytes,
+      ),
+    );
   }
 
   /// Puts the assistant's draft in the box; sending it stays with the user.
@@ -137,6 +284,7 @@ class _ChatViewState extends State<ChatView> {
     if (link == null || messages == null || messages.isEmpty || _thinking) {
       return;
     }
+    if (!aiIncluded(context)) return;
     setState(() => _thinking = true);
     try {
       final s = await Scope.read(context).assistant
@@ -209,14 +357,24 @@ class _ChatViewState extends State<ChatView> {
   ]) async {
     final link = _link;
     if (link == null || _sending) return false;
-    final crm = Scope.read(context);
-    final contact = widget.contact;
     setState(() => _sending = true);
+    final ok = await _deliver(link, action, text);
+    if (mounted) setState(() => _sending = false);
+    return ok;
+  }
+
+  Future<bool> _deliver(
+    ChatLink link,
+    Future<void> Function(ChatSession session, String chatId) action,
+    String? text,
+  ) async {
+    final crm = _crm;
+    final contact = widget.contact;
     var ok = false;
     try {
       await action(link.session, link.chatId);
       ok = true;
-      if (link.session.messages(link.chatId)?.isEmpty ?? true) {
+      if (mounted && (link.session.messages(link.chatId)?.isEmpty ?? true)) {
         unawaited(_load());
       }
       // The chat keeps the messages; the log only needs "contacted today".
@@ -229,7 +387,6 @@ class _ChatViewState extends State<ChatView> {
       if (!mounted) return ok;
       if (link.session case final MetaSession s
           when !ok && e is ChatFailure && e.elsewhere) {
-        setState(() => _sending = false);
         await _replyElsewhere(s.inbox(link.chatId), e.message, text);
       } else {
         toast(
@@ -242,7 +399,6 @@ class _ChatViewState extends State<ChatView> {
         );
       }
     }
-    if (mounted) setState(() => _sending = false);
     return ok;
   }
 
@@ -264,6 +420,28 @@ class _ChatViewState extends State<ChatView> {
       () => launchUrl(inbox, mode: LaunchMode.externalApplication),
     );
   }
+
+  Widget _recordingBar() => Row(
+    children: [
+      IconButton(
+        tooltip: 'امسح الفويس',
+        icon: const Icon(Icons.delete_outline),
+        onPressed: _dropVoice,
+      ),
+      Icon(Icons.mic, color: Theme.of(context).colorScheme.error),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          'بيسجل  ${_seconds ~/ 60}:${'${_seconds % 60}'.padLeft(2, '0')}',
+        ),
+      ),
+      IconButton.filled(
+        tooltip: 'ابعت الفويس',
+        icon: const Icon(Icons.send),
+        onPressed: _sendVoice,
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -354,22 +532,36 @@ class _ChatViewState extends State<ChatView> {
         },
       );
     }
+    final shown = _withOutgoing(link.chatId, messages);
     return Column(
       children: [
         Expanded(
-          child: messages.isEmpty
+          child: shown.isEmpty
               ? const Center(
                   child: EmptyState(Icons.chat_outlined, 'لسه مفيش رسايل'),
                 )
               : ListView.builder(
                   reverse: true,
                   padding: const EdgeInsets.all(12),
-                  itemCount: messages.length + 1,
+                  itemCount: shown.length + 1,
                   itemBuilder: (context, i) {
-                    if (i == messages.length) {
-                      return messages.length < _count - 10 ||
-                              type == ActivityType.instagram
-                          ? const SizedBox()
+                    if (i == shown.length) {
+                      final all = session is WaSession
+                          ? _whole
+                          : messages.length < _count - 10 ||
+                                type == ActivityType.instagram;
+                      return all
+                          ? session is WaSession
+                                ? const Padding(
+                                    padding: EdgeInsets.all(12),
+                                    child: Text(
+                                      'ده كل اللي واتساب بعته للجهاز المربوط. '
+                                      'الأقدم هتلاقيه في الواتساب نفسه.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(fontSize: 12),
+                                    ),
+                                  )
+                                : const SizedBox()
                           : TextButton(
                               onPressed: _loading
                                   ? null
@@ -380,7 +572,7 @@ class _ChatViewState extends State<ChatView> {
                               child: const Text('رسايل أقدم'),
                             );
                     }
-                    final m = messages[messages.length - 1 - i];
+                    final m = shown[shown.length - 1 - i];
                     return _Bubble(
                       key: ValueKey(m.id),
                       message: m,
@@ -389,6 +581,14 @@ class _ChatViewState extends State<ChatView> {
                   },
                 ),
         ),
+        if (session is WaSession && !session.online)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              'الواتساب بيعيد الاتصال. الجديد هيظهر أول ما يوصل.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
         if (session is MetaSession && _tooLate(messages))
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -402,61 +602,94 @@ class _ChatViewState extends State<ChatView> {
           color: Theme.of(context).colorScheme.surface,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                IconButton(
-                  tooltip: 'رسايل جاهزة',
-                  icon: const Icon(Icons.bolt),
-                  onPressed: ready ? _sendTemplate : null,
-                ),
-                IconButton(
-                  tooltip: 'ابعت ملف',
-                  icon: const Icon(Icons.attach_file),
-                  onPressed: ready ? _sendFiles : null,
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _text,
-                    minLines: 1,
-                    maxLines: 5,
-                    decoration: InputDecoration(
-                      hintText: _thinking ? 'الـ AI بيكتب رد' : hint,
-                      isDense: true,
-                      suffixIcon: ValueListenableBuilder(
-                        valueListenable: _text,
-                        builder: (context, value, icon) =>
-                            value.text.isEmpty ? icon! : const SizedBox(),
-                        child: IconButton(
-                          tooltip: 'اقترح رد',
-                          icon: _thinking
-                              ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.auto_awesome),
-                          onPressed: ready && !_thinking && messages.isNotEmpty
-                              ? _suggest
-                              : null,
+            child: _clock != null
+                ? _recordingBar()
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      IconButton(
+                        tooltip: 'رسايل جاهزة',
+                        icon: const Icon(Icons.bolt),
+                        onPressed: ready ? _sendTemplate : null,
+                      ),
+                      PopupMenuButton<VoidCallback>(
+                        tooltip: 'ملف أو عرض سعر',
+                        icon: const Icon(Icons.attach_file),
+                        enabled: ready,
+                        onSelected: (action) => action(),
+                        itemBuilder: (_) => [
+                          for (final (icon, label, action) in [
+                            (
+                              Icons.request_quote_outlined,
+                              'عرض سعر',
+                              _sendQuote,
+                            ),
+                            (Icons.folder_open, 'ملف من الموبايل', _sendFiles),
+                          ])
+                            PopupMenuItem(
+                              value: action,
+                              child: Row(
+                                spacing: 12,
+                                children: [Icon(icon), Text(label)],
+                              ),
+                            ),
+                        ],
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _text,
+                          minLines: 1,
+                          maxLines: 5,
+                          decoration: InputDecoration(
+                            hintText: _thinking ? 'الـ AI بيكتب رد' : hint,
+                            isDense: true,
+                            suffixIcon: ValueListenableBuilder(
+                              valueListenable: _text,
+                              builder: (context, value, icon) =>
+                                  value.text.isEmpty ? icon! : const SizedBox(),
+                              child: IconButton(
+                                tooltip: 'اقترح رد',
+                                icon: _thinking
+                                    ? const SizedBox.square(
+                                        dimension: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.auto_awesome),
+                                onPressed:
+                                    ready && !_thinking && messages.isNotEmpty
+                                    ? _suggest
+                                    : null,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      ValueListenableBuilder(
+                        valueListenable: _text,
+                        builder: (context, value, _) {
+                          final talk = value.text.trim().isEmpty;
+                          return IconButton(
+                            tooltip: talk ? 'سجّل فويس' : 'ابعت',
+                            icon: _sending
+                                ? const SizedBox.square(
+                                    dimension: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Icon(talk ? Icons.mic : Icons.send),
+                            onPressed: !ready
+                                ? null
+                                : talk
+                                ? _record
+                                : _sendText,
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                ),
-                IconButton(
-                  tooltip: 'ابعت',
-                  icon: _sending
-                      ? const SizedBox.square(
-                          dimension: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.send),
-                  onPressed: ready ? _sendText : null,
-                ),
-              ],
-            ),
           ),
         ),
       ],
@@ -468,6 +701,26 @@ class _ChatViewState extends State<ChatView> {
 bool _tooLate(List<Message> messages) {
   final last = messages.where((m) => !m.fromMe).lastOrNull;
   return last != null && DateTime.now().difference(last.time).inHours >= 24;
+}
+
+/// A text the user has sent that the chat does not list yet.
+class _Outgoing {
+  _Outgoing(this.chatId, this.text, this.before);
+  final String chatId;
+  final String text;
+
+  /// The messages that were there already.
+  final Set<String> before;
+  Timer? gone;
+
+  late final message = Message.fromMap({
+    'id': 'outgoing ${identityHashCode(this)}',
+    'fromMe': true,
+    'kind': 'chat',
+    'text': text,
+    't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    'ack': 0,
+  });
 }
 
 class _Bubble extends StatelessWidget {
@@ -514,7 +767,6 @@ class _Bubble extends StatelessWidget {
                 _Voice(m, session as WaSession),
               _ => Text(m.kind.label),
             },
-            if (Assistant.isVoice(m)) _Transcript(m, session),
             if (m.text != null && m.text!.isNotEmpty)
               SelectableText(
                 m.text!,
@@ -522,6 +774,8 @@ class _Bubble extends StatelessWidget {
                     ? TextDirection.rtl
                     : TextDirection.ltr,
               ),
+            if (Assistant.isVoice(m) || Assistant.canSee(m))
+              _Transcript(m, session),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -535,7 +789,9 @@ class _Bubble extends StatelessWidget {
                 if (m.fromMe) ...[
                   const SizedBox(width: 4),
                   Icon(
-                    m.ack < 1
+                    m.ack < 0
+                        ? Icons.error_outline
+                        : m.ack < 1
                         ? Icons.schedule
                         : m.ack == 1
                         ? Icons.done
@@ -553,7 +809,7 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-/// What is said in a voice note, once asked for.
+/// What a voice note says or a picture or PDF shows, once asked for.
 class _Transcript extends StatefulWidget {
   const _Transcript(this.message, this.session);
   final Message message;
@@ -567,6 +823,7 @@ class _TranscriptState extends State<_Transcript> {
   bool _busy = false;
 
   Future<void> _hear() async {
+    if (!aiIncluded(context)) return;
     setState(() => _busy = true);
     try {
       await Scope.read(context).assistant.hear(widget.session, widget.message);
@@ -585,7 +842,13 @@ class _TranscriptState extends State<_Transcript> {
         final said? => SelectableText(said),
         _ => TextButton(
           onPressed: _busy ? null : _hear,
-          child: Text(_busy ? 'بسمعه' : 'حوّله لكلام'),
+          child: Text(
+            _busy
+                ? 'ثواني'
+                : Assistant.isVoice(widget.message)
+                ? 'حوّله لكلام'
+                : 'اقراه بالـ AI',
+          ),
         ),
       },
     );

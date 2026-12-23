@@ -117,6 +117,7 @@ class _ImportPageState extends State<ImportPage> {
           });
           continue;
         }
+        if (!aiIncluded(context)) return;
         setState(
           () => _busy = files.length == 1
               ? 'الـ AI بيقرا الأرقام'
@@ -246,10 +247,7 @@ class _ImportPageState extends State<ImportPage> {
   @override
   Widget build(BuildContext context) {
     final crm = Scope.watch(context);
-    final known = {
-      for (final c in crm.contacts)
-        ?c.phone: c,
-    };
+    final known = {for (final c in crm.contacts) ?c.phone: c};
     final seen = <String>{};
     // Why a row cannot be added, by its place in the list.
     final blocked = [
@@ -281,7 +279,7 @@ class _ImportPageState extends State<ImportPage> {
               ),
             )
           : _leads.isEmpty
-          ? _start()
+          ? _start(crm.pro || crm.billing!.admin)
           : ListView.builder(
               padding: const EdgeInsets.only(bottom: 16),
               itemCount: _leads.length + 1,
@@ -301,27 +299,32 @@ class _ImportPageState extends State<ImportPage> {
     );
   }
 
-  Widget _start() => ListView(
+  Widget _start(bool ai) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      for (final (icon, title, text, pick) in [
+      for (final (icon, title, text, pick, needsAi) in [
         (
           Icons.photo_camera_outlined,
           'صوّر دلوقتي',
           'ورقة مكتوبة بالإيد، كشف مطبوع، أو كارت',
           widget.picker.camera,
+          true,
         ),
         (
           Icons.photo_library_outlined,
           'صور من الموبايل',
           'سكرين شوت أو صور متصورة، لحد 10 مرة واحدة',
           widget.picker.gallery,
+          true,
         ),
         (
           Icons.table_chart_outlined,
           'ملف Excel أو CSV',
-          'بيتقرا على موبايلك من غير AI. وينفع PDF كمان',
+          ai
+              ? 'بيتقرا على موبايلك من غير AI. وينفع PDF كمان'
+              : 'بيتقرا على موبايلك من غير AI',
           widget.picker.file,
+          false,
         ),
       ])
         Card(
@@ -329,12 +332,17 @@ class _ImportPageState extends State<ImportPage> {
             leading: Icon(icon),
             title: Text(title),
             subtitle: Text(text),
-            onTap: () => _take(pick),
+            trailing: needsAi && !ai
+                ? const Chip(label: Text('Unlimited'))
+                : null,
+            onTap: () {
+              if (!needsAi || aiIncluded(context)) _take(pick);
+            },
           ),
         ),
       const SizedBox(height: 12),
       const Text(
-        'الصور والـ PDF بيقراهم الـ AI بالمفتاح بتاعك. '
+        'الصور والـ PDF بيقراهم الـ AI. '
         'هتراجع الأسماء والأرقام قبل ما يتضافوا.',
         textAlign: TextAlign.center,
       ),

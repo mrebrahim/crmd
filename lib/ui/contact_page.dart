@@ -7,6 +7,7 @@ import '../text_utils.dart';
 import '../meta_hub.dart';
 import 'chat_view.dart';
 import 'common.dart';
+import 'quote_pages.dart';
 import 'contact_form.dart';
 import 'result_sheet.dart';
 import 'today_tab.dart';
@@ -111,6 +112,23 @@ class _ContactPageState extends State<ContactPage> {
             ],
           ),
           actions: [
+            if (Channel.whatsapp.availableFor(c))
+              IconButton(
+                tooltip: 'افتحه في الواتساب',
+                icon: Icon(
+                  ActivityType.whatsapp.icon,
+                  color: Channel.whatsapp.color,
+                ),
+                onPressed: () => attempt(
+                  context,
+                  () => Scope.launcherOf(context).message(
+                    c,
+                    Channel.whatsapp,
+                    '',
+                    crm.account(c.accountId)?.whatsApp ?? WhatsAppApp.any,
+                  ),
+                ),
+              ),
             IconButton(
               tooltip: 'تعديل',
               icon: const Icon(Icons.edit_outlined),
@@ -287,6 +305,14 @@ class _ContactPageState extends State<ContactPage> {
             if (s == c.status) return;
             attempt(context, () => crm.saveContact(c.id, {'status': s.name}));
           },
+        ),
+        const SectionTitle('عروض الأسعار'),
+        for (final q in crm.quotesOf(c.id))
+          QuoteTile(q, onTap: () => openQuote(context, q)),
+        OutlinedButton.icon(
+          onPressed: () => newQuote(context, contact: c),
+          icon: const Icon(Icons.request_quote_outlined),
+          label: const Text('عرض سعر جديد'),
         ),
         const SectionTitle('الخطوة الجاية'),
         for (final f in followUps)

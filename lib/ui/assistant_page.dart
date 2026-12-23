@@ -1,16 +1,17 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mime/mime.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
+import '../assistant.dart';
 import '../chats.dart';
 import '../models.dart';
+import 'ai_key_page.dart';
 import 'common.dart';
+import 'plan_page.dart';
 import 'questions_page.dart';
 
-/// Says what went wrong, and leads to the key when that is what is missing.
+/// Says what went wrong, and leads to where it can be put right.
 void assistantFailed(BuildContext context, Object error) {
   debugPrint('$error');
   toast(
@@ -19,15 +20,27 @@ void assistantFailed(BuildContext context, Object error) {
         ? error.message
         : 'الـ AI مردش. اتأكد من النت وجرب تاني',
   );
-  if (error is ChatFailure && {'nokey', 'key'}.contains(error.code)) {
+  final code = error is ChatFailure ? error.code : null;
+  if (code == 'plan') openPlans(context);
+  if ({'nokey', 'key', 'money'}.contains(code)) {
     Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => const AssistantPage()),
+      MaterialPageRoute<void>(builder: (_) => const AiKeyPage()),
     );
   }
 }
 
-/// The assistant's key, and what it knows about the business.
+/// Everything with AI in it comes with Unlimited. The server refuses it too;
+/// this says so before the user goes to any trouble.
+bool aiIncluded(BuildContext context) {
+  final crm = Scope.read(context);
+  if (crm.pro || crm.billing!.admin) return true;
+  toast(context, assistantProblem('plan'));
+  openPlans(context);
+  return false;
+}
+
+/// What the assistant knows about the business.
 class AssistantPage extends StatefulWidget {
   const AssistantPage({super.key});
 
@@ -36,51 +49,17 @@ class AssistantPage extends StatefulWidget {
 }
 
 class _AssistantPageState extends State<AssistantPage> {
-  final _key = TextEditingController();
-  bool? _linked;
-  String? _provider;
-  bool _busy = false;
+  Map<String, dynamic>? _state;
 
   @override
   void initState() {
     super.initState();
-    _ask({'action': 'status'});
-  }
-
-  @override
-  void dispose() {
-    _key.dispose();
-    super.dispose();
-  }
-
-  Future<void> _ask(Map<String, dynamic> body) async {
-    setState(() => _busy = true);
-    try {
-      final answer = await Scope.read(context).api.assistant(body);
-      _linked = answer['linked'] == true;
-      _provider = answer['provider'] as String?;
-      _key.clear();
-    } catch (e) {
-      debugPrint('$e');
-      if (mounted) {
-        toast(
-          context,
-          e is ChatFailure ? e.message : 'مفيش اتصال. اتأكد من النت',
-        );
-      }
-    }
-    if (mounted) setState(() => _busy = false);
-  }
-
-  Future<void> _paste() async {
-    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (text != null) _key.text = text.trim();
-  }
-
-  Future<void> _disconnect() async {
-    if (await confirm(context, 'تفصل الـ AI وتمسح المفتاح؟', 'افصل')) {
-      await _ask({'action': 'disconnect'});
-    }
+    Scope.read(context).api
+        .assistant({'action': 'status'})
+        .then((s) {
+          if (mounted) setState(() => _state = s);
+        })
+        .catchError((Object e) => debugPrint('$e'));
   }
 
   void _open([Knowledge? k]) => Navigator.push(
@@ -103,77 +82,21 @@ class _AssistantPageState extends State<AssistantPage> {
             'إنت اللي بتراجعه وتبعته.',
           ),
           const SizedBox(height: 12),
-          if (_linked ?? false)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.check_circle),
-                title: Text(
-                  _provider == 'openai'
-                      ? 'مربوط بـ ChatGPT'
-                      : 'مربوط بـ Gemini',
-                ),
-                trailing: TextButton(
-                  onPressed: _busy ? null : _disconnect,
-                  child: const Text('افصل'),
-                ),
-              ),
-            )
-          else ...[
-            const Text('اعمل مفتاح من واحد منهم والصقه هنا:'),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                for (final (i, (label, uri)) in [
-                  ('ChatGPT', Uri.https('platform.openai.com', '/api-keys')),
-                  ('Gemini', Uri.https('aistudio.google.com', '/apikey')),
-                ].indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => attempt(
-                        context,
-                        () => launchUrl(
-                          uri,
-                          mode: LaunchMode.externalApplication,
-                        ),
-                      ),
-                      icon: const Icon(Icons.open_in_new),
-                      label: Text(label),
-                    ),
-                  ),
-                ],
-              ],
+          if (_state case {
+            'used': final int used,
+            'limit': final int limit,
+          }) ...[
+            LinearProgressIndicator(value: (used / limit).clamp(0, 1)),
+            const SizedBox(height: 4),
+            Text(
+              'استخدمت $used من $limit طلب الشهر ده',
+              style: const TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 8),
-            TextField(
-              controller: _key,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: 'المفتاح (API key)',
-                suffixIcon: IconButton(
-                  tooltip: 'الصق',
-                  icon: const Icon(Icons.content_paste),
-                  onPressed: _paste,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: _busy
-                  ? null
-                  : () => _ask({'action': 'connect', 'key': _key.text.trim()}),
-              child: Text(_busy ? 'ثواني' : 'اربط'),
-            ),
           ],
-          const SizedBox(height: 8),
           const Text(
-            'ChatGPT محتاج رصيد مشحون في platform.openai.com، غير اشتراك '
-            'ChatGPT Plus. Gemini ليه خطة مجانية، بس جوجل ممكن تستخدم الكلام '
-            'فيها لتطوير منتجاتها.\n'
-            'الشات اللي تطلب رد عليه بيروح للشركة اللي رابط مفتاحها.',
+            'الشات اللي تطلب رد عليه بيتبعت لشركة الـ AI (جوجل أو OpenAI) '
+            'عشان تكتب الرد.',
             style: TextStyle(fontSize: 12),
           ),
           const SectionTitle('أسئلة العملاء'),

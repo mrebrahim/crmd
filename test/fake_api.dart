@@ -13,6 +13,8 @@ class FakeApi implements Api {
     'meta_pages': [],
     'knowledge': [],
     'questions': [],
+    'companies': [],
+    'quotes': [],
     'broadcasts': [],
     'broadcast_targets': [],
   };
@@ -148,6 +150,12 @@ class FakeApi implements Api {
   Future<Row> assistant(Row body) => onAssistant!(body);
 
   @override
+  Future<Row?> company() async => tables['companies']!.firstOrNull;
+
+  @override
+  Future<List<Row>> quotes() async => tables['quotes']!.reversed.toList();
+
+  @override
   Future<List<Row>> questions() async => [...tables['questions']!];
 
   @override
@@ -202,6 +210,8 @@ class FakeApi implements Api {
     final now = DateTime.now().toUtc().toIso8601String();
     final saved = {
       if (table == 'contacts') 'status': 'lead',
+      if (table == 'companies') 'currency': 'جنيه',
+      if (table == 'quotes') 'number': tables['quotes']!.length + 1,
       'created_at': now,
       ...row,
       'id': '${++_id}',

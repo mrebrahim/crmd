@@ -125,7 +125,11 @@ class MetaSession extends ChatSession {
   }
 
   @override
-  Future<void> send(String chatId, String text) async {
+  Future<void> send(
+    String chatId,
+    String text, {
+    bool confirmed = false,
+  }) async {
     await _ask('send', {'chat': chatId, 'text': text});
     // Meta takes a moment to list it.
     Timer(const Duration(seconds: 1), () => refresh(chatId).ignore());
@@ -137,6 +141,7 @@ class MetaSession extends ChatSession {
     required String name,
     required String mime,
     required Uint8List bytes,
+    bool voice = false,
   }) async {
     if (bytes.length > 25 * 1024 * 1024) {
       throw const ChatFailure('أقصى حجم للملف على ماسنجر وانستجرام 25 ميجا');

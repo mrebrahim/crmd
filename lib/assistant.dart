@@ -1,18 +1,22 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:mime/mime.dart';
 
 import 'api.dart';
 import 'chats.dart';
 
 /// What went wrong with the assistant, in words that say what to do about it.
 String assistantProblem(String code) => switch (code) {
-  'nokey' => 'الـ AI لسه مش مربوط',
+  'plan' => 'الـ AI متاح مع Unlimited',
+  'limit' => 'خلصت حد الـ AI بتاع الشهر ده. هيرجع أول الشهر الجاي',
+  'down' => 'الـ AI واقف مؤقتاً. جرب بعد شوية',
+  'nokey' => 'الـ AI لسه مش مربوط. حط المفتاح',
   'key' => 'مفتاح الـ AI غلط أو اتوقف. اعمل مفتاح جديد والصقه',
   'money' =>
     'رصيد ChatGPT API خلص أو لسه متشحنش. اشحنه من platform.openai.com. '
         'اشتراك ChatGPT Plus مش بيشغله',
-  'busy' => 'وصلت لحد الاستخدام في الدقيقة. استنى شوية وجرب تاني',
+  'busy' => 'الـ AI عليه ضغط دلوقتي. استنى دقيقة وجرب تاني',
   'again' => 'الـ AI مش بيرد دلوقتي. جرب تاني',
   'empty' => 'الـ AI مقدرش يكتب رد. جرب تاني',
   'file' => 'مقدرتش أقرا الملف ده',
@@ -31,9 +35,11 @@ class Assistant extends ChangeNotifier {
   /// How much of a chat the assistant sees, and how many of its voice notes
   /// it listens to.
   static const _lines = 30, _voices = 5;
+  static const _files = 4;
   static const _maxVoice = 6 * 1024 * 1024;
+  static const _maxFile = 10 * 1024 * 1024;
 
-  /// What was said in a voice note, by message id.
+  /// What a voice note says, or a picture or PDF shows, by message id.
   final _heard = <String, String>{};
   final _hearing = <String, Future<String>>{};
 
@@ -42,6 +48,20 @@ class Assistant extends ChangeNotifier {
   static bool isVoice(Message m) =>
       m.kind == MessageKind.ptt || m.kind == MessageKind.audio;
 
+  static const _seen = {
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'application/pdf',
+  };
+
+  /// A picture, or a file that may be a PDF.
+  static bool canSee(Message m) =>
+      m.kind == MessageKind.image ||
+      m.kind == MessageKind.document &&
+          (m.mime == null || _seen.contains(m.mime));
+
+  /// Writes down what is in a voice note, a picture or a PDF, once.
   Future<String> hear(ChatSession session, Message m) async =>
       _heard[m.id] ??
       await (_hearing[m.id] ??= _hear(session, m).whenComplete(() {
@@ -51,13 +71,21 @@ class Assistant extends ChangeNotifier {
 
   Future<String> _hear(ChatSession session, Message m) async {
     final bytes = await session.media(m);
-    if (bytes.length > _maxVoice) {
-      throw const ChatFailure('الفويس طويل زيادة عن اللازم');
+    final voice = isVoice(m);
+    if (bytes.length > (voice ? _maxVoice : _maxFile)) {
+      throw ChatFailure(
+        voice ? 'الفويس طويل زيادة عن اللازم' : 'الملف أكبر من 10 ميجا',
+      );
     }
-    final answer = await api.assistant({
-      'action': 'hear',
-      'audio': base64Encode(bytes),
-    });
+    final mime = voice ? null : lookupMimeType('', headerBytes: bytes);
+    if (!voice && !_seen.contains(mime)) {
+      throw ChatFailure(assistantProblem('file'));
+    }
+    final answer = await api.assistant(
+      voice
+          ? {'action': 'hear', 'audio': base64Encode(bytes)}
+          : {'action': 'look', 'mime': mime, 'data': base64Encode(bytes)},
+    );
     _heard[m.id] = answer['text'] as String;
     notifyListeners();
     return _heard[m.id]!;
@@ -71,8 +99,14 @@ class Assistant extends ChangeNotifier {
     final last = messages.length > _lines
         ? messages.sublist(messages.length - _lines)
         : messages;
-    final voices = last.where(isVoice).toList().reversed.take(_voices);
-    await Future.wait([for (final m in voices) hear(session, m)]);
+    final newest = last.reversed;
+    await Future.wait([
+      for (final m in [
+        ...newest.where(isVoice).take(_voices),
+        ...newest.where((m) => !m.fromMe && canSee(m)).take(_files),
+      ])
+        _try(session, m),
+    ]);
     final answer = await api.assistant({
       'action': 'suggest',
       'customer': customer,
@@ -82,7 +116,7 @@ class Assistant extends ChangeNotifier {
             'fromMe': m.fromMe,
             'at': m.time.toString().substring(0, 16),
             'text': switch (_heard[m.id]) {
-              final said? => '(فويس) $said',
+              final said? => ['(${m.kind.label})', ?m.text, said].join(' '),
               _ => [
                 if (m.kind != MessageKind.chat) '(${m.kind.label})',
                 ?m.text,
@@ -92,6 +126,19 @@ class Assistant extends ChangeNotifier {
       ],
     });
     return (reply: answer['reply'] as String, sure: answer['sure'] == true);
+  }
+
+  /// One that does not open must not stop the reply; the assistant is told it
+  /// is there. What would stop the reply as well is said right away.
+  Future<void> _try(ChatSession session, Message m) async {
+    try {
+      await hear(session, m);
+    } on ChatFailure catch (e) {
+      if (e.code != null && !{'file', 'big', 'empty'}.contains(e.code)) rethrow;
+      debugPrint('$e');
+    } catch (e) {
+      debugPrint('$e');
+    }
   }
 
   /// How far [gather] is, null when it is not running.

@@ -7,7 +7,7 @@
 ## Plans
 
 Free covers one WhatsApp number. Unlimited ($29 a month or $300 a year) adds more
-numbers and Facebook Pages. The database enforces it (`limit_accounts`,
+numbers, Facebook Pages and everything that uses AI. The database enforces it (`limit_accounts`,
 `limit_pages`); `subscriptions` is only written by the server or an admin.
 
 - Stripe: two payment links carry the user's id, and
@@ -16,6 +16,9 @@ numbers and Facebook Pages. The database enforces it (`limit_accounts`,
   `server_secrets`
 - InstaPay has no API: the user sends the transfer's reference and somebody in
   `admins` approves it in the app
+- AI runs on one key, the owner's, set in the app by an admin and kept in
+  `ai_settings`. `ai_start` turns away the free plan and whoever is past the
+  monthly limit before `supabase/functions/assistant` asks anything
 - `lib/billing.dart`, `lib/ui/plan_page.dart`: the app's side of it
 
 ## Build
@@ -44,6 +47,10 @@ without it, a new APK cannot update the installed app.
   for news every 45 seconds while the app is in front
 - `supabase/functions/meta`: the only holder of the Pages' tokens; talks to the
   Graph API. Test with `node --test supabase/functions/meta/core.test.ts`
+- `lib/quotes.dart`, `lib/quote_pdf.dart`, `lib/ui/quote_pages.dart`: quotations, from
+  the list of items to the PDF. To look at one, run
+  `QUOTES=/some/folder flutter test test/quotes_test.dart`
+- `lib/recorder.dart`: voice notes recorded in the app
 - `lib/ui/templates.dart`: ready-made messages; their files are in the private
   `templates` storage bucket
 - `lib/ui/whatsapp_tab.dart`: linking. `lib/qr_server.dart` shows the QR code on a

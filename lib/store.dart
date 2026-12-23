@@ -8,6 +8,7 @@ import 'assistant.dart';
 import 'chats.dart';
 import 'leads.dart';
 import 'models.dart';
+import 'quotes.dart';
 import 'reminders.dart';
 import 'text_utils.dart';
 
@@ -32,6 +33,10 @@ class Crm extends ChangeNotifier {
   List<Template> templates = [];
   List<Knowledge> knowledge = [];
   List<Question> questions = [];
+
+  /// What goes at the top of [quotes], once the user filled it in.
+  Company? company;
+  List<Quote> quotes = [];
   List<MetaPage> metaPages = [];
   Map<String, Contact> _contacts = {};
   List<FollowUp> _followUps = [];
@@ -75,6 +80,9 @@ class Crm extends ChangeNotifier {
   Future<void> load() => _inTurn(_load);
 
   Future<void> _load() async {
+    final offered = (api.company(), api.quotes()).wait;
+    // Awaited below; until then a failure of it is not lost, only waiting.
+    offered.ignore();
     final (b, a, c, f, t, p, k, q, calls) = await (
       api.billing(),
       api.accounts(),
@@ -96,6 +104,9 @@ class Crm extends ChangeNotifier {
     metaPages = p.map(MetaPage.fromMap).toList();
     knowledge = k.map(Knowledge.fromMap).toList();
     questions = q.map(Question.fromMap).toList();
+    final (firm, offers) = await offered;
+    company = firm == null ? null : Company.fromMap(firm);
+    quotes = offers.map(Quote.fromMap).toList();
     callsToday = calls;
     loaded = true;
     _changed();
@@ -561,7 +572,10 @@ class Crm extends ChangeNotifier {
   }
 
   Future<void> deleteMe() async {
-    final files = [for (final t in templates) ...t.files.map((f) => f.path)];
+    final files = [
+      for (final t in templates) ...t.files.map((f) => f.path),
+      ?company?.logo,
+    ];
     await loadBilling();
     if (billing!.renews) throw const ChatFailure(stillRenewing);
     if (files.isNotEmpty) await api.removeFiles(files);
@@ -708,6 +722,68 @@ class Crm extends ChangeNotifier {
     notifyListeners();
   }
 
+  List<Quote> quotesOf(String contactId) =>
+      quotes.where((q) => q.contactId == contactId).toList();
+
+  /// The new logo goes up first and the old one goes away last.
+  Future<void> saveCompany(
+    Row values,
+    ({String name, String mime, Uint8List bytes})? logo,
+  ) async {
+    final old = company;
+    final path = logo == null
+        ? null
+        : await api.upload(logo.name, logo.mime, logo.bytes);
+    try {
+      final row = {...values, 'logo': ?path};
+      company = Company.fromMap(
+        old == null
+            ? await api.insert('companies', row)
+            : await api.update('companies', old.id, row),
+      );
+    } catch (_) {
+      if (path != null) api.removeFiles([path]).ignore();
+      rethrow;
+    }
+    if (logo != null) {
+      _logo = (path!, logo.bytes);
+      if (old?.logo case final before?) api.removeFiles([before]).ignore();
+    }
+    notifyListeners();
+  }
+
+  /// By its path, so a changed one is fetched again.
+  (String, Uint8List)? _logo;
+
+  Future<Uint8List?> logo() async {
+    final path = company?.logo;
+    if (path == null) return null;
+    if (_logo case (final p, final bytes) when p == path) return bytes;
+    final bytes = await api.download(path);
+    _logo = (path, bytes);
+    return bytes;
+  }
+
+  /// Creates it, with the next number, when [old] is null.
+  Future<Quote> saveQuote(Quote? old, Row values) async {
+    final saved = Quote.fromMap(
+      old == null
+          ? await api.insert('quotes', values)
+          : await api.update('quotes', old.id, values),
+    );
+    quotes = old == null
+        ? [saved, ...quotes]
+        : [for (final q in quotes) q.id == old.id ? saved : q];
+    notifyListeners();
+    return saved;
+  }
+
+  Future<void> deleteQuote(Quote q) async {
+    await api.delete('quotes', q.id);
+    quotes = quotes.where((x) => x.id != q.id).toList();
+    notifyListeners();
+  }
+
   /// The text in a file, which waits in the storage only while it is read.
   Future<String> readFile(String name, String mime, Uint8List bytes) async {
     final path = await api.upload(name, mime, bytes);
@@ -749,6 +825,9 @@ class Crm extends ChangeNotifier {
     metaPages = [];
     knowledge = [];
     questions = [];
+    company = null;
+    quotes = [];
+    _logo = null;
     assistant.clear();
     _downloaded.clear();
     _contacts = {};

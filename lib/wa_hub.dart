@@ -27,6 +27,9 @@ class WaSession extends ChatSession {
   ChatState page = const ChatState();
   bool fullPage = false;
 
+  /// Whether the page is connected to WhatsApp just now.
+  bool online = true;
+
   final _requests = <int, Completer<Object?>>{};
   final _played = StreamController<String>.broadcast();
   int _next = 0;
@@ -56,6 +59,8 @@ class WaSession extends ChatSession {
         }
       case 'ready':
         status = LinkStatus.ready;
+      case 'online':
+        online = m['online'] == true;
       case 'logout':
         status = LinkStatus.needsLink;
         chats.clear();
@@ -134,18 +139,41 @@ class WaSession extends ChatSession {
   @override
   Future<void> open(String chatId, {int count = 40}) async {
     final list = await _ask('open', {'chat': chatId, 'count': count}) as List;
-    history[chatId] = [
-      for (final m in list) Message.fromMap(m as Map<String, dynamic>),
-    ]..sort((a, b) => a.time.compareTo(b.time));
+    final before = history[chatId];
+    // On top of what is there: a message that came meanwhile stays.
+    final all = {
+      for (final m in before ?? const <Message>[]) m.id: m,
+      for (final m in list.cast<Map<String, dynamic>>())
+        m['id'] as String: Message.fromMap(m),
+    };
+    final merged = all.values.toList();
+    mergeSort(merged, compare: (a, b) => a.time.compareTo(b.time));
+    if (before != null &&
+        listEquals(before.map(_print).toList(), merged.map(_print).toList())) {
+      return;
+    }
+    history[chatId] = merged;
     notifyListeners();
   }
+
+  static String _print(Message m) =>
+      '${m.id} ${m.kind.name} ${m.ack} ${m.text}';
+
+  /// Looks for anything the page did not announce.
+  Future<void> refresh(String chatId) => open(chatId, count: 30);
+
+  Future<void> wake() => _ask('wake', {});
 
   @override
   Future<void> markRead(String chatId) => _ask('read', {'chat': chatId});
 
   @override
-  Future<void> send(String chatId, String text) =>
-      _ask('send', {'chat': chatId, 'text': text});
+  Future<void> send(String chatId, String text, {bool confirmed = false}) =>
+      _ask('send', {
+        'chat': chatId,
+        'text': text,
+        if (confirmed) 'confirmed': true,
+      });
 
   /// The file goes into the page in pieces: one huge script would stall it.
   @override
@@ -154,6 +182,7 @@ class WaSession extends ChatSession {
     required String name,
     required String mime,
     required Uint8List bytes,
+    bool voice = false,
   }) async {
     const size = 384 * 1024; // divisible by 3, so the pieces join up
     final upload = _next;
@@ -169,6 +198,7 @@ class WaSession extends ChatSession {
       'upload': upload,
       'name': name,
       'mime': mime,
+      'voice': voice,
     }, timeout: const Duration(minutes: 5));
   }
 
@@ -278,6 +308,9 @@ class WhatsAppHub extends ChangeNotifier {
   Future<void> resume() async {
     for (final s in sessions) {
       if (s.status == LinkStatus.failed) await _boot(s);
+      if (s.status == LinkStatus.ready) {
+        s.wake().catchError((Object e) => debugPrint('$e')).ignore();
+      }
     }
   }
 

@@ -139,8 +139,26 @@ Future<void> main() async {
   api.onAssistant = (body) async => switch (body['action']) {
     'hear' => {'text': 'عايز أعرف الباقة فيها كام فيديو'},
     'suggest' => {'reply': 'الباقة فيها 8 فيديوهات يا فندم', 'sure': true},
-    _ => {'linked': false},
+    'look' => {'text': 'صورة استقبال عيادة، حيطان بيج وإضاءة دافية'},
+    _ => {
+      'admin': true,
+      'ready': true,
+      'provider': 'gemini',
+      'used': 40,
+      'limit': 1000,
+      'problem': null,
+      'users': [
+        {'name': 'مطعم النور', 'used': 312},
+        {'name': 'عيادة الشفا', 'used': 87},
+      ],
+    },
   };
+  api.tables['companies']!.add({
+    'id': 'c',
+    'name': 'شركة تجريبية',
+    'currency': 'جنيه',
+    'terms': 'الدفع 50% مقدم والباقي عند التسليم.',
+  });
   final show = Uri.base.queryParameters;
   if (show.containsKey('free')) api.plan['subscription'] = null;
   if (show.containsKey('new')) api.plan['profile'] = null;

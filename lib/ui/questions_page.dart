@@ -14,6 +14,7 @@ class QuestionsPage extends StatelessWidget {
   static const _most = 60;
 
   Future<void> _gather(BuildContext context) async {
+    if (!aiIncluded(context)) return;
     final crm = Scope.read(context);
     final hub = Scope.hubOf(context);
     final meta = Scope.metaOf(context);
@@ -30,8 +31,8 @@ class QuestionsPage extends StatelessWidget {
           ? 'مفيش شاتات رديت عليها ظاهرة دلوقتي، فالـ AI هيقترح أسئلة من '
                 'المعلومات اللي كتبتها بس. تكمل؟'
           : 'هيقرا آخر ${chats.length} شات رديت عليه ويطلع الأسئلة وردودك '
-                'عليها، وبعدها يقترح أسئلة ناقصة. الكلام ده بيروح لـ ChatGPT '
-                'أو Gemini، حسب المفتاح اللي رابطه.\n\n'
+                'عليها، وبعدها يقترح أسئلة ناقصة. الكلام ده بيتبعت لشركة '
+                'الـ AI (جوجل أو OpenAI).\n\n'
                 'سيب البرنامج مفتوح، ممكن تاخد كام دقيقة.',
       'ابدأ',
     )) {

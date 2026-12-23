@@ -1,5 +1,5 @@
-// The only place that sees the user's ChatGPT or Gemini key: the app sends it here once,
-// and from then on only asks for replies and transcripts.
+// The only place that sees the owner's ChatGPT or Gemini key, which works for every
+// subscriber. The free plan is turned away here, whatever the app shows.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as ai from "./core.ts";
 
@@ -45,28 +45,81 @@ async function known(user: string) {
   };
 }
 
+type Start = { code?: string; key?: string; admin?: boolean };
+
+/** Subscribers cannot do anything about the owner's key. */
+const OWNERS = ["nokey", "key", "money"];
+
+/** Counts what is asked against the plan and the monthly limit. */
 async function run(user: string, body: any) {
-  if (body.action === "connect") {
-    const key = String(body.key ?? "");
-    if (!/^[\w.-]{20,300}$/.test(key)) throw new ai.AiError("key", "not a key");
-    await ai.check(key);
-    await must(db.from("ai_keys").upsert({ user_id: user, key }));
-    return { linked: true, provider: ai.providerOf(key) };
+  if (["status", "connect", "disconnect", "limit"].includes(body.action)) {
+    return await settings(user, body);
   }
-  if (body.action === "disconnect") {
-    await must(db.from("ai_keys").delete().eq("user_id", user));
-    return { linked: false };
+  const start = await must(db.rpc("ai_start", { who: user })) as Start;
+  if (!start.key) {
+    const code = start.code === "nokey" && !start.admin ? "down" : start.code!;
+    throw new ai.AiError(code, "not started");
   }
-  const row = await must(
-    db.from("ai_keys").select("key").eq("user_id", user).maybeSingle(),
-  );
-  if (body.action === "status") {
-    return { linked: !!row, provider: row && ai.providerOf(row.key) };
+  const key = new ai.Key(start.key);
+  let trouble: string | null = null;
+  try {
+    return await answer(user, key, body);
+  } catch (e) {
+    if (e instanceof ai.AiError && OWNERS.includes(e.code)) {
+      trouble = e.code;
+      if (!start.admin) throw new ai.AiError("down", e.message);
+    }
+    throw e;
+  } finally {
+    const { error } = await db.rpc("ai_finish", {
+      who: user,
+      used: key.units,
+      used_tokens: key.tokens,
+      trouble,
+    });
+    if (error) console.error(error);
   }
-  if (!row) throw new ai.AiError("nokey", "no key yet");
+}
+
+/** The key and the limit are the owner's; others see what they have left. */
+async function settings(user: string, body: any) {
+  const state = async () => {
+    const { key, ...rest } = await must(db.rpc("ai_state", { who: user })) as
+      & Record<string, unknown>
+      & { key?: string };
+    return { ...rest, ...(key && { provider: ai.providerOf(key) }) };
+  };
+  const now = await state() as Record<string, unknown>;
+  if (body.action === "status") return now;
+  if (!now.admin) throw new ai.AiError("other", "not an admin");
+  let change: Record<string, unknown>;
+  if (body.action === "limit") {
+    const monthly_limit = Number(body.limit);
+    if (!Number.isInteger(monthly_limit) || monthly_limit < 1 || monthly_limit > 1000000) {
+      throw new ai.AiError("other", "not a limit");
+    }
+    change = { monthly_limit };
+  } else {
+    let key: string | null = null;
+    if (body.action === "connect") {
+      key = String(body.key ?? "");
+      if (!/^[\w.-]{20,300}$/.test(key)) throw new ai.AiError("key", "not a key");
+      await ai.check(new ai.Key(key));
+    }
+    change = { key, problem: null };
+  }
+  await must(db.from("ai_settings").update(change).eq("id", true));
+  return await state();
+}
+
+async function answer(user: string, key: ai.Key, body: any) {
   switch (body.action) {
     case "hear":
-      return { text: await ai.hear(row.key, String(body.audio)) };
+      return { text: await ai.hear(key, String(body.audio)) };
+    case "look":
+      return {
+        text: await ai.look(key, String(body.mime), String(body.data)),
+      };
     case "read": {
       const path = String(body.path);
       if (!path.startsWith(`${user}/`) || path.includes("..")) {
@@ -74,16 +127,16 @@ async function run(user: string, body: any) {
       }
       const file = (await must(db.storage.from("templates").download(path)))!;
       const bytes = new Uint8Array(await file.arrayBuffer());
-      return { text: await ai.read(row.key, String(body.mime), bytes) };
+      return { text: await ai.read(key, String(body.mime), bytes) };
     }
     case "leads":
       return {
-        leads: await ai.leads(row.key, String(body.mime), String(body.data)),
+        leads: await ai.leads(key, String(body.mime), String(body.data)),
       };
     case "suggest": {
       const { about, notes, questions } = await known(user);
       return await ai.suggest(
-        row.key,
+        key,
         about,
         notes,
         questions.filter((q) => q.approved),
@@ -94,13 +147,13 @@ async function run(user: string, body: any) {
     case "collect": {
       const { questions } = await known(user);
       const have = questions.map((q) => q.question);
-      return { questions: await ai.collect(row.key, body.chats, have) };
+      return { questions: await ai.collect(key, body.chats, have) };
     }
     case "imagine": {
       const { about, notes, questions } = await known(user);
       return {
         questions: await ai.imagine(
-          row.key,
+          key,
           about,
           notes,
           questions.filter((q) => q.approved),

@@ -108,7 +108,7 @@ class _LoginPageState extends State<LoginPage> {
                         const SizedBox(height: 8),
                         const Perk('شاتات الواتساب بتتحول لعملاء لوحدها'),
                         const Perk('تذكير بكل مكالمة ومتابعة في معادها'),
-                        const Perk('مساعد ذكي يقترح الرد بلغة مجالك'),
+                        const Perk('مساعد ذكي يقترح الرد (مع Unlimited)'),
                       ],
                     ),
                   ),

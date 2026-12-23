@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,8 +12,10 @@ import 'package:sales_crm/channels.dart';
 import 'package:sales_crm/chats.dart';
 import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
+import 'package:sales_crm/recorder.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/store.dart';
+import 'package:sales_crm/ui/chat_view.dart';
 import 'package:sales_crm/ui/import_page.dart';
 import 'package:sales_crm/wa_hub.dart';
 
@@ -43,6 +46,30 @@ class FakeReminders extends Reminders {
   Future<void> askPermission() async {}
   @override
   Future<void> sync(List<FollowUp> f, Map<String, Contact> c) async {}
+}
+
+class FakeRecorder implements Recorder {
+  FakeRecorder(this.done);
+  final List<String> done;
+
+  @override
+  Future<bool> start({required bool opus}) async {
+    done.add('start $opus');
+    return true;
+  }
+
+  @override
+  Future<Recording?> stop() async => (
+    name: 'voice.ogg',
+    mime: 'audio/ogg; codecs=opus',
+    bytes: Uint8List.fromList([1, 2, 3]),
+    voice: true,
+  );
+
+  @override
+  Future<void> cancel() async => done.add('cancel');
+  @override
+  Future<void> dispose() async {}
 }
 
 class FakePicker extends Picker {
@@ -355,6 +382,7 @@ void main() {
     ]);
 
     await t.enterText(find.widgetWithText(TextField, 'اكتب رسالة'), 'أهلا');
+    await t.pump();
     await t.tap(find.byTooltip('ابعت'));
     await t.pumpAndSettle();
     expect(asked.last, 'send {"chat":"1@lid","text":"أهلا"}');
@@ -560,7 +588,7 @@ void main() {
             {'question': 'فيه تقسيط؟', 'answer': ''},
           ],
         },
-        _ => {'linked': true, 'provider': 'openai'},
+        _ => {'admin': false, 'ready': true, 'used': 3, 'limit': 1000},
       };
     };
     await start(t);
@@ -568,7 +596,7 @@ void main() {
     await t.pumpAndSettle();
     await reach(t, 'علّمه عن شغلك');
     await t.pumpAndSettle();
-    expect(find.text('مربوط بـ ChatGPT'), findsOneWidget);
+    expect(find.text('استخدمت 3 من 1000 طلب الشهر ده'), findsOneWidget);
     await t.tap(find.text('اجمعها من شاتاتك'));
     await t.pumpAndSettle();
     await t.tap(find.text('اجمع الأسئلة من الشاتات'));
@@ -640,7 +668,7 @@ void main() {
     expect(requests.map((r) => r['action']), ['hear', 'suggest']);
     expect(
       ((requests.last['chat'] as List).single as Map)['text'],
-      '(فويس) بكام الباقة؟',
+      '(🎤 فويس) بكام الباقة؟',
     );
     expect(asked.where((a) => a.startsWith('send')), isEmpty);
   });
@@ -803,6 +831,7 @@ void main() {
 
     final box = find.widgetWithText(TextField, 'رسالة على ماسنجر');
     await t.enterText(box, 'أهلا');
+    await t.pump();
     await t.tap(find.byTooltip('ابعت'));
     await t.pumpAndSettle(const Duration(seconds: 1));
     expect(requests.where((r) => r['action'] == 'send').single, {
@@ -818,6 +847,7 @@ void main() {
 
     // A refusal says why and keeps what was typed.
     await t.enterText(box, 'رد متأخر');
+    await t.pump();
     await t.tap(find.byTooltip('ابعت'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
@@ -1062,5 +1092,325 @@ void main() {
     await t.tap(find.text('حفظ'));
     await t.pumpAndSettle();
     expect(crm.billing!.settings['egp_month'], 1500);
+  });
+
+  testWidgets('the free plan has no AI, but reads Excel and CSV', (t) async {
+    api.plan['subscription'] = null;
+    api.onAssistant = (_) async => fail('asked the AI');
+    await start(t);
+    await t.tap(find.byTooltip('الإعدادات'));
+    await t.pumpAndSettle();
+    expect(find.text('مفتاح الـ AI'), findsNothing);
+    await reach(t, 'علّمه عن شغلك');
+    expect(find.text('الاشتراك'), findsOneWidget);
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+
+    await openPicker(t, FakePicker('a.csv', utf8.encode('a,01112345678\n')));
+    await t.tap(find.text('صوّر دلوقتي'));
+    await t.pumpAndSettle();
+    expect(find.text('الاشتراك'), findsOneWidget);
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ملف Excel أو CSV'));
+    await t.pumpAndSettle();
+    expect(find.text('ضيف كـ Lead (1)'), findsOneWidget);
+  });
+
+  testWidgets('the owner sets the key and the limit for everybody', (t) async {
+    api.plan['admin'] = true;
+    final state = <String, dynamic>{
+      'admin': true,
+      'ready': false,
+      'used': 0,
+      'limit': 1000,
+      'problem': null,
+      'users': [
+        {'name': 'مطعم النور', 'used': 12},
+      ],
+    };
+    final asked = <Map<String, dynamic>>[];
+    api.onAssistant = (body) async {
+      asked.add(body);
+      if (body['action'] == 'connect') {
+        state.addAll({'ready': true, 'provider': 'gemini'});
+      }
+      if (body['action'] == 'limit') state['limit'] = body['limit'];
+      return {...state};
+    };
+    await start(t);
+    await t.tap(find.byTooltip('الإعدادات'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('مفتاح الـ AI'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).first, 'KEY');
+    await t.tap(find.text('احفظ المفتاح'));
+    await t.pumpAndSettle();
+    expect(find.text('شغال على Gemini'), findsOneWidget);
+    await t.enterText(find.byType(TextField).last, '٥٠٠');
+    await t.tap(find.text('حفظ'));
+    await t.pumpAndSettle();
+    expect(asked.last, {'action': 'limit', 'limit': 500});
+    await t.scrollUntilVisible(
+      find.text('مطعم النور'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+  });
+
+  Future<WaSession> openMona(WidgetTester t) async {
+    final session = await link();
+    push(session, [chat('1@lid', '201012345678', 'منى', 1700000000)]);
+    await start(t);
+    await t.tap(find.text('عملاء جداد: 1'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('منى'));
+    await t.pumpAndSettle();
+    asked.clear();
+    return session;
+  }
+
+  testWidgets('a text shows at once, and the next one need not wait', (
+    t,
+  ) async {
+    final session = await openMona(t);
+    final answer = session.run!;
+    final held = <String>[];
+    session.run = (script) async => held.add(script);
+    for (final text in ['أهلا', 'بيك']) {
+      await t.enterText(find.byType(TextField), text);
+      await t.pump();
+      await t.tap(find.byTooltip('ابعت'));
+      await t.pump();
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(find.byIcon(Icons.schedule), findsNWidgets(2));
+    expect(held.length, 1, reason: 'in order');
+    session.run = answer;
+    await answer(held.single);
+    await t.pumpAndSettle();
+    expect(asked.map((a) => a.split(' ').first), ['send', 'send']);
+    for (final (id, text) in [('b', 'أهلا'), ('c', 'بيك')]) {
+      session.receive(
+        jsonEncode({
+          'type': 'message',
+          'chat': '1@lid',
+          'message': {
+            'id': id,
+            'fromMe': true,
+            'kind': 'chat',
+            'text': text,
+            't': 1700000100,
+            'ack': 1,
+          },
+        }),
+      );
+    }
+    await t.pumpAndSettle();
+    expect(find.text('أهلا'), findsOneWidget);
+    expect(find.byIcon(Icons.schedule), findsNothing);
+    await t.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('a voice note is recorded and sent from the chat', (t) async {
+    final done = <String>[];
+    ChatView.recorder = () => FakeRecorder(done);
+    addTearDown(() => ChatView.recorder = Recorder.new);
+    await openMona(t);
+    await t.tap(find.byTooltip('سجّل فويس'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 2));
+    expect(find.textContaining('0:02'), findsOneWidget);
+    await t.tap(find.byTooltip('امسح الفويس'));
+    await t.pumpAndSettle();
+    expect(done, ['start true', 'cancel']);
+    expect(asked, isEmpty);
+
+    await t.tap(find.byTooltip('سجّل فويس'));
+    await t.pump();
+    await t.tap(find.byTooltip('ابعت الفويس'));
+    await t.pumpAndSettle();
+    expect(asked.map((a) => a.split(' ').first), ['part', 'file']);
+    expect(asked.last, contains('"voice":true'));
+  });
+
+  testWidgets('the chat opens in WhatsApp itself', (t) async {
+    await openMona(t);
+    await t.tap(find.byTooltip('افتحه في الواتساب'));
+    await t.pumpAndSettle();
+    expect(launcher.opened.single, startsWith('whatsapp '));
+  });
+
+  testWidgets('the assistant sees pictures and PDFs, and goes on without the '
+      'ones it cannot open', (t) async {
+    final session = await openMona(t);
+    final answer = session.run!;
+    session.run = (script) async {
+      final m = RegExp(r"call\((\d+), '(\w+)', (.*)\)$").firstMatch(script)!;
+      if (m[2] != 'media') return answer(script);
+      final bytes = switch ((jsonDecode(m[3]!) as Map)['id']) {
+        'p' => [0xFF, 0xD8, 0xFF, 0xE0],
+        'f' => utf8.encode('%PDF-1.7'),
+        _ => [1, 2, 3],
+      };
+      scheduleMicrotask(
+        () => session.receive(
+          jsonEncode({
+            'type': 'reply',
+            'request': int.parse(m[1]!),
+            'value': base64Encode(bytes),
+          }),
+        ),
+      );
+    };
+    for (final (id, kind, text) in [
+      ('p', 'image', 'عايزة زي ده'),
+      ('f', 'document', 'طلب.pdf'),
+      ('z', 'document', 'x.zip'),
+    ]) {
+      session.receive(
+        jsonEncode({
+          'type': 'message',
+          'chat': '1@lid',
+          'message': {
+            'id': id,
+            'fromMe': false,
+            'kind': kind,
+            'text': text,
+            't': 1700000100,
+          },
+        }),
+      );
+    }
+    final requests = <Map<String, dynamic>>[];
+    api.onAssistant = (body) async {
+      requests.add(body);
+      return body['action'] == 'look'
+          ? {'text': 'شرح ${body['mime']}'}
+          : {'reply': 'تمام', 'sure': true};
+    };
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('اقترح رد'));
+    await t.pumpAndSettle();
+    expect(find.text('تمام'), findsOneWidget);
+    expect(requests.map((r) => r['action']), ['look', 'look', 'suggest']);
+    final lines = (requests.last['chat'] as List).map((l) => l['text']);
+    expect(lines.skip(1), [
+      '(📷 صورة) عايزة زي ده شرح image/jpeg',
+      '(📄 ملف) طلب.pdf شرح application/pdf',
+      '(📄 ملف) x.zip',
+    ]);
+    expect(find.text('شرح image/jpeg'), findsOneWidget);
+  });
+
+  testWidgets('a quotation is written and sent inside the chat', (t) async {
+    // There is no printer or PDF viewer here.
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('net.nfet.printing'),
+      (call) async => call.method == 'printingInfo' ? {'canRaster': false} : 0,
+    );
+    await openMona(t);
+    await t.tap(find.byTooltip('ملف أو عرض سعر'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('عرض سعر'));
+    await t.pumpAndSettle();
+    expect(find.text('بيانات الشركة'), findsOneWidget, reason: 'asked once');
+    await t.enterText(find.widgetWithText(TextField, 'التليفون'), '0100');
+    await t.scrollUntilVisible(
+      find.text('حفظ'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.tap(find.text('حفظ'));
+    await t.pumpAndSettle();
+    expect(crm.company!.name, 'النور');
+
+    await t.tap(find.text('طلّع عرض السعر'));
+    await t.pumpAndSettle();
+    expect(crm.quotes, isEmpty, reason: 'nothing in it yet');
+    await t.enterText(find.widgetWithText(TextField, 'البند'), 'تصوير');
+    await t.enterText(find.widgetWithText(TextField, 'الكمية'), '٢');
+    await t.enterText(find.widgetWithText(TextField, 'سعر الوحدة'), '1,500');
+    await t.enterText(find.widgetWithText(TextField, 'الخصم'), '10');
+    await t.pumpAndSettle();
+    expect(find.text('2,700 جنيه'), findsOneWidget);
+    await t.tap(find.text('طلّع عرض السعر'));
+    for (var i = 0; i < 10; i++) {
+      await t.runAsync(() => Future<void>.delayed(Duration.zero));
+      await t.pump(const Duration(milliseconds: 200));
+    }
+    expect(crm.quotes.single.customer, 'منى');
+    expect(crm.quotes.single.contactId, crm.contacts.single.id);
+    await t.tap(find.text('ابعته في الشات'));
+    for (var i = 0; i < 20 && !asked.any((a) => a.startsWith('file')); i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await t.pump(const Duration(milliseconds: 200));
+    }
+    final part = asked.firstWhere((a) => a.startsWith('part'));
+    final data = (jsonDecode(part.substring(5)) as Map)['data'] as String;
+    expect(utf8.decode(base64Decode(data).sublist(0, 5)), '%PDF-');
+    expect(asked.last, contains('"mime":"application/pdf"'));
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('a message the page never announced shows up by itself', (
+    t,
+  ) async {
+    final session = await openMona(t);
+    session.receive(
+      jsonEncode({
+        'type': 'message',
+        'chat': '1@lid',
+        'message': {
+          'id': 'live',
+          'fromMe': true,
+          'kind': 'chat',
+          'text': 'رد من الموبايل',
+          't': 1700000050,
+          'ack': 1,
+        },
+      }),
+    );
+    final answer = session.run!;
+    session.run = (script) async {
+      if (!script.contains("'open'")) return answer(script);
+      final request = int.parse(RegExp(r'call\((\d+)').firstMatch(script)![1]!);
+      scheduleMicrotask(
+        () => session.receive(
+          jsonEncode({
+            'type': 'reply',
+            'request': request,
+            'value': [
+              {
+                'id': 'missed',
+                'fromMe': false,
+                'kind': 'chat',
+                'text': 'لسه موجود؟',
+                't': 1700000090,
+              },
+            ],
+          }),
+        ),
+      );
+    };
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(session.messages('1@lid')!.map((m) => m.id), [
+      'a',
+      'live',
+      'missed',
+    ]);
+    expect(find.text('لسه موجود؟'), findsOneWidget);
+    expect(find.text('رد من الموبايل'), findsOneWidget);
+    session.receive('{"type":"online","online":false}');
+    await t.pumpAndSettle();
+    expect(find.textContaining('بيعيد الاتصال'), findsOneWidget);
+    await t.tap(find.text('رسايل أقدم'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('ده كل اللي واتساب بعته'), findsOneWidget);
   });
 }

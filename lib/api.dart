@@ -26,6 +26,8 @@ abstract class Api {
   Future<List<Row>> templates();
   Future<List<Row>> knowledge();
   Future<List<Row>> questions();
+  Future<Row?> company();
+  Future<List<Row>> quotes();
   Future<void> approveQuestions(List<String> ids);
   Future<List<Row>> openFollowUps();
   Future<List<Row>> activities(String contactId);
@@ -124,6 +126,13 @@ class SupabaseApi implements Api {
         .order('created_at', ascending: true)
         .order('id', ascending: true),
   );
+
+  @override
+  Future<Row?> company() => _db.from('companies').select().maybeSingle();
+
+  @override
+  Future<List<Row>> quotes() =>
+      _pages(() => _db.from('quotes').select().order('number'));
 
   @override
   Future<void> approveQuestions(List<String> ids) async {

@@ -111,6 +111,8 @@ class _PlanPageState extends State<PlanPage> {
           const SizedBox(height: 8),
           const Perk('أرقام واتساب من غير حد'),
           const Perk('ماسنجر وانستجرام لكل صفحاتك'),
+          const Perk('مساعد ذكي يفهم الفويسات والصور والـ PDF ويقترح الرد'),
+          const Perk('صوّر ورقة أرقام تتحول لعملاء'),
           const Perk('كل اللي في المجاني'),
         ],
       ),
@@ -136,6 +138,12 @@ class _PlanPageState extends State<PlanPage> {
       'الدفع بالكارت بيتجدد لوحده، وتقدر تلغيه في أي وقت.',
       textAlign: TextAlign.center,
     ),
+    const SizedBox(height: 4),
+    const Text(
+      'الـ AI ليه حد استخدام شهري بيكفي الشغل العادي، وبيتجدد أول كل شهر.',
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: 12),
+    ),
     const SectionTitle('أنت دلوقتي على المجاني'),
     const Card(
       child: Padding(
@@ -145,7 +153,8 @@ class _PlanPageState extends State<PlanPage> {
             Perk('رقم واتساب واحد'),
             Perk('عملاء ومتابعات وتذكيرات من غير حد'),
             Perk('رسايل جاهزة ورسايل جماعية'),
-            Perk('المساعد الذكي بمفتاح الـ AI بتاعك'),
+            Perk('عروض أسعار PDF باللوجو بتاعك'),
+            Perk('استيراد عملاء من Excel و CSV'),
           ],
         ),
       ),

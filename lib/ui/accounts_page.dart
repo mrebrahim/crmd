@@ -2,12 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../models.dart';
+import 'ai_key_page.dart';
 import 'assistant_page.dart';
 import 'brand.dart';
 import 'common.dart';
 import 'meta_page.dart';
 import 'onboarding.dart';
 import 'plan_page.dart';
+import 'quote_pages.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
@@ -70,6 +72,22 @@ class AccountsPage extends StatelessWidget {
                 ),
               ),
             ),
+          if (crm.billing!.admin)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: const Icon(Icons.key_outlined),
+                  title: const Text('مفتاح الـ AI'),
+                  subtitle: const Text('بيشغل الـ AI لكل المشتركين'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(builder: (_) => const AiKeyPage()),
+                  ),
+                ),
+              ),
+            ),
           const SectionTitle('أرقام الواتساب'),
           const Text('كل أكونت ليه رقم واتساب، زي فرع أو قسم أو خط منتجات.'),
           const SizedBox(height: 12),
@@ -124,17 +142,39 @@ class AccountsPage extends StatelessWidget {
                   : openPlans(context),
             ),
           ),
+          const SectionTitle('عروض الأسعار'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.request_quote_outlined),
+              title: const Text('عروض الأسعار وبيانات الشركة'),
+              subtitle: const Text('PDF باللوجو بتاعك في ثواني'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const QuotesPage()),
+              ),
+            ),
+          ),
           const SectionTitle('المساعد الذكي (AI)'),
           Card(
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: const Icon(Icons.auto_awesome),
               title: const Text('علّمه عن شغلك'),
-              subtitle: const Text('يسمع الفويسات ويقترح عليك الرد'),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(builder: (_) => const AssistantPage()),
+              subtitle: Text(
+                crm.pro
+                    ? 'يفهم الفويسات والصور والـ PDF ويقترح الرد'
+                    : 'متاح مع Unlimited',
               ),
+              onTap: () {
+                if (!aiIncluded(context)) return;
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AssistantPage(),
+                  ),
+                );
+              },
             ),
           ),
           const SectionTitle('حسابك'),

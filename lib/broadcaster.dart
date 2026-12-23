@@ -184,7 +184,11 @@ class Broadcaster extends ChangeNotifier {
     // Counted as failed until it is known to be out: better one customer
     // missed than one who gets it twice.
     await _mark(target, TargetState.failed);
-    await link.session.send(link.chatId, fillIn(b.body, contact, target.code));
+    await link.session.send(
+      link.chatId,
+      fillIn(b.body, contact, target.code),
+      confirmed: true,
+    );
     await _mark(target, TargetState.sent);
     await crm.log(
       contact.id,

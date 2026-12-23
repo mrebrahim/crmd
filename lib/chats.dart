@@ -78,6 +78,7 @@ class Message {
       text = m['text'] as String?,
       time = _time(m['t']),
       url = m['url'] as String?,
+      mime = m['mime'] as String?,
       ack = ack ?? (m['ack'] as num?)?.toInt() ?? 0;
 
   final Map<String, dynamic> map;
@@ -89,6 +90,9 @@ class Message {
 
   /// Where its picture or file can be fetched, if it is a plain address.
   final String? url;
+
+  /// What sort of file it holds, where that is known.
+  final String? mime;
 
   /// 0 waiting, 1 sent, 2 delivered, 3 and up read.
   final int ack;
@@ -111,12 +115,16 @@ abstract class ChatSession extends ChangeNotifier {
   /// Loads the newest messages of a chat and keeps them up to date.
   Future<void> open(String chatId, {int count = 40});
   Future<void> markRead(String chatId);
-  Future<void> send(String chatId, String text);
+
+  /// Done once it is on its way, or with [confirmed] once the other side's
+  /// server has it.
+  Future<void> send(String chatId, String text, {bool confirmed = false});
   Future<void> sendFile(
     String chatId, {
     required String name,
     required String mime,
     required Uint8List bytes,
+    bool voice = false,
   });
 
   /// The picture or voice note in a message.

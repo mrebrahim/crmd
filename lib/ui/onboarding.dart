@@ -75,7 +75,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('عشان المساعد الذكي يرد على عملاءك بلغة مجالك.'),
+        const Text('عشان نظبط التطبيق والردود على مجالك.'),
         const SizedBox(height: 16),
         TextField(
           controller: _business,
