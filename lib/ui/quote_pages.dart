@@ -274,7 +274,7 @@ class _CompanyPageState extends State<CompanyPage> {
             Expanded(
               child: OutlinedButton(
                 onPressed: _busy ? null : _pickLogo,
-                child: Text(_logo == null ? 'ارفع اللوجو' : 'غيّر اللوجو'),
+                child: Text(_logo == null ? 'اختار اللوجو' : 'غيّر اللوجو'),
               ),
             ),
           ],
@@ -714,7 +714,11 @@ class _QuotePageState extends State<_QuotePage> {
 
   Future<Uint8List> _draw() async {
     final crm = Scope.read(context);
-    return quotePdf(_quote, crm.company!, await crm.logo());
+    final logo = await crm.logo();
+    if (logo == null && crm.company!.logo != null && mounted) {
+      toast(context, 'اللوجو مش على الموبايل ده. ارفعه من بيانات الشركة');
+    }
+    return quotePdf(_quote, crm.company!, logo);
   }
 
   Future<void> _edit() async {

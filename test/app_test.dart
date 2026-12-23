@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sales_crm/device_files.dart';
 import 'package:sales_crm/app.dart';
 import 'package:sales_crm/autopilot.dart';
 import 'package:sales_crm/broadcaster.dart';
@@ -109,6 +110,7 @@ class FakePicker extends Picker {
 
 void main() {
   late FakeApi api;
+  late FakeFiles files;
   late Crm crm;
   late FakeLauncher launcher;
   late WhatsAppHub hub;
@@ -118,7 +120,8 @@ void main() {
   setUpAll(() => initializeDateFormatting('ar'));
   setUp(() async {
     api = FakeApi();
-    crm = Crm(api, FakeReminders());
+    files = FakeFiles();
+    crm = Crm(api, FakeReminders(), files: files);
     launcher = FakeLauncher();
     hub = WhatsAppHub(crm, supported: false);
     meta = MetaHub(crm);
@@ -760,9 +763,10 @@ void main() {
       keep: [first.files.last],
       add: const [],
     );
-    expect(api.files.keys, [first.files.last.path]);
-    await crm.deleteTemplate(crm.templates.single);
+    expect(files.files.keys, [first.files.last.path]);
     expect(api.files, isEmpty);
+    await crm.deleteTemplate(crm.templates.single);
+    expect(files.files, isEmpty);
     expect(crm.templates, isEmpty);
   });
 
@@ -1637,8 +1641,16 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('لسه متبعتتش'), findsOneWidget);
     expect(find.text('ابعتها دلوقتي'), findsOneWidget);
-    await t.tap(find.byTooltip('الغي الإرسال'));
+    await t.tap(find.byTooltip('امسح المتابعة'));
     await t.pumpAndSettle();
+    await t.tap(find.text('إلغاء'));
+    await t.pumpAndSettle();
+    expect(crm.followUps, hasLength(1));
+    await t.tap(find.byTooltip('امسح المتابعة'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('امسح'));
+    await t.pumpAndSettle();
+    expect(api.tables['followups'], isEmpty);
     expect(crm.followUps, isEmpty);
   });
 
@@ -1777,5 +1789,53 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('سألت على السعر ومستنية'), findsOneWidget);
     expect(requests, hasLength(2));
+  });
+
+  test('the logo stays on the phone, and an old one moves there', () async {
+    final logo = Uint8List.fromList([1, 2, 3]);
+    final old = await api.upload('logo.png', 'image/png', logo);
+    await api.insert('companies', {
+      'name': 'النور',
+      'currency': 'جنيه',
+      'logo': old,
+    });
+    await crm.load();
+    expect(await crm.logo(), logo);
+    await pumpEventQueue();
+    expect(api.files, isEmpty);
+    expect(crm.company!.logo, files.files.keys.single);
+    expect(api.tables['companies']!.single['logo'], crm.company!.logo);
+    expect(await crm.logo(), logo);
+
+    await crm.saveCompany(
+      {'name': 'النور'},
+      (name: 'b.png', mime: 'image/png', bytes: Uint8List(2)),
+    );
+    expect(api.files, isEmpty);
+    expect(files.files, hasLength(1));
+    expect(await crm.logo(), hasLength(2));
+
+    // On another phone there is none, and nothing breaks.
+    final other = Crm(api, FakeReminders(), files: FakeFiles());
+    await other.load();
+    expect(await other.logo(), isNull);
+  });
+
+  test('files on the phone', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => folder.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final kept = DeviceFiles();
+    final path = await kept.save('لوجو.png', Uint8List.fromList([7]));
+    expect(path, matches(r'^device/\d+\.png$'));
+    expect(await kept.read(path), [7]);
+    await kept.remove(path);
+    expect(await kept.read(path), isNull);
+    await kept.remove(path);
   });
 }

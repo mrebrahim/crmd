@@ -6,6 +6,7 @@ import 'api.dart';
 import 'billing.dart';
 import 'assistant.dart';
 import 'chats.dart';
+import 'device_files.dart';
 import 'leads.dart';
 import 'models.dart';
 import 'quotes.dart';
@@ -14,10 +15,12 @@ import 'text_utils.dart';
 
 /// Everything on screen reads from here; every change goes through here.
 class Crm extends ChangeNotifier {
-  Crm(this.api, this.reminders);
+  Crm(this.api, this.reminders, {DeviceFiles? files})
+    : files = files ?? DeviceFiles();
 
   final Api api;
   final Reminders reminders;
+  final DeviceFiles files;
   late final assistant = Assistant(api);
 
   bool loaded = false;
@@ -527,6 +530,15 @@ class Crm extends ChangeNotifier {
     _changed();
   }
 
+  /// It was not meant to be. One that may be going out this minute is closed
+  /// instead, so that what was sent is still written down.
+  Future<void> deleteFollowUp(FollowUp f) async {
+    if (f.send == SendState.sending) return completeFollowUp(f);
+    await api.delete('followups', f.id);
+    _followUps = _followUps.where((x) => x.id != f.id).toList();
+    _changed();
+  }
+
   /// Saves how a step with the customer went: result, comment, status and the
   /// next step. [activity] is the timeline entry when it is already recorded;
   /// [type] overrides what gets recorded when it is not.
@@ -633,8 +645,10 @@ class Crm extends ChangeNotifier {
     ];
     await loadBilling();
     if (billing!.renews) throw const ChatFailure(stillRenewing);
-    if (files.isNotEmpty) await api.removeFiles(files);
+    final cloud = files.where((f) => !DeviceFiles.has(f)).toList();
+    if (cloud.isNotEmpty) await api.removeFiles(cloud);
     await api.deleteMe();
+    _remove(files.where(DeviceFiles.has));
   }
 
   static const stillRenewing =
@@ -665,7 +679,7 @@ class Crm extends ChangeNotifier {
     _changed();
   }
 
-  /// Creates the template when [old] is null. New files go up first and
+  /// Creates the template when [old] is null. New files are kept first and
   /// dropped ones go away last, so a failure never leaves a file missing.
   Future<void> saveTemplate(
     Template? old, {
@@ -678,7 +692,7 @@ class Crm extends ChangeNotifier {
     late final Template saved;
     try {
       for (final f in add) {
-        final path = await api.upload(f.name, f.mime, f.bytes);
+        final path = await files.save(f.name, f.bytes);
         uploaded.add(TemplateFile(path, f.name, f.mime));
       }
       final values = {
@@ -780,15 +794,13 @@ class Crm extends ChangeNotifier {
   List<Quote> quotesOf(String contactId) =>
       quotes.where((q) => q.contactId == contactId).toList();
 
-  /// The new logo goes up first and the old one goes away last.
+  /// The new logo is kept first and the old one goes away last.
   Future<void> saveCompany(
     Row values,
     ({String name, String mime, Uint8List bytes})? logo,
   ) async {
     final old = company;
-    final path = logo == null
-        ? null
-        : await api.upload(logo.name, logo.mime, logo.bytes);
+    final path = logo == null ? null : await files.save(logo.name, logo.bytes);
     try {
       final row = {...values, 'logo': ?path};
       company = Company.fromMap(
@@ -797,26 +809,47 @@ class Crm extends ChangeNotifier {
             : await api.update('companies', old.id, row),
       );
     } catch (_) {
-      if (path != null) api.removeFiles([path]).ignore();
+      if (path != null) _remove([path]);
       rethrow;
     }
     if (logo != null) {
       _logo = (path!, logo.bytes);
-      if (old?.logo case final before?) api.removeFiles([before]).ignore();
+      if (old?.logo case final before?) _remove([before]);
     }
     notifyListeners();
   }
 
-  /// By its path, so a changed one is fetched again.
+  /// By its path, so a changed one is read again.
   (String, Uint8List)? _logo;
 
+  /// Null as well when it was put in on another phone.
   Future<Uint8List?> logo() async {
     final path = company?.logo;
     if (path == null) return null;
     if (_logo case (final p, final bytes) when p == path) return bytes;
+    if (DeviceFiles.has(path)) {
+      final bytes = await files.read(path);
+      if (bytes != null) _logo = (path, bytes);
+      return bytes;
+    }
     final bytes = await api.download(path);
     _logo = (path, bytes);
+    _bringLogo(path, bytes).catchError((Object e) => debugPrint('Logo: $e'));
     return bytes;
+  }
+
+  /// One from before logos stayed on the phone. It leaves the server only
+  /// once the phone has it and the company points at that.
+  Future<void> _bringLogo(String from, Uint8List bytes) async {
+    final id = company!.id;
+    final to = await files.save(from, bytes);
+    if (company?.logo != from) return _remove([to]);
+    final row = await api.update('companies', id, {'logo': to});
+    if (company?.id == id) {
+      company = Company.fromMap(row);
+      _logo = (to, bytes);
+    }
+    _remove([from]);
   }
 
   /// Creates it, with the next number, when [old] is null.
@@ -856,17 +889,29 @@ class Crm extends ChangeNotifier {
 
   /// Nothing points at these any more; one left behind does no harm.
   void _removeFiles(List<TemplateFile> files) {
-    if (files.isEmpty) return;
-    api
-        .removeFiles([for (final f in files) f.path])
-        .catchError((Object e) => debugPrint('$e'));
+    _remove(files.map((f) => f.path));
+  }
+
+  void _remove(Iterable<String> paths) {
+    void failed(Object e) => debugPrint('$e');
+    for (final p in paths.where(DeviceFiles.has)) {
+      files.remove(p).catchError(failed);
+    }
+    // From before files stayed on the phone.
+    final cloud = paths.where((p) => !DeviceFiles.has(p)).toList();
+    if (cloud.isNotEmpty) api.removeFiles(cloud).catchError(failed);
   }
 
   final _downloaded = <String, Uint8List>{};
 
   /// The last few stay in memory: the same price list goes out all day.
   Future<Uint8List> templateFile(TemplateFile f) async {
-    final bytes = _downloaded.remove(f.path) ?? await api.download(f.path);
+    final bytes =
+        _downloaded.remove(f.path) ??
+        (DeviceFiles.has(f.path)
+            ? await files.read(f.path)
+            : await api.download(f.path));
+    if (bytes == null) throw FileElsewhere(f.name);
     _downloaded[f.path] = bytes;
     if (_downloaded.length > 5) _downloaded.remove(_downloaded.keys.first);
     return bytes;

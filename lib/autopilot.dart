@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'broadcaster.dart' show nameSlot;
 import 'chats.dart';
+import 'device_files.dart';
 import 'models.dart';
 import 'store.dart';
 import 'wa_hub.dart';
@@ -211,10 +212,15 @@ class Autopilot {
       return crm.autoFailed(f, 'الرسالة الجاهزة اتمسحت');
     }
     // Everything is at hand before the first message leaves.
-    final files = [
-      for (final t in templates)
-        [for (final x in t.files) (x, await crm.templateFile(x))],
-    ];
+    final List<List<(TemplateFile, Uint8List)>> files;
+    try {
+      files = [
+        for (final t in templates)
+          [for (final x in t.files) (x, await crm.templateFile(x))],
+      ];
+    } on FileElsewhere catch (e) {
+      return crm.autoFailed(f, e.message);
+    }
     while (f.dueAt.isAfter(DateTime.now())) {
       final wait = f.dueAt.difference(DateTime.now());
       await Future<void>.delayed(wait < look ? wait : look);

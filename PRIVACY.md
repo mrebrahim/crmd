@@ -6,7 +6,7 @@
 
 **بيانات المشترك:** الإيميل، واسم النشاط ومجاله، وحالة الاشتراك. لو دفع بانستاباي بنحفظ اسم المحوّل والرقم المرجعي. الدفع بالكارت بيتم عند Stripe، وبيانات الكارت مش بتوصلنا.
 
-**بيانات العملاء:** أسماء العملاء وأرقامهم وملاحظات ومواعيد المتابعة، والرسايل الجاهزة والملفات اللي المشترك بيرفعها. لما العميل يراسل صفحة المشترك على فيسبوك أو انستجرام، التطبيق بيعرض اسمه ورسايله للمشترك عشان يرد، وبنحفظ الاسم ورقم تعريف الشات. كل مشترك بيشوف بياناته هو بس.
+**بيانات العملاء:** أسماء العملاء وأرقامهم وملاحظات ومواعيد المتابعة، والرسايل الجاهزة. لوجو المشترك وملفات الرسايل الجاهزة بتفضل على موبايله هو، ومش بتتخزن عندنا. لما العميل يراسل صفحة المشترك على فيسبوك أو انستجرام، التطبيق بيعرض اسمه ورسايله للمشترك عشان يرد، وبنحفظ الاسم ورقم تعريف الشات. كل مشترك بيشوف بياناته هو بس.
 
 **الواتساب:** الربط بيشتغل من على موبايل المشترك نفسه من خلال واتساب ويب. بنحفظ من الشات اسم العميل ورقمه، والأسئلة والأجوبة اللي المشترك يعتمدها. وآخر رسايل الشاتات اللي بتتفتح بتتحفظ على الموبايل نفسه بس عشان تفتح بسرعة، وبتتمسح لما الواتساب يتفك أو المشترك يخرج. ده ربط غير رسمي ومش تابع لواتساب.
 
@@ -28,7 +28,7 @@ Zbonak (زبونك) is an app for businesses and sales teams in any trade that k
 
 **Subscriber data:** email, business name and trade, and subscription status. For InstaPay payments we store the sender's name and the transfer's reference. Card payments are handled by Stripe; card details never reach us.
 
-**Customer data:** customers' names, phone numbers, notes and follow-up dates, and the ready-made messages and files a subscriber uploads. When a customer messages a subscriber's Facebook Page or Instagram account, the app shows their name and messages to that subscriber so they can reply, and we store the name and the chat's identifier. Each subscriber sees only their own data.
+**Customer data:** customers' names, phone numbers, notes and follow-up dates, and ready-made messages. The subscriber's logo and the files of ready-made messages stay on their own phone and are not stored with us. When a customer messages a subscriber's Facebook Page or Instagram account, the app shows their name and messages to that subscriber so they can reply, and we store the name and the chat's identifier. Each subscriber sees only their own data.
 
 **WhatsApp:** the link runs on the subscriber's own phone through WhatsApp Web. From a chat we store the customer's name and number, and the questions and answers the subscriber approves. The last messages of opened chats are kept only on the phone itself so that they open quickly, and are erased on unlinking or signing out. This link is unofficial and not affiliated with WhatsApp.
 

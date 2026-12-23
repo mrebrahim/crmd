@@ -175,6 +175,27 @@ class FollowUpCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  IconButton(
+                    tooltip: 'امسح المتابعة',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () async {
+                      if (await confirm(
+                            context,
+                            'تمسح المتابعة دي مع ${contact.name}؟\n'
+                                '${followUp.kind.label} '
+                                '${formatWhen(followUp.dueAt)}'
+                                '${send == null ? '' : '\nالرسالة مش هتتبعت لوحدها.'}',
+                            'امسح',
+                          ) &&
+                          context.mounted) {
+                        await attempt(
+                          context,
+                          () => crm.deleteFollowUp(followUp),
+                        );
+                      }
+                    },
+                  ),
                 ],
               ),
               Text(
@@ -258,16 +279,7 @@ class FollowUpCard extends StatelessWidget {
                       );
                     },
                   ),
-                  if (send != null)
-                    IconButton(
-                      tooltip: 'الغي الإرسال',
-                      icon: const Icon(Icons.cancel_schedule_send),
-                      onPressed: () => attempt(
-                        context,
-                        () => crm.completeFollowUp(followUp),
-                      ),
-                    )
-                  else
+                  if (send == null)
                     IconButton(
                       tooltip: 'خلصت',
                       icon: const Icon(Icons.check_circle_outline),

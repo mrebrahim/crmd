@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:sales_crm/device_files.dart';
 import 'package:sales_crm/api.dart';
 
 /// In-memory stand-in for the database, triggers included.
@@ -262,4 +263,23 @@ class FakeApi implements Api {
     await _net();
     tables[table]!.removeWhere((r) => r['id'] == id);
   }
+}
+
+/// Keeps files in memory.
+class FakeFiles extends DeviceFiles {
+  final files = <String, Uint8List>{};
+  int _id = 0;
+
+  @override
+  Future<String> save(String name, Uint8List bytes) async {
+    final path = 'device/${++_id}';
+    files[path] = bytes;
+    return path;
+  }
+
+  @override
+  Future<Uint8List?> read(String path) async => files[path];
+
+  @override
+  Future<void> remove(String path) async => files.remove(path);
 }
