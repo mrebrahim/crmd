@@ -143,8 +143,9 @@ export async function chats(page: Page, platform: Platform, deep: boolean) {
   const list: Json[] = [];
   let after = "";
   const basic = `updated_time,participants${messenger ? ",unread_count" : ""}`;
-  const full = basic +
-    ",messages.limit(1){message,from,sticker,attachments{mime_type}}";
+  // The first look also has to tell whether the Page ever answered.
+  const full = basic + `,messages.limit(${deep ? 5 : 1})` +
+    "{message,from,sticker,attachments{mime_type}}";
   const plain = "updated_time,participants";
   // Some Pages get "unexpected error" for a question others answer, so there
   // are several ways to ask, the most telling first.
@@ -216,6 +217,7 @@ export async function chats(page: Page, platform: Platform, deep: boolean) {
         username: person.username ?? null,
         t,
         unread: c.unread_count ?? 0,
+        replied: !!c.messages?.data?.some((m: Json) => isPage(page, m.from)),
         last: last && {
           fromMe: isPage(page, last.from),
           kind: kindOf(last),

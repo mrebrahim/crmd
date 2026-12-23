@@ -43,29 +43,43 @@
     const name = c.name || c.verifiedName || c.pushname || names.get(key)
       || attempt(() => list.map(nameIn).find(Boolean));
     if (name) return name;
-    if (!names.has(key)) { names.set(key, null); nameless.push(key); findNames(); }
+    if (!names.has(key)) { names.set(key, null); lookInto(key); }
     return null;
   }
+  // Loaded messages carry their id as text: true_<chat>_<key>.
+  const fromMe = (m) => typeof m.id === 'string' ? m.id.startsWith('true_') : !!(m.id && m.id.fromMe);
   const nameIn = (m) => {
-    const mine = typeof m.id === 'string' ? m.id.startsWith('true_') : m.id && m.id.fromMe;
-    return !mine && typeof m.notifyName === 'string' && m.notifyName.trim() || null;
+    return !fromMe(m) && typeof m.notifyName === 'string' && m.notifyName.trim() || null;
   };
   // Some lookups never answer; one of them must not hold up the rest.
   const soon = (ask) => Promise.race([
     Promise.resolve().then(ask).catch(() => null),
     new Promise((r) => setTimeout(() => r(null), 5000)),
   ]);
-  const nameless = [];
+  // Whether we ever answered: the list itself knows only the newest message.
+  const answered = new Set();
+  const checked = new Set();
+  function repliedIn(chat) {
+    const key = idOf(chat.id);
+    const list = attempt(() => chat.msgs.getModelsArray()) || [];
+    if (list.some((m) => fromMe(m) && message(m))) answered.add(key);
+    else if (!checked.has(key)) { checked.add(key); lookInto(key); }
+    return answered.has(key);
+  }
+  const waiting = new Set();
   let finding = false;
+  function lookInto(key) { waiting.add(key); findNames(); }
   async function findNames() {
     if (finding) return;
     finding = true;
-    while (nameless.length) {
-      const key = nameless.shift();
+    while (waiting.size) {
+      const [key] = waiting;
+      waiting.delete(key);
       try {
         const list = await soon(() => WPP.chat.getMessages(key, { count: 15 }));
+        if ((list || []).some((m) => fromMe(m) && message(m))) { answered.add(key); later(); }
         let name = (list || []).map(nameIn).find(Boolean);
-        if (!name) {
+        if (!name && names.has(key)) {
           const entry = await soon(() => WPP.contact.getPnLidEntry(key));
           const c = (entry && entry.contact) || {};
           name = c.name || c.verifiedName || c.pushname;
@@ -83,8 +97,7 @@
     const text = m.type === 'chat' ? m.body : m.caption || (m.type === 'document' ? m.filename : null);
     return {
       id: idOf(m.id),
-      // Loaded messages carry their id as text: true_<chat>_<key>.
-      fromMe: typeof m.id === 'string' ? m.id.startsWith('true_') : !!(m.id && m.id.fromMe),
+      fromMe: fromMe(m),
       kind: PLAIN.has(m.type) ? m.type : 'other',
       text: typeof text === 'string' ? text.slice(0, 5000) : null,
       t: m.t || 0,
@@ -113,6 +126,7 @@
       name: nameOf(chat),
       t,
       unread: Math.max(0, chat.unreadCount || 0),
+      replied: repliedIn(chat),
       last: last && { fromMe: last.fromMe, kind: last.kind, text: last.text && last.text.slice(0, 120) },
     };
   }
@@ -178,7 +192,7 @@
       });
       return { id: sent.id };
     },
-    async image({ id }) {
+    async media({ id }) {
       const blob = await (await fetch(await mediaUrl(id))).blob();
       return await new Promise((done, fail) => {
         const r = new FileReader();

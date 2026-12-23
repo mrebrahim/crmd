@@ -1,6 +1,6 @@
 # سياسة الخصوصية
 
-آخر تحديث: 22 ديسمبر 2026
+آخر تحديث: 23 ديسمبر 2026
 
 البرنامج ده أداة داخلية لفريق مبيعات "بوند" (Bond) لمتابعة عملائه والرد عليهم. مش متاح للجمهور.
 
@@ -10,13 +10,15 @@
 
 **الحفظ:** البيانات محفوظة عند Supabase (مزوّد قواعد البيانات)، ومحدش يوصلها غير بحساب مسجل.
 
+**الذكاء الاصطناعي:** لما حد من فريقنا يطلب اقتراح رد، آخر رسايل الشات واسمك والفويسات بتتبعت لخدمة Gemini من جوجل عشان تكتبله مسودة أو تحوّل الفويس لكلام. والفريق هو اللي بيراجع ويبعت.
+
 **مسح بياناتك:** ابعت "امسح بياناتي" في رسالة لنفس الصفحة اللي كلمتنا عليها، وهنمسح بياناتك من البرنامج.
 
 ---
 
 # Privacy Policy
 
-Last updated: 22 December 2026
+Last updated: 23 December 2026
 
 This app is an internal tool the Bond (بوند) sales team uses to follow up with and reply to its customers. It is not offered to the public.
 
@@ -25,5 +27,7 @@ This app is an internal tool the Bond (بوند) sales team uses to follow up wi
 **Purpose:** replying to you and following up on your request only. We do not sell your data or give it to anyone for advertising.
 
 **Storage:** data is stored with Supabase, our database provider, and can only be reached with a signed-in account.
+
+**AI:** when a team member asks for a suggested reply, the chat's recent messages, your name and voice notes are sent to Google's Gemini service, which writes a draft or a transcript. A person reviews it and sends the reply.
 
 **Deleting your data:** send "delete my data" to the same Page you contacted us on, and we will delete your data from the app.

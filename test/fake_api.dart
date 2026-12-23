@@ -11,10 +11,14 @@ class FakeApi implements Api {
     'followups': [],
     'templates': [],
     'meta_pages': [],
+    'knowledge': [],
+    'broadcasts': [],
+    'broadcast_targets': [],
   };
 
   /// Stands in for the edge function.
   Future<Row> Function(Row body)? onMeta;
+  Future<Row> Function(Row body)? onAssistant;
   final files = <String, Uint8List>{};
   int _id = 0;
   bool offline = false;
@@ -27,6 +31,35 @@ class FakeApi implements Api {
   Future<List<Row>> accounts() async {
     await _net();
     return [...tables['accounts']!];
+  }
+
+  @override
+  Future<Row?> openBroadcast() async {
+    final b = tables['broadcasts']!
+        .where((b) => b['ended_at'] == null)
+        .firstOrNull;
+    return b == null
+        ? null
+        : {
+            ...b,
+            'broadcast_targets': [
+              for (final t in tables['broadcast_targets']!)
+                if (t['broadcast_id'] == b['id']) {'state': 'waiting', ...t},
+            ],
+          };
+  }
+
+  @override
+  Future<int> broadcastsSince(DateTime since) async =>
+      tables['broadcast_targets']!
+          .where((t) => {'sent', 'failed'}.contains(t['state']))
+          .length;
+
+  @override
+  Future<void> markReplied(List<String> contactIds) async {
+    for (final id in contactIds) {
+      _row('contacts', id)['replied'] = true;
+    }
   }
 
   @override
@@ -57,6 +90,12 @@ class FakeApi implements Api {
 
   @override
   Future<Row> meta(Row body) => onMeta!(body);
+
+  @override
+  Future<Row> assistant(Row body) => onAssistant!(body);
+
+  @override
+  Future<List<Row>> knowledge() async => [...tables['knowledge']!];
 
   @override
   Future<List<Row>> templates() async => [...tables['templates']!];

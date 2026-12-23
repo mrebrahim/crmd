@@ -173,8 +173,8 @@ class WaSession extends ChatSession {
   }
 
   @override
-  Future<Uint8List> image(Message message) async =>
-      base64Decode(await _ask('image', {'id': message.id}) as String);
+  Future<Uint8List> media(Message message) async =>
+      base64Decode(await _ask('media', {'id': message.id}) as String);
 
   Future<void> play(String messageId) => _ask('play', {'id': messageId});
   Future<void> stop() => _ask('stop', {});
@@ -213,6 +213,11 @@ class WhatsAppHub extends ChangeNotifier {
 
   List<WaSession> get sessions => _sessions.values.toList();
   WaSession? session(String? accountId) => _sessions[accountId];
+
+  /// Keeps the screen on, without which the pages stop working.
+  void keepAwake(bool on) {
+    if (supported) _native.invokeMethod<void>('keepAwake', on).ignore();
+  }
 
   void add(WaSession session) {
     _sessions[session.accountId] = session;

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'broadcaster.dart';
 import 'channels.dart';
 import 'meta_hub.dart';
 import 'store.dart';
@@ -13,6 +14,7 @@ class Scope extends InheritedNotifier<Crm> {
     required Crm crm,
     required this.hub,
     required this.meta,
+    required this.broadcaster,
     required this.launcher,
     required this.signOut,
     required super.child,
@@ -20,6 +22,7 @@ class Scope extends InheritedNotifier<Crm> {
 
   final WhatsAppHub hub;
   final MetaHub meta;
+  final Broadcaster broadcaster;
   final Launcher launcher;
   final Future<void> Function() signOut;
 
@@ -33,6 +36,8 @@ class Scope extends InheritedNotifier<Crm> {
   static Crm read(BuildContext context) => _of(context).notifier!;
   static WhatsAppHub hubOf(BuildContext context) => _of(context).hub;
   static MetaHub metaOf(BuildContext context) => _of(context).meta;
+  static Broadcaster broadcasterOf(BuildContext context) =>
+      _of(context).broadcaster;
   static Launcher launcherOf(BuildContext context) => _of(context).launcher;
   static Future<void> Function() signOutOf(BuildContext context) =>
       _of(context).signOut;
@@ -64,6 +69,7 @@ class App extends StatefulWidget {
 
 class _AppState extends State<App> {
   final _navigator = GlobalKey<NavigatorState>();
+  late final _broadcaster = Broadcaster(widget.crm, widget.hub);
   String? _tapped;
 
   @override
@@ -132,6 +138,7 @@ class _AppState extends State<App> {
     crm: widget.crm,
     hub: widget.hub,
     meta: widget.meta,
+    broadcaster: _broadcaster,
     launcher: widget.launcher,
     signOut: widget.onSignOut,
     child: MaterialApp(

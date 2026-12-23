@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'assistant.dart';
 import 'chats.dart';
 import 'meta_hub.dart';
 
@@ -12,6 +13,7 @@ abstract class Api {
   Future<List<Row>> accounts();
   Future<List<Row>> contacts();
   Future<List<Row>> templates();
+  Future<List<Row>> knowledge();
   Future<List<Row>> openFollowUps();
   Future<List<Row>> activities(String contactId);
   Future<int> callsSince(DateTime since);
@@ -19,6 +21,11 @@ abstract class Api {
   Future<List<Row>> insertAll(String table, List<Row> rows);
   Future<Row> update(String table, String id, Row row);
   Future<void> delete(String table, String id);
+
+  /// The unfinished broadcast, with its targets.
+  Future<Row?> openBroadcast();
+  Future<int> broadcastsSince(DateTime since);
+  Future<void> markReplied(List<String> contactIds);
 
   Future<List<Row>> metaPages();
   Future<void> updateMetaPage(String pageId, Row row);
@@ -29,6 +36,9 @@ abstract class Api {
 
   /// Asks the "meta" edge function. Throws a [ChatFailure] when Meta refuses.
   Future<Row> meta(Row body);
+
+  /// Asks the "assistant" edge function; a [ChatFailure] says what is wrong.
+  Future<Row> assistant(Row body);
 
   /// Stores a file and returns where.
   Future<String> upload(String name, String mime, Uint8List bytes);
@@ -59,6 +69,10 @@ class SupabaseApi implements Api {
   @override
   Future<List<Row>> templates() =>
       _db.from('templates').select().order('created_at', ascending: true);
+
+  @override
+  Future<List<Row>> knowledge() =>
+      _db.from('knowledge').select().order('created_at', ascending: true);
 
   @override
   Future<List<Row>> contacts() => _pages(
@@ -111,6 +125,32 @@ class SupabaseApi implements Api {
       _db.from(table).delete().eq('id', id);
 
   @override
+  Future<Row?> openBroadcast() => _db
+      .from('broadcasts')
+      .select('*, broadcast_targets(*)')
+      .isFilter('ended_at', null)
+      .order('id', referencedTable: 'broadcast_targets', ascending: true)
+      .maybeSingle();
+
+  @override
+  Future<int> broadcastsSince(DateTime since) => _db
+      .from('broadcast_targets')
+      .count()
+      .inFilter('state', ['sent', 'failed'])
+      .gte('at', since.toUtc().toIso8601String());
+
+  @override
+  Future<void> markReplied(List<String> contactIds) async {
+    // They travel in the address, which has a limit.
+    for (var i = 0; i < contactIds.length; i += 100) {
+      await _db
+          .from('contacts')
+          .update({'replied': true})
+          .inFilter('id', contactIds.skip(i).take(100).toList());
+    }
+  }
+
+  @override
   Future<List<Row>> metaPages() =>
       _db.from('meta_pages').select().order('created_at', ascending: true);
 
@@ -127,16 +167,34 @@ class SupabaseApi implements Api {
       _db.rpc<int>('remove_untouched', params: {'page': pageId});
 
   @override
-  Future<Row> meta(Row body) async {
+  Future<Row> meta(Row body) => _invoke(
+    'meta',
+    body,
+    (code, message) => ChatFailure(
+      metaProblem(code, message),
+      code: code,
+      elsewhere: code == 'permission' || code == 'window',
+    ),
+  );
+
+  @override
+  Future<Row> assistant(Row body) => _invoke(
+    'assistant',
+    body,
+    (code, _) => ChatFailure(assistantProblem(code), code: code),
+  );
+
+  Future<Row> _invoke(
+    String function,
+    Row body,
+    ChatFailure Function(String code, String? message) problem,
+  ) async {
     try {
-      final answer = await _db.functions.invoke('meta', body: body);
+      final answer = await _db.functions.invoke(function, body: body);
       return answer.data as Row;
     } on FunctionException catch (e) {
       if (e.details case {'code': final String code}) {
-        throw ChatFailure(
-          metaProblem(code, (e.details as Map)['message'] as String?),
-          elsewhere: code == 'permission' || code == 'window',
-        );
+        throw problem(code, (e.details as Map)['message'] as String?);
       }
       rethrow;
     }

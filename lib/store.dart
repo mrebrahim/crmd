@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'assistant.dart';
 import 'chats.dart';
 import 'models.dart';
 import 'reminders.dart';
@@ -12,11 +13,13 @@ class Crm extends ChangeNotifier {
 
   final Api api;
   final Reminders reminders;
+  late final assistant = Assistant(api);
 
   bool loaded = false;
   int callsToday = 0;
   List<Account> accounts = [];
   List<Template> templates = [];
+  List<Knowledge> knowledge = [];
   List<MetaPage> metaPages = [];
   Map<String, Contact> _contacts = {};
   List<FollowUp> _followUps = [];
@@ -60,12 +63,13 @@ class Crm extends ChangeNotifier {
   Future<void> load() => _inTurn(_load);
 
   Future<void> _load() async {
-    final (a, c, f, t, p, calls) = await (
+    final (a, c, f, t, p, k, calls) = await (
       api.accounts(),
       api.contacts(),
       api.openFollowUps(),
       api.templates(),
       api.metaPages(),
+      api.knowledge(),
       api.callsSince(dayOf(DateTime.now())),
     ).wait;
     accounts = a.map(Account.fromMap).toList();
@@ -75,6 +79,7 @@ class Crm extends ChangeNotifier {
     _followUps = f.map(FollowUp.fromMap).toList();
     templates = t.map(Template.fromMap).toList();
     metaPages = p.map(MetaPage.fromMap).toList();
+    knowledge = k.map(Knowledge.fromMap).toList();
     callsToday = calls;
     loaded = true;
     _changed();
@@ -120,12 +125,14 @@ class Crm extends ChangeNotifier {
     }
     final numbers = byNumber.keys.toSet();
     final fresh = <Row>[];
+    final answered = <String>[];
     for (final chat in chats) {
       final phone = chat.phone;
       final known =
           byWaId[chat.id] ??
           (phone == null ? byTitle[chat.name] : byNumber[phone]);
       if (known != null) {
+        if (chat.replied) answered.add(known.id);
         final free = known.accountId == null || known.accountId == accountId;
         final better =
             chat.name ??
@@ -155,10 +162,28 @@ class Crm extends ChangeNotifier {
         'wa_id': chat.id,
         'source': sources.first,
         'status': Status.inbox.name,
+        'replied': chat.replied,
         'created_at': chat.time.toUtc().toIso8601String(),
       });
     }
     await _addAll(fresh);
+    await _markReplied(answered);
+  }
+
+  Future<void> _markReplied(List<String> ids) async {
+    final news = {
+      for (final id in ids)
+        if (_contacts[id]?.map['replied'] != true) id,
+    };
+    if (news.isEmpty) return;
+    await api.markReplied(news.toList());
+    _contacts = {
+      for (final MapEntry(:key, :value) in _contacts.entries)
+        key: news.contains(key)
+            ? Contact.fromMap({...value.map, 'replied': true})
+            : value,
+    };
+    _changed();
   }
 
   Future<void> _addAll(List<Row> fresh) async {
@@ -190,14 +215,17 @@ class Crm extends ChangeNotifier {
             if (c.metaId == null) ?c.instagram?.toLowerCase(): c,
         };
         final fresh = <Row>[];
+        final answered = <String>[];
         for (final chat in chats) {
           final link = {'meta_id': chat.id, 'meta_page': page.id};
           if (known[chat.id] case final c?) {
+            if (chat.replied) answered.add(c.id);
             if (c.nameless && chat.name != null && c.phone == null) {
               await saveContact(c.id, {'name': chat.name});
             }
           } else if (byInstagram.remove(chat.username?.toLowerCase())
               case final c?) {
+            if (chat.replied) answered.add(c.id);
             await saveContact(c.id, link);
           } else {
             final instagram = chat.id.startsWith('instagram:');
@@ -208,11 +236,13 @@ class Crm extends ChangeNotifier {
               'account_id': page.accountId,
               'source': instagram ? 'انستجرام' : 'ماسنجر',
               'status': Status.inbox.name,
+              'replied': chat.replied,
               'created_at': chat.time.toUtc().toIso8601String(),
             });
           }
         }
         await _addAll(fresh);
+        await _markReplied(answered);
       });
 
   Future<void> loadMetaPages() async {
@@ -505,6 +535,41 @@ class Crm extends ChangeNotifier {
     _removeFiles(t.files);
   }
 
+  /// Creates it when [old] is null.
+  Future<void> saveKnowledge(Knowledge? old, String title, String body) async {
+    final values = {'title': title, 'body': body};
+    final saved = Knowledge.fromMap(
+      old == null
+          ? await api.insert('knowledge', values)
+          : await api.update('knowledge', old.id, values),
+    );
+    knowledge = old == null
+        ? [...knowledge, saved]
+        : [for (final k in knowledge) k.id == old.id ? saved : k];
+    notifyListeners();
+  }
+
+  Future<void> deleteKnowledge(Knowledge k) async {
+    await api.delete('knowledge', k.id);
+    knowledge = knowledge.where((x) => x.id != k.id).toList();
+    notifyListeners();
+  }
+
+  /// The text in a file, which waits in the storage only while it is read.
+  Future<String> readFile(String name, String mime, Uint8List bytes) async {
+    final path = await api.upload(name, mime, bytes);
+    try {
+      final answer = await api.assistant({
+        'action': 'read',
+        'path': path,
+        'mime': mime,
+      });
+      return answer['text'] as String;
+    } finally {
+      api.removeFiles([path]).ignore();
+    }
+  }
+
   /// Nothing points at these any more; one left behind does no harm.
   void _removeFiles(List<TemplateFile> files) {
     if (files.isEmpty) return;
@@ -528,6 +593,8 @@ class Crm extends ChangeNotifier {
     accounts = [];
     templates = [];
     metaPages = [];
+    knowledge = [];
+    assistant.clear();
     _downloaded.clear();
     _contacts = {};
     _followUps = [];

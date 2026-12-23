@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
+import '../assistant.dart';
 import '../models.dart';
 import '../chats.dart';
 import '../meta_hub.dart';
 import '../text_utils.dart';
 import '../wa_hub.dart';
+import 'assistant_page.dart';
 import 'common.dart';
 import 'templates.dart';
 
@@ -37,6 +39,7 @@ class _ChatViewState extends State<ChatView> {
   bool _loading = false;
   bool _failed = false;
   bool _sending = false;
+  bool _thinking = false;
 
   @override
   void initState() {
@@ -125,6 +128,32 @@ class _ChatViewState extends State<ChatView> {
     final text = _text.text.trim();
     if (text.isEmpty) return;
     if (await _send((s, chatId) => s.send(chatId, text), text)) _text.clear();
+  }
+
+  /// Puts the assistant's draft in the box; sending it stays with the user.
+  Future<void> _suggest() async {
+    final link = _link;
+    final messages = link?.session.messages(link.chatId);
+    if (link == null || messages == null || messages.isEmpty || _thinking) {
+      return;
+    }
+    setState(() => _thinking = true);
+    try {
+      final s = await Scope.read(context).assistant
+          .suggest(widget.contact.name, link.session, messages);
+      // Meanwhile the user may have typed, or moved to another chat.
+      if (!mounted || _text.text.isNotEmpty || _link?.chatId != link.chatId) {
+        return;
+      }
+      _text.text = s.reply;
+      if (!s.sure) {
+        toast(context, 'مش لاقي الإجابة في معلوماتك. راجع الرد قبل ما تبعته');
+      }
+    } catch (e) {
+      if (mounted) assistantFailed(context, e);
+    } finally {
+      if (mounted) setState(() => _thinking = false);
+    }
   }
 
   Future<void> _sendFiles() async {
@@ -391,7 +420,29 @@ class _ChatViewState extends State<ChatView> {
                     controller: _text,
                     minLines: 1,
                     maxLines: 5,
-                    decoration: InputDecoration(hintText: hint, isDense: true),
+                    decoration: InputDecoration(
+                      hintText: _thinking ? 'الـ AI بيكتب رد' : hint,
+                      isDense: true,
+                      suffixIcon: ValueListenableBuilder(
+                        valueListenable: _text,
+                        builder: (context, value, icon) =>
+                            value.text.isEmpty ? icon! : const SizedBox(),
+                        child: IconButton(
+                          tooltip: 'اقترح رد',
+                          icon: _thinking
+                              ? const SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.auto_awesome),
+                          onPressed: ready && !_thinking && messages.isNotEmpty
+                              ? _suggest
+                              : null,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 IconButton(
@@ -463,6 +514,7 @@ class _Bubble extends StatelessWidget {
                 _Voice(m, session as WaSession),
               _ => Text(m.kind.label),
             },
+            if (Assistant.isVoice(m)) _Transcript(m, session),
             if (m.text != null && m.text!.isNotEmpty)
               SelectableText(
                 m.text!,
@@ -497,6 +549,45 @@ class _Bubble extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What is said in a voice note, once asked for.
+class _Transcript extends StatefulWidget {
+  const _Transcript(this.message, this.session);
+  final Message message;
+  final ChatSession session;
+
+  @override
+  State<_Transcript> createState() => _TranscriptState();
+}
+
+class _TranscriptState extends State<_Transcript> {
+  bool _busy = false;
+
+  Future<void> _hear() async {
+    setState(() => _busy = true);
+    try {
+      await Scope.read(context).assistant.hear(widget.session, widget.message);
+    } catch (e) {
+      if (mounted) assistantFailed(context, e);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final assistant = Scope.read(context).assistant;
+    return ListenableBuilder(
+      listenable: assistant,
+      builder: (context, _) => switch (assistant.heard(widget.message)) {
+        final said? => SelectableText(said),
+        _ => TextButton(
+          onPressed: _busy ? null : _hear,
+          child: Text(_busy ? 'بسمعه' : 'حوّله لكلام'),
+        ),
+      },
     );
   }
 }
@@ -570,7 +661,7 @@ class _PictureState extends State<_Picture> {
   Future<void> _load() async {
     setState(() => _busy = true);
     try {
-      _bytes = await widget.session.image(widget.message);
+      _bytes = await widget.session.media(widget.message);
     } catch (e) {
       debugPrint('$e');
       if (mounted) toast(context, 'مقدرتش أفتح الصورة');

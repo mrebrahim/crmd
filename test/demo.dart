@@ -116,6 +116,11 @@ Future<void> main() async {
     },
     _ => <String, dynamic>{},
   };
+  api.onAssistant = (body) async => switch (body['action']) {
+    'hear' => {'text': 'عايز أعرف الباقة فيها كام فيديو'},
+    'suggest' => {'reply': 'الباقة فيها 8 فيديوهات يا فندم', 'sure': true},
+    _ => {'linked': false},
+  };
   final hub = WhatsAppHub(crm, supported: false);
   final session = WaSession(crm.accounts.first.id);
   hub.add(session);

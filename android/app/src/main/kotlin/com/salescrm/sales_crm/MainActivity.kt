@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.view.WindowManager
 import android.webkit.WebSettings
 import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
@@ -35,6 +36,12 @@ class MainActivity : FlutterActivity() {
                     }
 
                     "microphone" -> withPermission(Manifest.permission.RECORD_AUDIO) { result.success(it) }
+
+                    "keepAwake" -> {
+                        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                        result.success(null)
+                    }
 
                     "prepareWebView" -> try {
                         prepareWebView(

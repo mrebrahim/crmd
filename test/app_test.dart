@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sales_crm/app.dart';
+import 'package:sales_crm/broadcaster.dart';
 import 'package:sales_crm/channels.dart';
 import 'package:sales_crm/chats.dart';
 import 'package:sales_crm/meta_hub.dart';
@@ -271,6 +272,181 @@ void main() {
     await t.drag(find.byType(ListView).last, const Offset(0, -800));
     await t.pumpAndSettle();
     expect(find.textContaining('عايزة خصم'), findsOneWidget);
+  });
+
+  testWidgets('those already talked to are apart from the rest', (t) async {
+    final session = await link();
+    push(session, [
+      chat('1@lid', '201012345671', 'منى', 1700000000),
+      {...chat('2@lid', '201012345672', 'علي', 1700000000), 'replied': true},
+      {...chat('3@lid', '201012345673', 'سارة', 1700000000), 'unread': 0},
+    ]);
+    await start(t);
+    await t.tap(find.text('العملاء'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('لسه متواصلتش 2'));
+    await t.pumpAndSettle();
+    expect(find.text('علي'), findsNothing);
+    await t.tap(find.text('مش مقروء 1'));
+    await t.pumpAndSettle();
+    expect(find.text('منى'), findsOneWidget);
+    expect(find.text('سارة'), findsNothing);
+    await t.tap(find.text('اتواصلت 1'));
+    await t.pumpAndSettle();
+    expect(find.text('علي'), findsOneWidget);
+    // An answer from outside the app counts, and stays once seen.
+    push(session, [
+      {...chat('1@lid', '201012345671', 'منى', 1700000001), 'replied': true},
+    ]);
+    push(session, [chat('1@lid', '201012345671', 'منى', 1700000002)]);
+    await t.pumpAndSettle();
+    expect(find.text('اتواصلت 2'), findsOneWidget);
+  });
+
+  testWidgets('a broadcast goes to the chosen ones, spaced, once each', (
+    t,
+  ) async {
+    final session = await link();
+    push(session, [
+      chat('1@lid', '201012345671', 'منى', 1700000000),
+      chat('2@lid', '201012345672', 'علي', 1700000000),
+      chat('3@lid', '201012345673', 'سارة', 1700000000),
+    ]);
+    await t.pump();
+    for (final c in crm.contacts) {
+      await crm.saveContact(c.id, {
+        'status': c.name == 'سارة' ? 'lead' : 'negotiation',
+      });
+    }
+    await start(t);
+    await t.tap(find.byTooltip('رسالة جماعية'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Negotiation 2'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'أهلاً {الاسم} كودك {الكود}');
+    await t.drag(find.byType(ListView).first, const Offset(0, -900));
+    await t.pumpAndSettle();
+    await t.tap(find.text('راجع وابدأ (2)'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ابدأ'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    List<String> sent() => asked.where((a) => a.startsWith('send')).toList();
+    expect(sent(), hasLength(1));
+    expect(sent().single, matches(RegExp(r'كودك \d{5}.*وقف')));
+    expect(find.textContaining('اتبعتت: 1'), findsOneWidget);
+
+    // Leaving off and going on neither hurries nor repeats.
+    await t.tap(find.text('وقّف مؤقتاً'));
+    await t.pump();
+    await t.tap(find.text('كمّل'));
+    await t.pump(const Duration(seconds: 5));
+    expect(sent(), hasLength(1));
+    final rows = api.tables['broadcast_targets']!;
+    expect(rows.map((r) => r['code']).toSet(), hasLength(2));
+    await t.tap(find.text('الغي الباقي'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('الغي الباقي').last);
+    await t.pumpAndSettle();
+    expect(find.text('تبعت لمين؟'), findsOneWidget);
+  });
+
+  test(
+    'a broadcast skips who said stop and keeps to the daily limit',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final session = await link();
+      push(session, [
+        chat('1@lid', '201012345671', 'منى', 1700000000),
+        chat('2@lid', '201012345672', 'علي', 1700000000),
+      ]);
+      await pumpEventQueue();
+      final b = Broadcaster(crm, hub);
+      final answer = session.run!;
+      session.run = (script) async {
+        if (!script.contains("'open'")) return answer(script);
+        session.receive(
+          jsonEncode({
+            'type': 'reply',
+            'request': int.parse(
+              RegExp(r'call\((\d+)').firstMatch(script)![1]!,
+            ),
+            'value': [
+              {
+                'id': 'x',
+                'fromMe': false,
+                'kind': 'chat',
+                'text': script.contains('1@lid') ? 'وقف' : 'تمام',
+                't': 1,
+              },
+            ],
+          }),
+        );
+      };
+      final mona = crm.contacts.firstWhere((c) => c.name == 'منى');
+      final ali = crm.contacts.firstWhere((c) => c.name == 'علي');
+      await b.create(to: [mona, ali], body: 'x', everySeconds: 30, daily: 1);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      b.pause();
+      expect(b.current!.targets.map((t) => t.state), [
+        TargetState.skipped,
+        TargetState.sent,
+      ]);
+      expect(crm.contact(mona.id)!.noBroadcast, isTrue);
+      expect(b.canReach(crm.contact(mona.id)!), isFalse);
+      expect(asksToStop('وقف الرسايل'), isTrue);
+      expect(asksToStop('وقف عندي الجهاز'), isFalse);
+    },
+  );
+
+  testWidgets('the assistant hears voice notes and drafts, not sends', (
+    t,
+  ) async {
+    final session = await link();
+    push(session, [chat('1@lid', '201012345678', 'منى', 1700000000)]);
+    final answer = session.run!;
+    session.run = (script) async {
+      final request = int.parse(RegExp(r'call\((\d+)').firstMatch(script)![1]!);
+      final Object value;
+      if (script.contains("'open'")) {
+        value = [
+          {'id': 'v', 'fromMe': false, 'kind': 'ptt', 't': 1700000000},
+        ];
+      } else if (script.contains("'media'")) {
+        value = base64Encode([79, 103, 103, 83]);
+      } else {
+        return answer(script);
+      }
+      scheduleMicrotask(
+        () => session.receive(
+          jsonEncode({'type': 'reply', 'request': request, 'value': value}),
+        ),
+      );
+    };
+    final requests = <Map<String, dynamic>>[];
+    api.onAssistant = (body) async {
+      requests.add(body);
+      return body['action'] == 'hear'
+          ? {'text': 'بكام الباقة؟'}
+          : {'reply': 'الباقة بـ 5000', 'sure': false};
+    };
+    await start(t);
+    await t.tap(find.text('عملاء جداد: 1'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('منى'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('اقترح رد'));
+    await t.pumpAndSettle();
+    expect(find.text('بكام الباقة؟'), findsOneWidget);
+    expect(find.text('الباقة بـ 5000'), findsOneWidget);
+    expect(find.textContaining('راجع الرد'), findsOneWidget);
+    expect(requests.map((r) => r['action']), ['hear', 'suggest']);
+    expect(
+      ((requests.last['chat'] as List).single as Map)['text'],
+      '(فويس) بكام الباقة؟',
+    );
+    expect(asked.where((a) => a.startsWith('send')), isEmpty);
   });
 
   testWidgets('a ready-made message goes out with its file, once named', (

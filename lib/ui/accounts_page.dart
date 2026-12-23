@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../models.dart';
+import 'assistant_page.dart';
 import 'common.dart';
 import 'meta_page.dart';
 
@@ -57,6 +58,19 @@ class AccountsPage extends StatelessWidget {
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(builder: (_) => const MetaPagesPage()),
+              ),
+            ),
+          ),
+          const SectionTitle('المساعد الذكي (AI)'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.auto_awesome),
+              title: const Text('علّمه عن شغلك'),
+              subtitle: const Text('يسمع الفويسات ويقترح عليك الرد'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const AssistantPage()),
               ),
             ),
           ),

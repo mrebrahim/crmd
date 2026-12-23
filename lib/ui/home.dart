@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../models.dart';
 import 'accounts_page.dart';
+import 'broadcast_page.dart';
 import 'common.dart';
 import 'contact_form.dart';
 import 'contacts_tab.dart';
@@ -84,6 +85,14 @@ class _HomePageState extends State<HomePage> {
         appBar: AppBar(
           title: Text(const ['النهارده', 'العملاء', 'واتساب'][_tab]),
           actions: [
+            IconButton(
+              tooltip: 'رسالة جماعية',
+              icon: const Icon(Icons.campaign_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const BroadcastPage()),
+              ),
+            ),
             IconButton(
               tooltip: 'الرسايل الجاهزة',
               icon: const Icon(Icons.bolt),

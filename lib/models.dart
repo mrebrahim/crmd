@@ -158,6 +158,12 @@ class Contact {
   String? get instagram => text('instagram');
   String? get tiktok => text('tiktok');
 
+  /// Somebody already talked to them, from here or from the chat itself.
+  bool get contacted => map['replied'] == true || lastContactAt != null;
+
+  /// Asked not to get messages that go to many.
+  bool get noBroadcast => map['no_broadcast'] == true;
+
   String? get waName => text('wa_name');
 
   /// The WhatsApp chat of this customer, in the account's own WhatsApp.
@@ -226,6 +232,18 @@ class Template {
   final List<TemplateFile> files;
 }
 
+/// Something the assistant may tell customers.
+class Knowledge {
+  Knowledge.fromMap(Map<String, dynamic> m)
+    : id = m['id'] as String,
+      title = m['title'] as String,
+      body = m['body'] as String;
+
+  final String id;
+  final String title;
+  final String body;
+}
+
 class FollowUp {
   FollowUp.fromMap(Map<String, dynamic> m)
     : id = m['id'] as String,
@@ -239,4 +257,51 @@ class FollowUp {
   final FollowUpKind kind;
   final DateTime dueAt;
   final String? note;
+}
+
+enum TargetState {
+  waiting('مستني'),
+  sent('اتبعتت'),
+  failed('مش مؤكدة'),
+  skipped('اتساب');
+
+  const TargetState(this.label);
+  final String label;
+}
+
+/// One customer of a [Broadcast], with the code only they get.
+class Target {
+  Target.fromMap(Map<String, dynamic> m)
+    : id = m['id'] as String,
+      contactId = m['contact_id'] as String,
+      code = m['code'] as String,
+      state = TargetState.values.byName(m['state'] as String),
+      at = _date(m['at']);
+
+  final String id;
+  final String contactId;
+  final String code;
+  TargetState state;
+  DateTime? at;
+}
+
+/// One message on its way to many customers.
+class Broadcast {
+  Broadcast.fromMap(Map<String, dynamic> m)
+    : id = m['id'] as String,
+      body = m['body'] as String,
+      everySeconds = m['every_seconds'] as int,
+      daily = m['daily'] as int,
+      targets = [
+        for (final t in m['broadcast_targets'] as List)
+          Target.fromMap(t as Map<String, dynamic>),
+      ];
+
+  final String id;
+  final String body;
+  final int everySeconds;
+  final int daily;
+  final List<Target> targets;
+
+  int count(TargetState s) => targets.where((t) => t.state == s).length;
 }

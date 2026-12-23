@@ -22,6 +22,9 @@ class Chat {
       },
       time = _time(m['t']),
       unread = (m['unread'] as num?)?.toInt() ?? 0,
+      replied =
+          m['replied'] == true ||
+          (m['last'] as Map<String, dynamic>?)?['fromMe'] == true,
       preview = switch (m['last']) {
         final Map<String, dynamic> l =>
           '${l['fromMe'] == true ? 'انت: ' : ''}'
@@ -37,6 +40,9 @@ class Chat {
   final String? username;
   final DateTime time;
   final int unread;
+
+  /// Whether a message of ours was seen in it.
+  final bool replied;
   final String? preview;
 }
 
@@ -112,7 +118,9 @@ abstract class ChatSession extends ChangeNotifier {
     required String mime,
     required Uint8List bytes,
   });
-  Future<Uint8List> image(Message message);
+
+  /// The picture or voice note in a message.
+  Future<Uint8List> media(Message message);
   Future<void> retry();
 
   void setStatus(LinkStatus value, [String? message]) {
@@ -124,8 +132,9 @@ abstract class ChatSession extends ChangeNotifier {
 
 /// Something that went wrong and can be said to the user as it is.
 class ChatFailure implements Exception {
-  const ChatFailure(this.message, {this.elsewhere = false});
+  const ChatFailure(this.message, {this.code, this.elsewhere = false});
   final String message;
+  final String? code;
 
   /// Refused here, though the same reply can go out from Meta's own inbox.
   final bool elsewhere;

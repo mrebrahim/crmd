@@ -127,6 +127,18 @@ class _ContactPageState extends State<ContactPage> {
                     ),
                   ),
                 PopupMenuItem(
+                  value: () => attempt(
+                    context,
+                    () =>
+                        crm.saveContact(c.id, {'no_broadcast': !c.noBroadcast}),
+                  ),
+                  child: Text(
+                    c.noBroadcast
+                        ? 'رجّعه للرسايل الجماعية'
+                        : 'من غير رسايل جماعية',
+                  ),
+                ),
+                PopupMenuItem(
                   value: () => _delete(c),
                   child: const Text('امسح'),
                 ),

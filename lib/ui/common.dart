@@ -17,7 +17,7 @@ void toast(BuildContext context, String message) =>
       ..showSnackBar(SnackBar(content: Text(message)));
 
 String errorText(Object error) => switch (error) {
-  LaunchFailure(:final message) => message,
+  LaunchFailure(:final message) || ChatFailure(:final message) => message,
   PostgrestException(code: '23505') => 'الرقم ده متسجل قبل كده',
   AuthException(:final message) => message,
   _ => 'محصلش حفظ. اتأكد من النت وجرب تاني',

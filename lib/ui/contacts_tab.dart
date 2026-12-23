@@ -24,6 +24,61 @@ class _ContactsTabState extends State<ContactsTab> {
   String? _accountId;
   Channel? _channel;
 
+  /// Null shows both those already talked to and those who are not.
+  bool? _contacted;
+  bool _unread = false;
+
+  /// The filters that are needed less often.
+  Future<void> _more(Crm crm, List<Contact> all) => showSheet<void>(
+    context,
+    StatefulBuilder(
+      builder: (context, redraw) {
+        void set(VoidCallback change) {
+          setState(change);
+          redraw(() {});
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionTitle('جاي منين'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final ch in Channel.values)
+                  if (all.any((c) => Channel.of(c).contains(ch)))
+                    FilterChip(
+                      label: Text(ch.type.label),
+                      avatar: Icon(ch.type.icon, color: ch.color),
+                      selected: _channel == ch,
+                      showCheckmark: false,
+                      onSelected: (on) => set(() => _channel = on ? ch : null),
+                    ),
+              ],
+            ),
+            if (crm.accounts.isNotEmpty) ...[
+              const SectionTitle('الأكونت'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final a in crm.accounts)
+                    FilterChip(
+                      label: Text(a.name),
+                      avatar: CircleAvatar(backgroundColor: a.color, radius: 6),
+                      selected: _accountId == a.id,
+                      showCheckmark: false,
+                      onSelected: (on) =>
+                          set(() => _accountId = on ? a.id : null),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        );
+      },
+    ),
+  );
+
   bool _matches(Contact c) {
     if (_status == null ? c.status == Status.ignored : c.status != _status) {
       return false;
@@ -57,12 +112,22 @@ class _ContactsTabState extends State<ContactsTab> {
   }
 
   Widget _list(Crm crm, WhatsAppHub hub, MetaHub meta, List<Contact> all) {
-    // Whoever wrote or was talked to last comes first.
-    final shown = [
+    final matching = [
       for (final c in all)
         if (_matches(c))
           (contact: c, chat: chatsWith(hub, meta, c).firstOrNull?.chat),
     ];
+    bool unread(({Chat? chat, Contact contact}) x) => (x.chat?.unread ?? 0) > 0;
+    // Each number is what tapping it would show next to the other choice.
+    int contacted(bool yes) => matching
+        .where((x) => x.contact.contacted == yes && (!_unread || unread(x)))
+        .length;
+    bool state(({Chat? chat, Contact contact}) x) =>
+        _contacted == null || x.contact.contacted == _contacted;
+    final shown = matching
+        .where((x) => state(x) && (!_unread || unread(x)))
+        .toList();
+    // Whoever wrote or was talked to last comes first.
     DateTime at(({Chat? chat, Contact contact}) x) => [
       x.contact.createdAt,
       ?x.contact.lastContactAt,
@@ -76,59 +141,65 @@ class _ContactsTabState extends State<ContactsTab> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
           child: TextField(
             onChanged: (v) => setState(() => _query = v),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
               hintText: 'اسم أو رقم أو شغل',
               isDense: true,
+              suffixIcon: IconButton(
+                tooltip: 'القناة والأكونت',
+                icon: Badge(
+                  isLabelVisible: _channel != null || _accountId != null,
+                  child: const Icon(Icons.tune),
+                ),
+                onPressed: () => _more(crm, all),
+              ),
             ),
           ),
         ),
-        SizedBox(
-          height: 48,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              for (final ch in Channel.values)
-                if (all.any((c) => Channel.of(c).contains(ch)))
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: FilterChip(
-                      label: Text(ch.type.label),
-                      avatar: Icon(ch.type.icon, color: ch.color),
-                      selected: _channel == ch,
-                      showCheckmark: false,
-                      onSelected: (on) =>
-                          setState(() => _channel = on ? ch : null),
-                    ),
-                  ),
-              for (final s in Status.values)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: FilterChip(
-                    label: Text(
-                      '${s.label} ${all.where((c) => c.status == s).length}',
-                    ),
-                    selected: _status == s,
+        // The ones used all day: always in sight, never scrolled away.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final (yes, label) in const [
+                  (false, 'لسه متواصلتش'),
+                  (true, 'اتواصلت'),
+                ])
+                  FilterChip(
+                    label: Text('$label ${contacted(yes)}'),
+                    selected: _contacted == yes,
                     showCheckmark: false,
-                    onSelected: (on) => setState(() => _status = on ? s : null),
-                  ),
-                ),
-              for (final a in crm.accounts)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: FilterChip(
-                    label: Text(a.name),
-                    avatar: CircleAvatar(backgroundColor: a.color, radius: 6),
-                    selected: _accountId == a.id,
-                    showCheckmark: false,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 2),
                     onSelected: (on) =>
-                        setState(() => _accountId = on ? a.id : null),
+                        setState(() => _contacted = on ? yes : null),
                   ),
+                FilterChip(
+                  label: Text(
+                    'مش مقروء ${matching.where((x) => state(x) && unread(x)).length}',
+                  ),
+                  selected: _unread,
+                  showCheckmark: false,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                  onSelected: (on) => setState(() => _unread = on),
                 ),
-            ],
+              ],
+            ),
           ),
         ),
+        _chips([
+          for (final s in Status.values)
+            FilterChip(
+              label: Text(
+                '${s.label} ${all.where((c) => c.status == s).length}',
+              ),
+              selected: _status == s,
+              showCheckmark: false,
+              onSelected: (on) => setState(() => _status = on ? s : null),
+            ),
+        ]),
         Expanded(
           child: shown.isEmpty
               ? ListView(
@@ -157,6 +228,18 @@ class _ContactsTabState extends State<ContactsTab> {
     );
   }
 }
+
+/// One line of filters that scrolls sideways.
+Widget _chips(List<Widget> chips) => SizedBox(
+  height: 48,
+  child: ListView.separated(
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    itemCount: chips.length,
+    separatorBuilder: (_, _) => const SizedBox(width: 8),
+    itemBuilder: (_, i) => Center(child: chips[i]),
+  ),
+);
 
 class _ContactCard extends StatelessWidget {
   const _ContactCard(this.contact, this.chat, {super.key});

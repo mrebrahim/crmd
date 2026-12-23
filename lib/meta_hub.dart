@@ -156,7 +156,7 @@ class MetaSession extends ChatSession {
   }
 
   @override
-  Future<Uint8List> image(Message message) async {
+  Future<Uint8List> media(Message message) async {
     final uri = Uri.parse(message.url!);
     final data = await NetworkAssetBundle(uri).load(uri.toString());
     return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
