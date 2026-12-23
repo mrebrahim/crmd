@@ -104,7 +104,7 @@ class FakeCache implements ChatCache {
   @override
   Future<bool> prepared() async => all;
   @override
-  Future<void> markPrepared() async => all = true;
+  Future<void> markPrepared([bool done = true]) async => all = done;
 }
 
 class FakeVideo extends VideoPlayerPlatform with MockPlatformInterfaceMixin {
@@ -1445,11 +1445,46 @@ void main() {
     await t.pump();
     expect(find.byType(LoadingPage), findsOneWidget);
     expect((got().last as Map)['gentle'], false);
-    session.receive('{"type":"prepared","missing":3}');
+    session.receive(
+      '{"type":"prepare","stage":"transfer","total":9,"done":0,"percent":40}',
+    );
+    await t.pump();
+    expect(find.text('موبايلك بينقل الرسايل: 40%'), findsOneWidget);
+    // Stuck: the app opens by itself.
+    for (var i = 0; i < 23; i++) {
+      await t.pump(const Duration(seconds: 5));
+    }
+    expect(find.byType(LoadingPage), findsNothing);
+    expect(find.byType(LoadingBar), findsOneWidget);
+    session.receive(
+      '{"type":"prepared","missing":3,"total":290,"partial":false,"note":"n"}',
+    );
     await t.pumpAndSettle();
     expect(find.byType(LoadingPage), findsNothing);
     expect(find.byType(LoadingBar), findsNothing);
     expect(cache.all, isTrue);
+
+    // Names without messages: the way out is offered, and customers stay.
+    session.receive(
+      '{"type":"prepared","missing":277,"total":290,"partial":false,'
+      '"note":"13/290 d20 h-"}',
+    );
+    await t.pumpAndSettle();
+    expect(find.text('شاتات كتير رسايلها ناقصة'), findsOneWidget);
+    await t.tap(find.text('الحل'));
+    await t.pumpAndSettle();
+    expect(find.text('277 شات من غير رسايل'), findsOneWidget);
+    expect(find.text('13/290 d20 h-'), findsOneWidget);
+    await t.tap(find.text('اربط من جديد'));
+    await t.pump();
+    expect(asked.last, startsWith('relink'));
+    expect(find.byType(LackingPage), findsNothing);
+    session.receive('{"linked":false}');
+    session.receive('{"type":"logout"}');
+    await t.pump(const Duration(seconds: 13));
+    expect(cache.all, isFalse);
+    expect(cache.kept, isNotEmpty);
+    expect(session.status, LinkStatus.needsLink);
   });
 
   testWidgets('chats of rated customers are got before all others', (t) async {

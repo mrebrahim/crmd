@@ -89,6 +89,12 @@ class _HomePageState extends State<HomePage> {
       builder: (context, _) =>
           crm.loaded && hub.loadingAll.isNotEmpty && !hub.skipped
           ? LoadingPage(hub)
+          : crm.loaded && hub.lacking != null && !hub.skipped
+          ? LackingPage(
+              hub,
+              hub.lacking!,
+              onRelink: () => setState(() => _tab = _whatsApp),
+            )
           : _home(context, crm, hub),
     );
   }
@@ -138,7 +144,9 @@ class _HomePageState extends State<HomePage> {
         ),
         body: Column(
           children: [
-            if (crm.loaded && hub.loadingAll.isNotEmpty) LoadingBar(hub),
+            if (crm.loaded &&
+                (hub.loadingAll.isNotEmpty || hub.lacking != null))
+              LoadingBar(hub),
             Expanded(
               child: !crm.loaded
                   ? Center(

@@ -45,12 +45,32 @@ class WaSession extends ChatSession {
   bool online = true;
 
   /// Whether all its chats were got once. Until then the app shows how far
-  /// that is: [done] of [total], and [atPhone] while waiting for the phone.
+  /// that is: [done] of [total], and before that how much of its messages the
+  /// phone has handed over, in [percent].
   bool prepared = true;
   bool linkedBefore = false;
   int total = 0;
   int done = 0;
-  bool atPhone = false;
+  int? percent;
+
+  /// Most chats came without their messages; linking again is what helps.
+  /// [report] says how it went, for a screenshot.
+  bool lacking = false;
+  int missing = 0;
+  String report = '';
+  void accept() {
+    lacking = false;
+    notifyListeners();
+  }
+
+  bool _relinking = false;
+
+  /// Unlinks this WhatsApp, to be linked anew. What was kept stays.
+  Future<void> relink() async {
+    _relinking = true;
+    lacking = false;
+    await _ask('relink', {});
+  }
 
   /// Something to wait for, with a page that can bring it.
   bool get loadingAll =>
@@ -118,18 +138,28 @@ class WaSession extends ChatSession {
       case 'prepare':
         total = (m['total'] as num).toInt();
         done = (m['done'] as num).toInt();
-        atPhone = m['stage'] == 'phone';
+        percent = m['stage'] == 'transfer'
+            ? (m['percent'] as num).toInt()
+            : null;
       case 'prepared':
         prepared = true;
+        percent = null;
+        missing = (m['missing'] as num).toInt();
+        final all = (m['total'] as num).toInt();
+        report = m['note'] as String;
+        lacking = m['partial'] != true && all >= 10 && missing * 2 > all;
         cache?.markPrepared().ignore();
       case 'logout':
         status = LinkStatus.needsLink;
         prepared = cache == null;
         linkedBefore = false;
         total = done = 0;
+        percent = null;
+        lacking = false;
         chats.clear();
         history.clear();
-        cache?.clear().ignore();
+        (_relinking ? cache?.markPrepared(false) : cache?.clear())?.ignore();
+        _relinking = false;
       case 'chats':
         final changed = [
           for (final c in m['chats'] as List)
@@ -552,6 +582,17 @@ class WhatsAppHub extends ChangeNotifier {
       if (s.loadingAll) s,
   ];
 
+  /// Those whose chats came without their messages.
+  WaSession? get lacking => sessions.where((s) => s.lacking).firstOrNull;
+
+  Future<void> relink(WaSession s) async {
+    await s.relink();
+    // The page goes to its linking screen by itself, unless it is stuck.
+    Timer(const Duration(seconds: 12), () {
+      if (_sessions.containsValue(s) && s.page.linked != false) reload(s);
+    });
+  }
+
   void _prepare(WaSession s, [List<String> first = const []]) => s
       .prepare(first, gently: _skipped)
       .catchError((Object e) => debugPrint('Prepare: $e'))
@@ -630,6 +671,8 @@ class WhatsAppHub extends ChangeNotifier {
   Future<void> _revive(WaSession s) async {
     final last = _revived[s];
     if (last != null && DateTime.now().difference(last).inMinutes < 3) return;
+    // Starting over would cut the transfer from the phone short.
+    if (s.percent != null) return;
     if (s.silences < 2 && await s.alive()) return;
     if (s.status != LinkStatus.ready || !_sessions.containsValue(s)) return;
     _revived[s] = DateTime.now();

@@ -67,9 +67,14 @@ class ChatCache {
   /// Whether all chats were got once, after linking.
   Future<bool> prepared() async => (await _mark).exists();
 
-  Future<void> markPrepared() async {
+  Future<void> markPrepared([bool done = true]) async {
     try {
-      await (await _mark).create(recursive: true);
+      final mark = await _mark;
+      if (done) {
+        await mark.create(recursive: true);
+      } else if (await mark.exists()) {
+        await mark.delete();
+      }
     } catch (e) {
       debugPrint('Cache: $e');
     }

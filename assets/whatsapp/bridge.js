@@ -341,6 +341,8 @@
   let answer = '';
   let listening = false;
   async function askPhone(c) {
+    // It is sending already.
+    if (transferring()) return;
     const need = (name) => attempt(() => window.require(name));
     if (!listening) {
       listening = true;
@@ -371,6 +373,14 @@
 
   // Gets every chat once, right after linking, while the app shows how far it
   // is. [gentle] once the user went on to work in the app.
+  // The first transfer, in which the phone hands over its messages.
+  const transfer = () => attempt(() => WPP.whatsapp.functions.getHistorySyncProgress()) || {};
+  const transferring = () => transfer().inProgress === true;
+  const transferNote = () => {
+    const t = transfer();
+    return `h${t.realProgress == null ? '-' : t.realProgress}${t.inProgress ? 'i' : ''}${t.incomplete ? 'x' : ''}`;
+  };
+
   let preparing = false;
   let gentle = false;
   let progress = null;
@@ -388,7 +398,7 @@
     const tell = (stage) => {
       const chats = all();
       const done = chats.filter((id) => got.has(id) || (stage === 'read' && empty.has(id))).length;
-      progress = { type: 'prepare', stage, total: chats.length, done, missing: empty.size };
+      progress = { type: 'prepare', stage, total: chats.length, done, percent: transfer().realProgress || 0 };
       post(progress);
     };
     const one = async (id) => {
@@ -402,10 +412,10 @@
         empty.delete(id);
       } else empty.add(id);
     };
-    const read = async () => {
+    const read = async (until = Infinity) => {
       const left = all().filter((id) => !got.has(id) && !empty.has(id));
       const worker = async (n) => {
-        while (left.length && !(gentle && n)) {
+        while (left.length && !(gentle && n) && Date.now() < until) {
           await free();
           const id = left.shift();
           if (!id) return;
@@ -420,32 +430,62 @@
       };
       await Promise.all([0, 1, 2].map(worker));
     };
+    let told = false;
+    const open = async (partial) => {
+      const here = await soon(stored, 8000);
+      const chats = all();
+      const missing = chats.filter((id) => !got.has(id)).length;
+      told = true;
+      progress = null;
+      post({
+        type: 'prepared', missing, total: chats.length, partial,
+        note: `${chats.length - missing}/${chats.length} d${here ? here.size : '-'} ${transferNote()}`,
+      });
+      // The rest comes while the user works.
+      gentle = true;
+    };
     try {
+      // The page is left alone while the phone hands over its messages:
+      // reading in the middle of it can cut it short.
+      let last = '';
+      let moved = Date.now();
+      while (transferring() && Date.now() - moved < 90000) {
+        const now = `${transferNote()} ${all().length}`;
+        if (now !== last) { last = now; moved = Date.now(); }
+        tell('transfer');
+        await pause(1000);
+      }
+      const until = Date.now() + 180000;
       tell('read');
-      await read();
+      await read(until);
+      const partial = Date.now() >= until;
+      await open(partial);
+      if (partial) await read();
       // The phone is asked for the ones that matter most, not for hundreds.
       const asks = [...empty].slice(0, 60);
+      const tried = new Map();
       let gain = Date.now();
       let count = got.size;
-      while (empty.size && Date.now() - gain < 45000) {
+      while (empty.size && Date.now() - gain < 60000) {
         await free();
         const c = asks.length ? await find(asks.shift()) : null;
-        if (c) askPhone(c).catch(() => {});
-        await pause(asks.length ? (gentle ? 4000 : 1500) : 5000);
-        // The first transfer may still be bringing chats.
+        if (c && !transferring()) askPhone(c).catch(() => {});
+        await pause(5000);
         await read();
         const here = await soon(stored, 8000);
-        for (const id of [...empty]) {
-          if (here && !here.has(id) && !attempt(() => WPP.chat.get(id).msgs.getModelsArray().length)) continue;
+        for (const id of here ? [...empty] : []) {
+          // Only those that got something since the last look.
+          const n = (here.get(id) || []).length;
+          if (n === (tried.get(id) || 0)) continue;
+          tried.set(id, n);
+          await free();
           await one(id).catch(() => {});
         }
-        tell('phone');
         if (got.size > count || asks.length) { count = got.size; gain = Date.now(); }
       }
     } catch (e) { post({ type: 'error', message: String(e) }); }
+    if (!told) await open(true);
     preparing = false;
-    progress = null;
-    post({ type: 'prepared', missing: empty.size });
     findNames();
   }
   const shows = new Map();
@@ -604,6 +644,7 @@
       return listOf(raw);
     },
     async ping() { return true; },
+    async relink() { WPP.conn.logout().catch(() => {}); },
     async prepare({ first, have, gentle: slowly }) {
       gentle = !!slowly;
       if (!preparing) prepareAll(first, have);

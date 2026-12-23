@@ -106,6 +106,31 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
     );
   }
 
+  Future<void> _relink(WhatsAppHub hub, WaSession session) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تربط الواتساب من جديد؟'),
+        content: const Text(
+          'هيتفك الربط الحالي وتربط تاني من هنا. عملاءك وتقييماتهم مش '
+          'هيتمسحوا. سيب التطبيق مفتوح بعد الربط لحد ما النقل يخلص.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('اربط من جديد'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    await attempt(context, () => hub.relink(session));
+  }
+
   Widget _body(WhatsAppHub hub, WaSession session) {
     final web = session.web;
     if (session.status == LinkStatus.failed) {
@@ -134,6 +159,10 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
                 FilledButton(
                   onPressed: widget.onShowContacts,
                   child: const Text('افتح العملاء'),
+                ),
+                TextButton(
+                  onPressed: () => _relink(hub, session),
+                  child: const Text('شاتات ناقصة؟ اربط من جديد'),
                 ),
                 TextButton(
                   onPressed: () => setState(() => _showPage = true),
