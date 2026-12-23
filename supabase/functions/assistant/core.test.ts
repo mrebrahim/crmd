@@ -193,3 +193,18 @@ test("finding customers: each once, and only those asked about", async () => {
   answer(says("sorry"));
   await assert.rejects(ai.find(new ai.Key("K"), "x", people), { code: "again" });
 });
+
+test("sorting customers: one group each, none that is empty", async () => {
+  const p = (n: number) => ({ n, sure: true, why: "x" });
+  answer(says(JSON.stringify({ groups: [
+    { name: " دكاترة ", people: [p(1), p(1)] }, { name: "مدرسين", people: [p(1), p(2)] },
+    { name: "عقارات", people: [p(9)] }, { name: "", people: [p(3)] },
+  ] })));
+  const people = [1, 2, 3].map((n) => ({ n, text: "الاسم: س" }));
+  assert.deepEqual(await ai.sort(new ai.Key("K"), about, ["دكاترة"], people), [
+    { name: "دكاترة", people: [p(1)] }, { name: "مدرسين", people: [p(2)] },
+  ]);
+  assert.match(calls[0].body.contents[0].parts[0].text, /عقارات[\s\S]*<have>\nدكاترة/);
+  answer(says("sorry"));
+  await assert.rejects(ai.sort(new ai.Key("K"), null, [], people), { code: "again" });
+});

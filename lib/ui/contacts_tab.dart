@@ -226,7 +226,20 @@ class _ContactsTabState extends State<ContactsTab> {
               ),
             ),
           ),
-        FinderBar(_finder, searching: _query.trim().length > 2),
+        FinderBar(
+          _finder,
+          searching: _query.trim().length > 2,
+          // All of them, whatever was looked at before.
+          onSection: () => setState(() {
+            _search.clear();
+            _query = '';
+            _status = null;
+            _accountId = null;
+            _channel = null;
+            _contacted = null;
+            _unread = false;
+          }),
+        ),
         // The ones used all day: always in sight, never scrolled away.
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

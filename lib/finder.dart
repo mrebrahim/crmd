@@ -92,6 +92,41 @@ class Finder extends ChangeNotifier {
   final filters = <SmartFilter>[];
   SmartFilter? active;
 
+  /// The kinds of customers the assistant came upon, and how much was known of
+  /// each customer when they were put in one or in none.
+  final _sections = <SmartFilter>[];
+  final _sorted = <String, int>{};
+
+  /// The largest first.
+  List<SmartFilter> get sections =>
+      _sections.where((s) => people(s).isNotEmpty).toList()
+        ..sort((a, b) => people(b).length.compareTo(people(a).length));
+  bool get isSorted => _sorted.isNotEmpty;
+
+  /// The customers of a filter or a section, as they are now.
+  List<Contact> people(SmartFilter f) => [
+    for (final id in f.found.keys)
+      if (crm.contact(id) case final c? when c.status != Status.ignored) c,
+  ];
+
+  /// Those the assistant has not sorted yet.
+  int get unsorted => crm.contacts
+      .where((c) => c.status != Status.ignored && !_sorted.containsKey(c.id))
+      .length;
+
+  /// Those it could not tell anything of.
+  int get unclear {
+    final placed = {for (final s in _sections) ...s.found.keys};
+    return crm.contacts
+        .where(
+          (c) =>
+              c.status != Status.ignored &&
+              _sorted.containsKey(c.id) &&
+              !placed.contains(c.id),
+        )
+        .length;
+  }
+
   /// What is going on, null when nothing is.
   String? step;
 
@@ -114,6 +149,13 @@ class Finder extends ChangeNotifier {
         for (final f in kept['filters'] as List)
           SmartFilter.fromMap(f as Map<String, dynamic>),
       ]);
+      if (kept['sections'] case final Map s) {
+        _sorted.addAll((s['seen'] as Map).cast<String, int>());
+        _sections.addAll([
+          for (final f in s['groups'] as List)
+            SmartFilter.fromMap(f as Map<String, dynamic>),
+        ]);
+      }
       _profiles.addAll((kept['profiles'] as Map).cast<String, String>());
       _tell();
     } catch (e) {
@@ -127,7 +169,8 @@ class Finder extends ChangeNotifier {
     final ids = {for (final c in crm.contacts) c.id};
     if (crm.loaded) {
       _profiles.removeWhere((id, _) => !chats.contains(id));
-      for (final f in filters) {
+      _sorted.removeWhere((id, _) => !ids.contains(id));
+      for (final f in [...filters, ..._sections]) {
         f.seen.removeWhere((id, _) => !ids.contains(id));
         f.found.removeWhere((id, _) => !ids.contains(id));
       }
@@ -137,6 +180,10 @@ class Finder extends ChangeNotifier {
         for (final f in filters) {...f.map},
       ],
       'profiles': {..._profiles},
+      'sections': {
+        'seen': _sorted,
+        'groups': [for (final s in _sections) s.map],
+      },
     };
     // As it is now: it may change before it is written.
     final text = jsonDecode(jsonEncode(all)) as Map<String, dynamic>;
@@ -154,6 +201,8 @@ class Finder extends ChangeNotifier {
     stop();
     active = null;
     filters.clear();
+    _sections.clear();
+    _sorted.clear();
     _profiles.clear();
     _words.clear();
     _indexed = null;
@@ -167,6 +216,8 @@ class Finder extends ChangeNotifier {
     active = f;
     _tell();
   }
+
+  bool isSection(SmartFilter f) => _sections.contains(f);
 
   void remove(SmartFilter f) {
     if (active == f) {
@@ -298,32 +349,101 @@ class Finder extends ChangeNotifier {
     _tell();
   }
 
-  Future<void> _go(SmartFilter f, int round, Iterable<Contact> among) async {
+  /// Sorts the customers into kinds. Those sorted before stay where they are,
+  /// unless much more is known of them, or [anew].
+  Future<void> sort({bool anew = false}) async {
+    if (step != null) return;
+    final round = ++_round;
+    step = 'بجهّز بيانات العملاء';
+    _tell();
+    await load();
+    if (round != _round) return;
+    if (anew) {
+      if (_sections.contains(active)) active = null;
+      _sections.clear();
+      _sorted.clear();
+    }
+    try {
+      await _sort(round, crm.contacts);
+    } finally {
+      _end(round);
+    }
+  }
+
+  Future<void> _sort(int round, Iterable<Contact> among) =>
+      _each(round, among, _sorted, 'بقسّم العملاء', (some, texts) async {
+        final groups = await crm.assistant.sort([
+          for (final s in _sections) s.ask,
+        ], texts);
+        return () {
+          for (final s in _sections) {
+            for (final c in some) {
+              s.found.remove(c.id);
+            }
+          }
+          for (final g in groups) {
+            var s = _sections
+                .where((s) => fold(s.ask) == fold(g.name))
+                .firstOrNull;
+            if (s == null) _sections.add(s = SmartFilter(g.name));
+            for (final x in g.people) {
+              s.found[some[x.n].id] = (sure: x.sure, why: x.why);
+            }
+          }
+        };
+      });
+
+  Future<void> _go(SmartFilter f, int round, Iterable<Contact> among) =>
+      _each(round, among, f.seen, 'بدوّر على "${f.ask}"', (some, texts) async {
+        final found = await crm.assistant.find(f.ask, texts);
+        return () {
+          for (final c in some) {
+            f.found.remove(c.id);
+          }
+          for (final x in found) {
+            f.found[some[x.n].id] = (sure: x.sure, why: x.why);
+          }
+        };
+      });
+
+  /// Goes through those of [among] that [seen] does not cover, some at a time.
+  /// What [ask] returns puts its answer in place, unless it came too late.
+  Future<void> _each(
+    int round,
+    Iterable<Contact> among,
+    Map<String, int> seen,
+    String doing,
+    Future<void Function()> Function(List<Contact> some, List<String> texts)
+    ask,
+  ) async {
     final people = <(Contact, String)>[];
     for (final c in among.toList()) {
       if (c.status == Status.ignored) continue;
       final text = await _describe(c);
-      final before = f.seen[c.id];
-      if (text.isEmpty) continue;
+      final before = seen[c.id];
+      if (round != _round) return;
+      if (text.isEmpty) {
+        // Nothing to go by yet; it counts as looked at.
+        seen[c.id] ??= 0;
+        continue;
+      }
       if (before != null && text.length < before * 1.5 + 40) continue;
       people.add((c, text));
     }
     people.sort((a, b) => b.$1.createdAt.compareTo(a.$1.createdAt));
     final all = people.take(_most).toList();
     for (var i = 0; i < all.length && round == _round; i += _atOnce) {
-      step = 'بدوّر على "${f.ask}": $i من ${all.length}';
+      step = '$doing: $i من ${all.length}';
       _tell();
       final some = all.skip(i).take(_atOnce).toList();
-      final found = await crm.assistant.find(f.ask, [
-        for (final (_, text) in some) text,
-      ]);
+      final put = await ask(
+        [for (final (c, _) in some) c],
+        [for (final (_, text) in some) text],
+      );
       if (round != _round) return;
+      put();
       for (final (c, text) in some) {
-        f.seen[c.id] = text.length;
-        f.found.remove(c.id);
-      }
-      for (final x in found) {
-        f.found[some[x.n].$1.id] = (sure: x.sure, why: x.why);
+        seen[c.id] = text.length;
       }
       _save();
       _tell();
@@ -332,12 +452,18 @@ class Finder extends ChangeNotifier {
 
   /// Customers whose profile nobody read yet, on a WhatsApp that is open.
   /// Those the filter found already do not need it.
-  List<Contact> get unread => [
+  List<Contact> get unread =>
+      _unread(_sections.contains(active) ? _sections : [?active]);
+
+  /// The same for the sections.
+  List<Contact> get unreadUnclear => _unread(_sections);
+
+  List<Contact> _unread(List<SmartFilter> among) => [
     for (final c in crm.contacts)
       if (c.status != Status.ignored &&
           c.waId != null &&
           !_profiles.containsKey(c.waId) &&
-          (active == null || !(active!.found[c.id]?.sure ?? false)))
+          !(among.any((f) => f.found[c.id]?.sure ?? false)))
         if (hub.chatWith(c)?.session case final s?
             when s.status == LinkStatus.ready)
           c,
@@ -353,11 +479,14 @@ class Finder extends ChangeNotifier {
 
   /// Reads profiles, one at a time as a person would, then has the assistant
   /// look again at those that said something.
-  Future<void> readProfiles() async {
+  Future<void> readProfiles({bool sorting = false}) async {
     if (step != null) return;
+    final sections = sorting || _sections.contains(active);
     final round = ++_round;
     final f = active;
-    final all = unread.take(profilesAtOnce).toList();
+    final all = (sections ? unreadUnclear : unread)
+        .take(profilesAtOnce)
+        .toList();
     final told = <Contact>[];
     var failed = 0;
     try {
@@ -387,12 +516,13 @@ class Finder extends ChangeNotifier {
         await Future<void>.delayed(const Duration(milliseconds: 1200));
         if (round != _round) return;
       }
-      if (f == null || told.isEmpty) return;
+      if (told.isEmpty || !sections && f == null) return;
       // What is new is little text, yet it may say it all.
+      final seen = sections ? _sorted : f!.seen;
       for (final c in told) {
-        f.seen.remove(c.id);
+        seen.remove(c.id);
       }
-      await _go(f, round, told);
+      await (sections ? _sort(round, told) : _go(f!, round, told));
     } finally {
       _end(round);
     }

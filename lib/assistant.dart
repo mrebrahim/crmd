@@ -153,16 +153,38 @@ class Assistant extends ChangeNotifier {
     final answer = await api.assistant({
       'action': 'find',
       'ask': ask,
-      'people': [
-        for (final (i, text) in people.indexed) {'n': i, 'text': text},
-      ],
+      'people': _numbered(people),
+    });
+    return _those(answer['found'], people.length);
+  }
+
+  /// The kinds of customers [people] are, by their place in the list. [have]
+  /// are the kinds known from before.
+  Future<List<({String name, List<({int n, bool sure, String why})> people})>>
+  sort(List<String> have, List<String> people) async {
+    final answer = await api.assistant({
+      'action': 'sort',
+      'have': have,
+      'people': _numbered(people),
     });
     return [
-      for (final f in (answer['found'] as List).cast<Row>())
-        if (f['n'] case final int n when n >= 0 && n < people.length)
-          (n: n, sure: f['sure'] == true, why: f['why'] as String),
+      for (final g in (answer['groups'] as List).cast<Row>())
+        (name: g['name'] as String, people: _those(g['people'], people.length)),
     ];
   }
+
+  static List<Row> _numbered(List<String> people) => [
+    for (final (i, text) in people.indexed) {'n': i, 'text': text},
+  ];
+
+  static List<({int n, bool sure, String why})> _those(
+    Object? found,
+    int count,
+  ) => [
+    for (final f in (found as List).cast<Row>())
+      if (f['n'] case final int n when n >= 0 && n < count)
+        (n: n, sure: f['sure'] == true, why: f['why'] as String),
+  ];
 
   static List<Message> _newest(List<Message> all, int count) =>
       all.length > count ? all.sublist(all.length - count) : all;

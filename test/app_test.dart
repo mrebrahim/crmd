@@ -1500,6 +1500,71 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('the AI says which kinds of customers there are', (t) async {
+    finds.kept = null;
+    final session = await link(cache: FakeCache());
+    push(session, [
+      chat('1@lid', '201012345671', 'د. منى', 1700000004),
+      chat('2@lid', '201012345672', 'د. علي', 1700000003),
+      chat('3@lid', '201012345673', 'مستر سامي', 1700000002),
+      chat('4@lid', '201012345674', 'هدى', 1700000001),
+    ]);
+    final sent = <Map<String, dynamic>>[];
+    api.onAssistant = (body) async {
+      sent.add(body);
+      List<Object> named(String x) => [
+        for (final p in body['people'] as List)
+          if ((p['text'] as String).contains(x))
+            {'n': p['n'], 'sure': true, 'why': 'من الاسم'},
+      ];
+      return {
+        'groups': [
+          {'name': 'مدرسين', 'people': named('مستر')},
+          {'name': 'دكاترة وعيادات', 'people': named('د. ')},
+        ],
+      };
+    };
+    await start(t);
+    await t.tap(find.text('العملاء'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('أقسام عملائي'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('قسّم عملائي'));
+    await t.pumpAndSettle();
+    expect(sent.single['action'], 'sort');
+    expect(sent.single['people'], hasLength(4));
+    expect(find.text('مش واضح شغلهم إيه: 1'), findsOneWidget);
+    expect(find.textContaining('قسّم الجداد'), findsNothing);
+    // The largest first.
+    expect(
+      t.getTopLeft(find.text('دكاترة وعيادات')).dy,
+      lessThan(t.getTopLeft(find.text('مدرسين')).dy),
+    );
+    expect(find.text('لسه متواصلتش مع 2'), findsOneWidget);
+    // One who comes later is sorted alone, into what is there.
+    push(session, [chat('5@lid', '201012345675', 'د. ليلى', 1700000005)]);
+    await t.pumpAndSettle();
+    await t.tap(find.text('قسّم الجداد (1)'));
+    await t.pumpAndSettle();
+    expect(sent.last['people'], hasLength(1));
+    expect(sent.last['have'], contains('دكاترة وعيادات'));
+    // A tap shows its customers.
+    await t.tap(find.text('دكاترة وعيادات'));
+    await t.pumpAndSettle();
+    expect(find.text('دكاترة وعيادات 3'), findsOneWidget);
+    expect(find.text('د. ليلى'), findsOneWidget);
+    expect(find.text('د. منى'), findsOneWidget);
+    expect(find.text('مستر سامي'), findsNothing);
+    // Closing it keeps the sections.
+    await t.ensureVisible(find.byTooltip('اقفل القسم'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('اقفل القسم'));
+    await t.pumpAndSettle();
+    expect(find.text('مستر سامي'), findsOneWidget);
+    expect((finds.kept!['sections'] as Map)['groups'], hasLength(2));
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('a chat exported from WhatsApp joins the one here', (t) async {
     final cache = FakeCache();
     final session = await link(cache: cache);

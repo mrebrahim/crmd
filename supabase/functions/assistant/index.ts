@@ -114,6 +114,10 @@ async function settings(user: string, body: any) {
   return await state();
 }
 
+const customers = (body: any): ai.Person[] =>
+  (body.people as ai.Person[]).slice(0, 80)
+    .map((p) => ({ n: Number(p.n), text: String(p.text).slice(0, 1500) }));
+
 async function answer(user: string, key: ai.Key, body: any) {
   switch (body.action) {
     case "hear":
@@ -136,11 +140,20 @@ async function answer(user: string, key: ai.Key, body: any) {
         leads: await ai.leads(key, String(body.mime), String(body.data)),
       };
     case "find": {
-      const people = (body.people as ai.Person[]).slice(0, 80)
-        .map((p) => ({ n: Number(p.n), text: String(p.text).slice(0, 1500) }));
+      const people = customers(body);
       const ask = String(body.ask).trim().slice(0, 300);
       if (!ask || !people.length) throw new ai.AiError("other", "nothing to find");
       return { found: await ai.find(key, ask, people) };
+    }
+    case "sort": {
+      const people = customers(body);
+      if (!people.length) throw new ai.AiError("other", "nobody to sort");
+      const about = await must(
+        db.from("profiles").select("business,sector").eq("user_id", user)
+          .maybeSingle(),
+      ) as ai.Business;
+      const have = (body.have as unknown[]).slice(0, 60).map((x) => String(x).slice(0, 60));
+      return { groups: await ai.sort(key, about, have, people) };
     }
     case "suggest": {
       const { about, notes, questions } = await known(user);
