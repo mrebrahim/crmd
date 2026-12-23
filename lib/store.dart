@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
 import 'billing.dart';
 import 'assistant.dart';
 import 'chats.dart';
+import 'leads.dart';
 import 'models.dart';
 import 'reminders.dart';
 import 'text_utils.dart';
@@ -211,6 +214,63 @@ class Crm extends ChangeNotifier {
       };
       _changed();
     }
+  }
+
+  /// Whoever is in a picture or a PDF, for the user to check.
+  Future<List<Lead>> findLeads(String mime, Uint8List bytes) async {
+    final answer = await api.assistant({
+      'action': 'leads',
+      'mime': mime,
+      'data': base64Encode(bytes),
+    });
+    return [
+      for (final m in (answer['leads'] as List).cast<Row>())
+        Lead(
+          name: m['name'] as String,
+          phone: m['phone'] as String,
+          extra: {
+            for (final k in ['company', 'job', 'city', 'about'])
+              if (m[k] case final String v when v.isNotEmpty) k: v,
+          },
+        )..unclear = m['sure'] != true,
+    ];
+  }
+
+  /// Returns how many were new; a number that is already here stays as it is.
+  Future<int> addLeads(
+    List<Lead> leads, {
+    String? accountId,
+    String? source,
+  }) async {
+    var count = 0;
+    await _inTurn(() async {
+      // Another phone may have added some of them meanwhile.
+      await _load();
+      final numbers = {for (final c in _contacts.values) ?c.phone};
+      final fresh = <Row>[
+        for (final l in leads)
+          if (l.phone case final phone? when numbers.add(phone))
+            {
+              'name': l.name.isEmpty ? localPhone(phone) : l.name,
+              'phone': phone,
+              for (final k in ['company', 'job', 'email', 'city', 'address'])
+                k: l.extra[k],
+              'about': switch ([
+                ?l.extra['about'],
+                for (final p in l.others) 'رقم تاني: ${localPhone(p)}',
+              ].join('\n')) {
+                '' => null,
+                final about => about,
+              },
+              'account_id': accountId,
+              'source': source,
+              'status': Status.lead.name,
+            },
+      ];
+      await _addAll(fresh);
+      count = fresh.length;
+    });
+    return count;
   }
 
   /// The same for the chats of a Page.

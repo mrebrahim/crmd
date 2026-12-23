@@ -13,6 +13,7 @@ import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/store.dart';
+import 'package:sales_crm/ui/import_page.dart';
 import 'package:sales_crm/wa_hub.dart';
 
 import 'fake_api.dart';
@@ -42,6 +43,19 @@ class FakeReminders extends Reminders {
   Future<void> askPermission() async {}
   @override
   Future<void> sync(List<FollowUp> f, Map<String, Contact> c) async {}
+}
+
+class FakePicker extends Picker {
+  FakePicker(String name, List<int> bytes)
+    : _files = [(name: name, bytes: Uint8List.fromList(bytes))];
+  final List<Picked> _files;
+
+  @override
+  Future<List<Picked>> camera() async => _files;
+  @override
+  Future<List<Picked>> file() async => _files;
+  @override
+  Future<List<Picked>> lost() async => [];
 }
 
 void main() {
@@ -93,6 +107,95 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  Future<void> openPicker(WidgetTester t, Picker picker) async {
+    final context = t.element(find.byType(NavigationBar));
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => ImportPage(picker: picker)),
+    ).ignore();
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('a photo becomes leads once the doubtful ones are checked', (
+    t,
+  ) async {
+    await customer();
+    api.onAssistant = (body) async {
+      expect(body['action'], 'leads');
+      expect(body['mime'], 'image/png');
+      Map<String, dynamic> lead(String name, String phone, bool sure) => {
+        'name': name,
+        'phone': phone,
+        'company': '',
+        'job': '',
+        'city': '',
+        'about': '',
+        'sure': sure,
+      };
+      return {
+        'leads': [
+          lead('أحمد تاني', '01012345678', true),
+          lead('منى', '٠١١١٢٣٤٥٦٧٨', true),
+          lead('منى مكررة', '01112345678', true),
+          lead('سارة', '0122345678', true),
+          lead('', '01512345678', false),
+        ],
+      };
+    };
+    await start(t);
+    await t.tap(find.byTooltip('عملاء من صورة أو ملف'));
+    await t.pumpAndSettle();
+    expect(find.text('صوّر دلوقتي'), findsOneWidget);
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+
+    await openPicker(
+      t,
+      FakePicker('a.png', [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+    );
+    await t.tap(find.text('صوّر دلوقتي'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('متسجل قبل كده: أحمد'), findsOneWidget);
+    expect(find.textContaining('متكرر'), findsOneWidget);
+    expect(find.textContaining('فيه 2 محتاجين مراجعة'), findsOneWidget);
+    expect(find.text('ضيف كـ Lead (1)'), findsOneWidget);
+
+    await t.tap(find.text('سارة'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'الرقم'), '01223456789');
+    await t.pumpAndSettle();
+    await t.tap(find.text('تمام'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ضيف كـ Lead (2)'));
+    await t.pumpAndSettle();
+    expect(crm.contacts.length, 3);
+    expect(crm.byPhone('201223456789')!.status, Status.lead);
+    expect(crm.byPhone('201112345678')!.name, 'منى');
+  });
+
+  testWidgets('a CSV file is read without the AI, and columns can change', (
+    t,
+  ) async {
+    await start(t);
+    await openPicker(
+      t,
+      FakePicker(
+        'a.csv',
+        utf8.encode('الاسم,المندوب,موبايل\nمنى,حسن,01112345678\n'),
+      ),
+    );
+    await t.tap(find.text('ملف Excel أو CSV'));
+    await t.pumpAndSettle();
+    expect(find.text('منى'), findsOneWidget);
+    await t.tap(find.text('الاسم').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('المندوب').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('ضيف كـ Lead (1)'));
+    await t.pumpAndSettle();
+    expect(crm.contacts.single.name, 'حسن');
+  });
 
   testWidgets('add a customer, call, comment, status and next call', (t) async {
     await start(t);

@@ -7,6 +7,7 @@ import 'broadcast_page.dart';
 import 'common.dart';
 import 'contact_form.dart';
 import 'contacts_tab.dart';
+import 'import_page.dart';
 import 'onboarding.dart';
 import 'templates.dart';
 import 'today_tab.dart';
@@ -89,6 +90,12 @@ class _HomePageState extends State<HomePage> {
         appBar: AppBar(
           title: Text(const ['النهارده', 'العملاء', 'واتساب'][_tab]),
           actions: [
+            if (crm.loaded && !whatsApp)
+              IconButton(
+                tooltip: 'عملاء من صورة أو ملف',
+                icon: const Icon(Icons.document_scanner_outlined),
+                onPressed: () => openImport(context),
+              ),
             IconButton(
               tooltip: 'رسالة جماعية',
               icon: const Icon(Icons.campaign_outlined),

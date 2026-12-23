@@ -76,6 +76,10 @@ async function run(user: string, body: any) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       return { text: await ai.read(row.key, String(body.mime), bytes) };
     }
+    case "leads":
+      return {
+        leads: await ai.leads(row.key, String(body.mime), String(body.data)),
+      };
     case "suggest": {
       const { about, notes, questions } = await known(user);
       return await ai.suggest(

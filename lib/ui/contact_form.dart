@@ -5,6 +5,7 @@ import '../app.dart';
 import '../models.dart';
 import '../text_utils.dart';
 import 'common.dart';
+import 'import_page.dart';
 
 class ContactForm extends StatefulWidget {
   const ContactForm({super.key, this.contact, this.initial = const {}});
@@ -158,6 +159,17 @@ class _ContactFormState extends State<ContactForm> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.contact == null ? 'عميل جديد' : 'تعديل'),
+        actions: [
+          if (widget.contact == null && widget.initial.isEmpty)
+            TextButton.icon(
+              icon: const Icon(Icons.document_scanner_outlined),
+              label: const Text('صورة أو ملف'),
+              onPressed: () {
+                Navigator.pop(context);
+                openImport(context);
+              },
+            ),
+        ],
       ),
       body: Form(
         key: _form,

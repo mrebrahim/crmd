@@ -112,3 +112,17 @@ test("gathered questions are new ones, once each", async () => {
   answer(says("no"));
   await assert.rejects(ai.imagine("K", null, [], [], []), { code: "empty" });
 });
+
+test("people in a picture come back clean, doubts included", async () => {
+  answer(says('{"leads":[{"name":" منى ","phone":"0100 123 4567","sure":true},{"phone":"0111","sure":"no"}]}'));
+  const found = await ai.leads("K", "image/jpeg", "AAAA");
+  assert.deepEqual(found[0], {
+    name: "منى", phone: "0100 123 4567", company: "", job: "", city: "", about: "", sure: true,
+  });
+  assert.equal(found[1].name, "");
+  assert.equal(found[1].sure, false);
+  assert.equal(calls[0].body.contents[0].parts[0].inlineData.mimeType, "image/jpeg");
+  await assert.rejects(ai.leads("K", "application/zip", "AAAA"), { code: "file" });
+  answer(says("sorry"));
+  await assert.rejects(ai.leads("K", "image/jpeg", "AAAA"), { code: "again" });
+});

@@ -1,6 +1,6 @@
 // Runs the app on sample data, without a login:
 //   flutter run -d chrome -t test/demo.dart
-// Add ?free, ?new or ?login to the address for those states.
+// Add ?free, ?new, ?admin, ?import or ?login to the address for those states.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -12,10 +12,28 @@ import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/store.dart';
+import 'package:sales_crm/ui/import_page.dart';
 import 'package:sales_crm/ui/login.dart';
 import 'package:sales_crm/wa_hub.dart';
 
 import 'fake_api.dart';
+
+class _DemoPicker extends Picker {
+  const _DemoPicker();
+  @override
+  Future<List<Picked>> lost() async => [];
+  @override
+  Future<List<Picked>> file() async => [
+    (
+      name: 'a.csv',
+      bytes: utf8.encode(
+        'الاسم,موبايل,ملاحظات\nمنى أحمد,01112345678,شقة 120 متر\n'
+        'سارة,0122345678,\nخالد,+966 50 123 4567,\nهاني,,\n'
+        'منى تاني,01112345678,\nكريم,01512345678,\n',
+      ),
+    ),
+  ];
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -196,7 +214,11 @@ Future<void> main() async {
       meta: meta,
       launcher: Launcher(),
       onSignOut: () async {},
-      gate: (home) => show.containsKey('login') ? const LoginPage() : home,
+      gate: (home) => show.containsKey('login')
+          ? const LoginPage()
+          : show.containsKey('import')
+          ? const ImportPage(picker: _DemoPicker())
+          : home,
     ),
   );
 }
