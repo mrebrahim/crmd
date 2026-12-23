@@ -178,3 +178,18 @@ test("the coach reviews a chat and answers about it", async () => {
   answer(says("{}"));
   await assert.rejects(ai.coach(new ai.Key("K"), about, [], [], it), { code: "empty" });
 });
+
+test("finding customers: each once, and only those asked about", async () => {
+  answer(says(JSON.stringify({ found: [
+    { n: 1, sure: true, why: " كاتب دكتور " }, { n: 1, sure: false, why: "x" },
+    { n: 9, sure: true, why: "x" }, { n: 2, why: "" },
+  ] })));
+  const people = [{ n: 1, text: "الاسم: د. منى" }, { n: 2, text: "الاسم: علي" }];
+  assert.deepEqual(await ai.find(new ai.Key("K"), "عايز دكاترة", people), [
+    { n: 1, sure: true, why: "كاتب دكتور" }, { n: 2, sure: false, why: "" },
+  ]);
+  const sent = calls[0].body.contents[0].parts[0].text;
+  assert.match(sent, /عايز دكاترة[\s\S]*n="1"[\s\S]*د. منى/);
+  answer(says("sorry"));
+  await assert.rejects(ai.find(new ai.Key("K"), "x", people), { code: "again" });
+});

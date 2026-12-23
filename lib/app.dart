@@ -3,6 +3,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'broadcaster.dart';
 import 'channels.dart';
+import 'finder.dart';
 import 'chat_export.dart';
 import 'meta_hub.dart';
 import 'reply_watch.dart';
@@ -21,6 +22,7 @@ class Scope extends InheritedNotifier<Crm> {
     required this.meta,
     required this.replies,
     required this.broadcaster,
+    required this.finder,
     required this.launcher,
     required this.signOut,
     required super.child,
@@ -30,6 +32,7 @@ class Scope extends InheritedNotifier<Crm> {
   final MetaHub meta;
   final ReplyWatch replies;
   final Broadcaster broadcaster;
+  final Finder finder;
   final Launcher launcher;
   final Future<void> Function() signOut;
 
@@ -46,6 +49,7 @@ class Scope extends InheritedNotifier<Crm> {
   static ReplyWatch repliesOf(BuildContext context) => _of(context).replies;
   static Broadcaster broadcasterOf(BuildContext context) =>
       _of(context).broadcaster;
+  static Finder finderOf(BuildContext context) => _of(context).finder;
   static Launcher launcherOf(BuildContext context) => _of(context).launcher;
   static Future<void> Function() signOutOf(BuildContext context) =>
       _of(context).signOut;
@@ -62,6 +66,7 @@ class App extends StatefulWidget {
     required this.onSignOut,
     required this.gate,
     this.shared,
+    this.finds,
   });
 
   final Crm crm;
@@ -69,6 +74,7 @@ class App extends StatefulWidget {
   final MetaHub meta;
   final ReplyWatch replies;
   final SharedChats? shared;
+  final FinderMemory? finds;
   final Launcher launcher;
   final Future<void> Function() onSignOut;
 
@@ -82,6 +88,12 @@ class App extends StatefulWidget {
 class _AppState extends State<App> {
   final _navigator = GlobalKey<NavigatorState>();
   late final _broadcaster = Broadcaster(widget.crm, widget.hub);
+  late final _finder = Finder(
+    widget.crm,
+    widget.hub,
+    widget.meta,
+    memory: widget.finds,
+  );
   String? _tapped;
 
   @override
@@ -101,6 +113,7 @@ class _AppState extends State<App> {
     widget.crm.removeListener(_openTapped);
     widget.crm.removeListener(_openShared);
     widget.shared?.removeListener(_openShared);
+    _finder.dispose();
     super.dispose();
   }
 
@@ -208,8 +221,12 @@ class _AppState extends State<App> {
     meta: widget.meta,
     replies: widget.replies,
     broadcaster: _broadcaster,
+    finder: _finder,
     launcher: widget.launcher,
-    signOut: widget.onSignOut,
+    signOut: () async {
+      _finder.forget();
+      await widget.onSignOut();
+    },
     child: MaterialApp(
       navigatorKey: _navigator,
       title: Brand.name,

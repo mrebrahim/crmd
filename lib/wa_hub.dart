@@ -481,6 +481,18 @@ class WaSession extends ChatSession {
     return about['mime'] as String?;
   }
 
+  /// What the customer wrote about themselves in WhatsApp.
+  Future<Map<String, dynamic>> profile(String chatId) async =>
+      await _ask('profile', {'chat': chatId}) as Map<String, dynamic>;
+
+  /// What is on the phone of a chat, opened or not.
+  Future<List<Message>> known(String chatId) async =>
+      messages(chatId) ??
+      [
+        for (final m in await cache?.read(chatId) ?? const [])
+          Message.fromMap(m),
+      ];
+
   /// Has the page get all chats, these first. [gently] while the user works.
   Future<void> prepare(List<String> first, {required bool gently}) async =>
       _ask('prepare', {

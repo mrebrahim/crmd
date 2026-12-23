@@ -145,6 +145,25 @@ class Assistant extends ChangeNotifier {
     return (reply: answer['reply'] as String, sure: answer['sure'] == true);
   }
 
+  /// Who of [people] fits what is asked for, by their place in the list.
+  Future<List<({int n, bool sure, String why})>> find(
+    String ask,
+    List<String> people,
+  ) async {
+    final answer = await api.assistant({
+      'action': 'find',
+      'ask': ask,
+      'people': [
+        for (final (i, text) in people.indexed) {'n': i, 'text': text},
+      ],
+    });
+    return [
+      for (final f in (answer['found'] as List).cast<Row>())
+        if (f['n'] case final int n when n >= 0 && n < people.length)
+          (n: n, sure: f['sure'] == true, why: f['why'] as String),
+    ];
+  }
+
   static List<Message> _newest(List<Message> all, int count) =>
       all.length > count ? all.sublist(all.length - count) : all;
 
@@ -258,7 +277,7 @@ class Assistant extends ChangeNotifier {
                 {
                   'fromMe': m.fromMe,
                   'at': m.time.toString().substring(0, 16),
-                  'text': _hideNumbers(text),
+                  'text': hideNumbers(text),
                 },
           ];
           if (lines.any((l) => l['fromMe'] == false)) read.add(lines);
@@ -281,7 +300,7 @@ class Assistant extends ChangeNotifier {
   static const _atOnce = 15;
 
   /// Phone, card and account numbers have no place in a list of questions.
-  static String _hideNumbers(String text) =>
+  static String hideNumbers(String text) =>
       text.replaceAll(RegExp(r'\+?[0-9٠-٩](?:[ -]?[0-9٠-٩]){7,}'), '(رقم)');
 
   void clear() {

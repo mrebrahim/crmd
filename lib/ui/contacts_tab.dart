@@ -8,7 +8,10 @@ import '../text_utils.dart';
 import '../chats.dart';
 import '../meta_hub.dart';
 import '../wa_hub.dart';
+import 'assistant_page.dart';
 import 'common.dart';
+import 'finder_bar.dart';
+import '../finder.dart';
 
 class ContactsTab extends StatefulWidget {
   const ContactsTab({super.key, this.initialStatus});
@@ -85,19 +88,49 @@ class _ContactsTabState extends State<ContactsTab> {
     }
     if (_accountId != null && c.accountId != _accountId) return false;
     if (_channel != null && !Channel.of(c).contains(_channel)) return false;
-    final q = latinDigits(_query).trim().toLowerCase();
-    if (q.isEmpty) return true;
-    final digits = q
-        .replaceAll(RegExp(r'\D'), '')
-        .replaceFirst(RegExp('^0+'), '');
-    return [
-          c.name,
-          c.job,
-          c.company,
-          c.text('about'),
-        ].any((v) => v != null && v.toLowerCase().contains(q)) ||
-        (digits.length >= 3 && (c.phone?.contains(digits) ?? false));
+    final filter = _finder.active;
+    if (filter != null && !filter.found.containsKey(c.id)) return false;
+    return _finder.where(c, _query) != null;
   }
+
+  late final Finder _finder = Scope.finderOf(context);
+  final _search = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _finder.load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _type(String v) {
+    setState(() => _query = v);
+    if (v.trim().length > 2) _finder.index().ignore();
+  }
+
+  Future<void> _ask() async {
+    final ask = _query.trim();
+    if (ask.isEmpty) return openFinder(context);
+    // The words were for the assistant, not to be found as they are.
+    if (!aiIncluded(context)) return;
+    _search.clear();
+    setState(() => _query = '');
+    await findWithAi(context, ask);
+  }
+
+  /// Why this customer is in the list, where the list does not show it.
+  String? _why(Contact c) => [
+    if (_finder.active?.found[c.id] case final f?)
+      f.sure ? f.why : 'محتمل: ${f.why}',
+    if (_query.trim().isNotEmpty) _finder.where(c, _query) ?? '',
+  ].where((s) => s.isNotEmpty).firstOrNull;
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +139,7 @@ class _ContactsTabState extends State<ContactsTab> {
     final hub = Scope.hubOf(context);
     final meta = Scope.metaOf(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([hub, meta]),
+      listenable: Listenable.merge([hub, meta, _finder]),
       builder: (context, _) => _list(crm, hub, meta, all),
     );
   }
@@ -134,28 +167,66 @@ class _ContactsTabState extends State<ContactsTab> {
       ?x.chat?.time,
     ].reduce((a, b) => a.isAfter(b) ? a : b);
     final times = {for (final x in shown) x.contact.id: at(x)};
-    shown.sort((a, b) => times[b.contact.id]!.compareTo(times[a.contact.id]!));
+    // What the user looks for in plain sight comes before a word in a chat.
+    final rank = {
+      for (final x in shown)
+        x.contact.id: _finder.active != null
+            ? (_finder.active!.found[x.contact.id]!.sure ? 0 : 1)
+            : _query.trim().isEmpty || _finder.where(x.contact, _query) == ''
+            ? 0
+            : 1,
+    };
+    shown.sort((a, b) {
+      final by = rank[a.contact.id]!.compareTo(rank[b.contact.id]!);
+      return by != 0
+          ? by
+          : times[b.contact.id]!.compareTo(times[a.contact.id]!);
+    });
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
           child: TextField(
-            onChanged: (v) => setState(() => _query = v),
+            controller: _search,
+            onChanged: _type,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
-              hintText: 'اسم أو رقم أو شغل',
+              hintText: 'اسم أو رقم أو أي كلمة',
               isDense: true,
-              suffixIcon: IconButton(
-                tooltip: 'القناة والأكونت',
-                icon: Badge(
-                  isLabelVisible: _channel != null || _accountId != null,
-                  child: const Icon(Icons.tune),
-                ),
-                onPressed: () => _more(crm, all),
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'دوّر بالـ AI',
+                    icon: const Icon(Icons.auto_awesome),
+                    onPressed: _finder.step == null ? _ask : null,
+                  ),
+                  IconButton(
+                    tooltip: 'القناة والأكونت',
+                    icon: Badge(
+                      isLabelVisible: _channel != null || _accountId != null,
+                      child: const Icon(Icons.tune),
+                    ),
+                    onPressed: () => _more(crm, all),
+                  ),
+                ],
               ),
             ),
           ),
         ),
+        if (_query.trim().length > 2 && _finder.step == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ActionChip(
+                avatar: const Icon(Icons.auto_awesome, size: 18),
+                label: Text('دوّر بالـ AI على "${_query.trim()}"'),
+                onPressed: _ask,
+              ),
+            ),
+          ),
+        FinderBar(_finder, searching: _query.trim().length > 2),
         // The ones used all day: always in sight, never scrolled away.
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -220,6 +291,7 @@ class _ContactsTabState extends State<ContactsTab> {
                   itemBuilder: (context, i) => _ContactCard(
                     shown[i].contact,
                     shown[i].chat,
+                    _why(shown[i].contact),
                     key: ValueKey(shown[i].contact.id),
                   ),
                 ),
@@ -242,8 +314,9 @@ Widget _chips(List<Widget> chips) => SizedBox(
 );
 
 class _ContactCard extends StatelessWidget {
-  const _ContactCard(this.contact, this.chat, {super.key});
+  const _ContactCard(this.contact, this.chat, this.why, {super.key});
   final Contact contact;
+  final String? why;
   final Chat? chat;
 
   @override
@@ -279,6 +352,13 @@ class _ContactCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (contact.subtitle.isNotEmpty) Text(contact.subtitle),
+            if (why != null)
+              Text(
+                why!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Theme.of(context).colorScheme.primary),
+              ),
             if (chat?.preview != null)
               Text(
                 chat!.preview!.replaceAll('\n', ' '),

@@ -735,6 +735,39 @@
       }));
       return { id: sent.id };
     },
+    // What a customer says of themselves. Nothing of it reaches them.
+    async profile({ chat }) {
+      const c = await find(chat);
+      const contact = (c && c.contact) || {};
+      const phone = c && attempt(() => phoneOf(c));
+      const ids = [...new Set([phone && `${phone}@c.us`, c && idOf(c.id), chat].filter(Boolean))];
+      let heard = false;
+      const ask = async (get) => {
+        for (const id of ids) {
+          const got = await Promise.race([
+            Promise.resolve().then(() => get(id)).then((v) => { heard = true; return v; }).catch(() => null),
+            new Promise((r) => setTimeout(() => r(null), 6000)),
+          ]);
+          if (got) return got;
+        }
+        return null;
+      };
+      const about = await ask((id) => WPP.contact.getStatus(id));
+      const plain = (v) => typeof v === 'string' ? v
+        : v && typeof v === 'object' ? String(v.localized_display_name || v.localizedDisplayName || v.name || v.url || '') : '';
+      const own = attempt(() => contact.isBusiness);
+      const b = own === false ? null : await ask((id) => WPP.contact.getBusinessProfile(id));
+      const business = b && [
+        contact.verifiedName, ...[].concat(attempt(() => b.categories) || []),
+        attempt(() => b.description), attempt(() => b.address), ...[].concat(attempt(() => b.website) || []),
+      ].map(plain).map((x) => x.trim()).filter(Boolean).join(' · ');
+      if (!heard) throw new Error('profile: no answer');
+      return {
+        name: contact.pushname || contact.verifiedName || null,
+        about: plain(about && about.status !== undefined ? about.status : about).slice(0, 500) || null,
+        business: (business || '').slice(0, 800) || null,
+      };
+    },
     async media({ id }) {
       return await inText(await blobOf(id));
     },

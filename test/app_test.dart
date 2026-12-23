@@ -19,6 +19,7 @@ import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/chat_cache.dart';
 import 'package:sales_crm/chat_export.dart';
+import 'package:sales_crm/finder.dart' show FinderMemory;
 import 'package:sales_crm/chat_media.dart';
 import 'package:sales_crm/recorder.dart';
 import 'package:sales_crm/reminders.dart';
@@ -80,6 +81,14 @@ class FakeReminders extends Reminders {
 }
 
 class FakeMemory extends WatchMemory {
+  Map<String, dynamic>? kept;
+  @override
+  Future<Map<String, dynamic>?> read() async => kept;
+  @override
+  Future<void> write(Map<String, dynamic> all) async => kept = all;
+}
+
+class FakeFinds extends FinderMemory {
   Map<String, dynamic>? kept;
   @override
   Future<Map<String, dynamic>?> read() async => kept;
@@ -234,6 +243,7 @@ void main() {
       crm.saveContact(null, {'name': 'أحمد', 'phone': '201012345678'});
 
   final shared = SharedChats();
+  final finds = FakeFinds();
   Future<void> start0(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.6;
@@ -245,6 +255,7 @@ void main() {
         meta: meta,
         replies: replies,
         shared: shared,
+        finds: finds,
         launcher: launcher,
         onSignOut: () async {},
         gate: (home) => home,
@@ -1393,6 +1404,100 @@ void main() {
     expect(find.byType(VideoPlayer), findsOneWidget);
     Navigator.of(t.element(find.byType(VideoPage))).pop();
     await t.pumpAndSettle();
+  });
+
+  testWidgets('the AI finds the doctors, and a word is found anywhere', (
+    t,
+  ) async {
+    finds.kept = null;
+    final cache = FakeCache()
+      ..kept['2@lid'] = [
+        {
+          'id': 'x',
+          'fromMe': false,
+          'kind': 'chat',
+          'text': 'عندي عيادة اسنان، كلمني 01012345670',
+          't': 1700000000,
+        },
+      ];
+    final session = await link(cache: cache);
+    final answer = session.run!;
+    session.run = (script) async {
+      if (!script.contains("'profile'")) return answer(script);
+      final id = RegExp(r'call\((\d+)').firstMatch(script)![1];
+      asked.add('profile');
+      scheduleMicrotask(
+        () => session.receive(
+          jsonEncode({
+            'type': 'reply',
+            'request': int.parse(id!),
+            'value': script.contains('3@lid')
+                ? {'name': 'سامي', 'about': 'طبيب أطفال', 'business': null}
+                : {'about': 'Hey there! I am using WhatsApp.'},
+          }),
+        ),
+      );
+    };
+    push(session, [
+      chat('1@lid', '201012345671', 'منى', 1700000003),
+      chat('2@lid', '201012345672', 'علي', 1700000002),
+      chat('3@lid', '201012345673', 'سامي', 1700000001),
+    ]);
+    final sent = <Map<String, dynamic>>[];
+    api.onAssistant = (body) async {
+      sent.add(body);
+      return {
+        'found': [
+          for (final p in body['people'] as List)
+            if (RegExp('عيادة|طبيب').hasMatch(p['text'] as String))
+              {'n': p['n'], 'sure': true, 'why': 'بيقول إنه دكتور'},
+        ],
+      };
+    };
+    await start(t);
+    await t.tap(find.text('العملاء'));
+    await t.pumpAndSettle();
+    // A word that only the chat has.
+    await t.enterText(find.byType(TextField), 'عياده');
+    await t.pumpAndSettle();
+    expect(find.text('علي'), findsOneWidget);
+    expect(find.text('منى'), findsNothing);
+    expect(find.text('في الشات'), findsOneWidget);
+    expect(sent, isEmpty);
+    // The same box asks the assistant.
+    await t.enterText(find.byType(TextField), 'عايز دكاترة');
+    await t.pumpAndSettle();
+    await t.tap(find.text('دوّر بالـ AI على "عايز دكاترة"'));
+    await t.pumpAndSettle();
+    expect(sent.single['ask'], 'عايز دكاترة');
+    expect(sent.single['people'], hasLength(3));
+    expect(jsonEncode(sent), isNot(contains('01012345670')));
+    expect(find.text('علي'), findsOneWidget);
+    expect(find.text('بيقول إنه دكتور'), findsOneWidget);
+    expect(find.text('سامي'), findsNothing);
+    // The profiles of the others say more, and only they are asked about.
+    await t.tap(find.text('اقرا بروفايلات 2 عميل'));
+    await t.pump(const Duration(seconds: 2));
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(sent, hasLength(2));
+    expect(sent.last['people'], hasLength(1));
+    expect(find.text('سامي'), findsOneWidget);
+    expect(find.text('عايز دكاترة 2'), findsOneWidget);
+    // Nothing new: nothing is spent.
+    await t.tap(find.text('دوّر في الجديد'));
+    await t.pumpAndSettle();
+    expect(sent, hasLength(2));
+    expect((finds.kept!['filters'] as List).single['found'], hasLength(2));
+    // Off again, and a word of the profile is found as well.
+    await t.tap(find.text('عايز دكاترة 2'));
+    await t.pumpAndSettle();
+    expect(find.text('منى'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'طبيب');
+    await t.pumpAndSettle();
+    expect(find.text('سامي'), findsOneWidget);
+    expect(find.textContaining('في البروفايل: طبيب أطفال'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
   });
 
   testWidgets('a chat exported from WhatsApp joins the one here', (t) async {

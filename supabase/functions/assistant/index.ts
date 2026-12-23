@@ -135,6 +135,13 @@ async function answer(user: string, key: ai.Key, body: any) {
       return {
         leads: await ai.leads(key, String(body.mime), String(body.data)),
       };
+    case "find": {
+      const people = (body.people as ai.Person[]).slice(0, 80)
+        .map((p) => ({ n: Number(p.n), text: String(p.text).slice(0, 1500) }));
+      const ask = String(body.ask).trim().slice(0, 300);
+      if (!ask || !people.length) throw new ai.AiError("other", "nothing to find");
+      return { found: await ai.find(key, ask, people) };
+    }
     case "suggest": {
       const { about, notes, questions } = await known(user);
       return await ai.suggest(
