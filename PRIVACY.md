@@ -12,7 +12,7 @@
 
 **الاستخدام:** تشغيل التطبيق بس. مش بنبيع البيانات ولا بنديها لحد يستخدمها في إعلانات.
 
-**الذكاء الاصطناعي:** متاح للاشتراك المدفوع بس، وبيشتغل عن طريق Google Gemini أو OpenAI. لو المشترك طلب اقتراح رد، آخر رسايل الشات واسم العميل والفويسات والصور وملفات الـ PDF اللي فيها بتتبعت للخدمة دي عشان تكتب مسودة أو تحوّل الفويس لكلام أو تقول الصورة فيها إيه. ولو صوّر ورقة أو كارت أو رفع PDF عشان يطلع منه العملاء، الصورة أو الملف بيتبعت للخدمة دي، وإحنا مش بنحفظه. ملفات Excel و CSV بتتقرا على الموبايل نفسه. وممكن كمان يتبعت نص الشاتات، من غير أرقام التليفونات، عشان نطلع الأسئلة اللي بتتكرر. وبنعد عدد الطلبات كل شهر عشان حد الاستخدام. والمشترك هو اللي بيراجع ويبعت.
+**الذكاء الاصطناعي:** متاح للاشتراك المدفوع بس، وبيشتغل عن طريق Google Gemini أو OpenAI. لو المشترك طلب اقتراح رد، آخر رسايل الشات واسم العميل والفويسات والصور وملفات الـ PDF اللي فيها بتتبعت للخدمة دي عشان تكتب مسودة أو تحوّل الفويس لكلام أو تقول الصورة فيها إيه. ولو صوّر ورقة أو كارت أو رفع PDF عشان يطلع منه العملاء، الصورة أو الملف بيتبعت للخدمة دي، وإحنا مش بنحفظه. ملفات Excel و CSV بتتقرا على الموبايل نفسه. ولو طلب مراجعة الشات، بيتبعت كمان تقييم العميل والكومنتات اللي عليه، والسيرفر بيفتح اللينكات اللي المشترك بعتها للعميل عشان يعرف فيها إيه. وممكن كمان يتبعت نص الشاتات، من غير أرقام التليفونات، عشان نطلع الأسئلة اللي بتتكرر. وبنعد عدد الطلبات كل شهر عشان حد الاستخدام. والمشترك هو اللي بيراجع ويبعت.
 
 **الحفظ:** البيانات محفوظة عند Supabase (مزوّد قواعد البيانات).
 
@@ -34,7 +34,7 @@ Zbonak (زبونك) is an app for businesses and sales teams in any trade that k
 
 **Purpose:** running the app only. We do not sell data or give it to anyone for advertising.
 
-**AI:** available on the paid plan only, through Google Gemini or OpenAI. When a subscriber asks for a suggested reply, the chat's recent messages, the customer's name and the voice notes, pictures and PDFs in it are sent to that service, which writes a draft, a transcript or a description. A photo or PDF the subscriber picks to extract customers from is sent to that service too, and we do not keep it; Excel and CSV files are read on the phone itself. The text of chats, with phone numbers removed, may also be sent to list frequently asked questions. We count requests per month for the usage limit. The subscriber reviews and sends the reply.
+**AI:** available on the paid plan only, through Google Gemini or OpenAI. When a subscriber asks for a suggested reply, the chat's recent messages, the customer's name and the voice notes, pictures and PDFs in it are sent to that service, which writes a draft, a transcript or a description. A photo or PDF the subscriber picks to extract customers from is sent to that service too, and we do not keep it; Excel and CSV files are read on the phone itself. When the subscriber asks for a review of a chat, the customer's rating and the comments on them are sent too, and our server opens links the subscriber sent the customer to learn what they are about. The text of chats, with phone numbers removed, may also be sent to list frequently asked questions. We count requests per month for the usage limit. The subscriber reviews and sends the reply.
 
 **Storage:** data is stored with Supabase, our database provider.
 

@@ -151,3 +151,30 @@ test("what a request counts for", async () => {
   await assert.rejects(ai.read(failed, "application/pdf", new Uint8Array([1])));
   assert.equal(failed.units, 0);
 });
+
+test("the coach reviews a chat and answers about it", async () => {
+  const full = {
+    answer: "", stage: " مهتمة ", block: "السعر", better: ["", "رد أسرع"], next: "اسألها", check: "",
+    messages: [{ label: "سؤال", text: " أهم حاجة عندك إيه؟ " }, { label: "x", text: "" }],
+  };
+  const it = {
+    customer: "منى", status: "Lead", comments: ["عايزة خصم"], now: "2026-12-23 12:00", chat,
+    links: [{ url: "https://a.com", text: "كورس" }, { url: "https://b.com", text: "" }],
+    ask: "", before: [],
+  };
+  answer(gpt(JSON.stringify(full)));
+  const got = await ai.coach(new ai.Key("sk-1"), about, [], [], it);
+  assert.deepEqual([got.stage, got.better, got.messages], [
+    "مهتمة", ["رد أسرع"], [{ label: "سؤال", text: "أهم حاجة عندك إيه؟" }],
+  ]);
+  const text = calls[0].body.input[0].content[0].text;
+  assert.match(text, /rated: Lead[\s\S]*عايزة خصم[\s\S]*CUSTOMER: بكام؟[\s\S]*a\.com: كورس[\s\S]*b\.com: \(did not open\)[\s\S]*<ask><\/ask>/);
+  assert.equal(calls[0].body.text.format.schema.properties.messages.items.additionalProperties, false);
+
+  answer(says(JSON.stringify({ answer: "قولها كده", messages: [] })));
+  const more = await ai.coach(new ai.Key("K"), about, [], [], { ...it, ask: "غالي؟", before: [{ ask: "", answer: "مهتمة" }] });
+  assert.equal(more.answer, "قولها كده");
+  assert.match(calls[0].body.contents[0].parts[0].text, /YOU: مهتمة[\s\S]*<ask>غالي؟<\/ask>/);
+  answer(says("{}"));
+  await assert.rejects(ai.coach(new ai.Key("K"), about, [], [], it), { code: "empty" });
+});

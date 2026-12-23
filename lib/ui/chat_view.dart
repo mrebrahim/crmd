@@ -14,6 +14,7 @@ import '../store.dart';
 import '../text_utils.dart';
 import '../wa_hub.dart';
 import 'assistant_page.dart';
+import 'coach_sheet.dart';
 import 'common.dart';
 import 'quote_pages.dart';
 import 'templates.dart';
@@ -303,6 +304,26 @@ class _ChatViewState extends State<ChatView> {
     } finally {
       if (mounted) setState(() => _thinking = false);
     }
+  }
+
+  final _talks = <String, CoachTalk>{};
+
+  /// Has the coach look over the chat. What the user picks goes into the box.
+  Future<void> _coach() async {
+    final link = _link;
+    if (link == null || !aiIncluded(context)) return;
+    final text = await showSheet<String>(
+      context,
+      CoachSheet(
+        contact: widget.contact,
+        session: link.session,
+        chatId: link.chatId,
+        talk: _talks.putIfAbsent(link.chatId, CoachTalk.new),
+      ),
+    );
+    if (text == null || !mounted || _link?.chatId != link.chatId) return;
+    // Nothing typed before is lost.
+    _text.text = [_text.text, text].where((x) => x.isNotEmpty).join('\n');
   }
 
   Future<void> _sendFiles() async {
@@ -658,6 +679,19 @@ class _ChatViewState extends State<ChatView> {
             child: Text(
               'الواتساب بيعيد الاتصال. الجديد هيظهر أول ما يوصل.',
               style: TextStyle(fontSize: 12),
+            ),
+          ),
+        // Out of the way of the keyboard.
+        if (messages.isNotEmpty && View.of(context).viewInsets.bottom == 0)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: ActionChip(
+                avatar: const Icon(Icons.psychology_outlined, size: 18),
+                label: const Text('راجع الشات وقولي أعمل إيه'),
+                onPressed: _coach,
+              ),
             ),
           ),
         if (session is MetaSession && _tooLate(messages))

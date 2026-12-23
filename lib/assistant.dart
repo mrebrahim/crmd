@@ -24,6 +24,38 @@ String assistantProblem(String code) => switch (code) {
   _ => 'حصلت مشكلة في الـ AI. جرب تاني',
 };
 
+/// What the sales coach makes of a chat. Whatever it had nothing to say on is
+/// empty.
+class Advice {
+  Advice.fromMap(this.ask, Row m)
+    : answer = m['answer'] as String,
+      stage = m['stage'] as String,
+      block = m['block'] as String,
+      better = (m['better'] as List).cast<String>(),
+      next = m['next'] as String,
+      messages = [
+        for (final x in (m['messages'] as List).cast<Row>())
+          (label: x['label'] as String, text: x['text'] as String),
+      ],
+      check = m['check'] as String;
+
+  /// The user's question; empty for a review of the chat.
+  final String ask;
+  final String answer, stage, block, next, check;
+  final List<String> better;
+  final List<({String label, String text})> messages;
+
+  /// What it said, for it to go on from.
+  String get said => [
+    answer,
+    stage,
+    block,
+    ...better,
+    next,
+    for (final m in messages) '${m.label}: ${m.text}',
+  ].where((x) => x.isNotEmpty).join('\n');
+}
+
 typedef Suggestion = ({String reply, bool sure});
 
 /// Drafts replies and writes down voice notes, through the "assistant" edge
@@ -96,9 +128,7 @@ class Assistant extends ChangeNotifier {
     ChatSession session,
     List<Message> messages,
   ) async {
-    final last = messages.length > _lines
-        ? messages.sublist(messages.length - _lines)
-        : messages;
+    final last = _newest(messages, _lines);
     final newest = last.reversed;
     await Future.wait([
       for (final m in [
@@ -110,22 +140,63 @@ class Assistant extends ChangeNotifier {
     final answer = await api.assistant({
       'action': 'suggest',
       'customer': customer,
-      'chat': [
-        for (final m in last)
-          {
-            'fromMe': m.fromMe,
-            'at': m.time.toString().substring(0, 16),
-            'text': switch (_heard[m.id]) {
-              final said? => ['(${m.kind.label})', ?m.text, said].join(' '),
-              _ => [
-                if (m.kind != MessageKind.chat) '(${m.kind.label})',
-                ?m.text,
-              ].join(' '),
-            },
-          },
-      ],
+      'chat': _written(last),
     });
     return (reply: answer['reply'] as String, sure: answer['sure'] == true);
+  }
+
+  static List<Message> _newest(List<Message> all, int count) =>
+      all.length > count ? all.sublist(all.length - count) : all;
+
+  List<Row> _written(List<Message> messages) => [
+    for (final m in messages)
+      {
+        'fromMe': m.fromMe,
+        'at': m.time.toString().substring(0, 16),
+        'text': [
+          if (m.kind != MessageKind.chat) '(${m.kind.label})',
+          ?m.text,
+          ?_heard[m.id],
+          if (m.link case final page?) '(اللينك: $page)',
+        ].join(' '),
+      },
+  ];
+
+  /// Goes over a chat as a sales coach would, or answers [ask] about it.
+  /// Hears and sees what the user sent as well as what the customer did.
+  Future<Advice> coach(
+    ChatSession session,
+    List<Message> messages, {
+    required String customer,
+    required String status,
+    required List<String> comments,
+    String ask = '',
+    List<Advice> before = const [],
+  }) async {
+    final last = _newest(messages, 80);
+    final newest = last.reversed;
+    await Future.wait([
+      for (final m in [
+        ...newest.where(isVoice).take(8),
+        ...newest.where(canSee).take(6),
+      ])
+        _try(session, m),
+    ]);
+    return Advice.fromMap(
+      ask,
+      await api.assistant({
+        'action': 'coach',
+        'customer': customer,
+        'status': status,
+        'comments': comments,
+        'now': DateTime.now().toString().substring(0, 16),
+        'chat': _written(last),
+        'ask': ask,
+        'before': [
+          for (final a in before) {'ask': a.ask, 'answer': a.said},
+        ],
+      }),
+    );
   }
 
   /// One that does not open must not stop the reply; the assistant is told it

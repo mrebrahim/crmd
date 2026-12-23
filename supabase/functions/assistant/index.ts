@@ -2,6 +2,8 @@
 // subscriber. The free plan is turned away here, whatever the app shows.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as ai from "./core.ts";
+import * as links from "./links.ts";
+import { lookup } from "node:dns/promises";
 
 const db = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -144,6 +146,23 @@ async function answer(user: string, key: ai.Key, body: any) {
         body.chat,
       );
     }
+    case "coach": {
+      const { about, notes, questions } = await known(user);
+      const chat = (body.chat as ai.Line[]).slice(-80);
+      const pages = await Promise.all(
+        links.sent(chat).map(async (url) => ({ url, text: await links.open(url) })),
+      );
+      return await ai.coach(key, about, notes, questions.filter((q) => q.approved), {
+        customer: String(body.customer),
+        status: String(body.status),
+        comments: (body.comments as unknown[]).slice(0, 10).map(String),
+        now: String(body.now),
+        chat,
+        links: pages,
+        ask: String(body.ask ?? "").slice(0, 2000),
+        before: (body.before as ai.Turn[]).slice(-4),
+      });
+    }
     case "collect": {
       const { questions } = await known(user);
       const have = questions.map((q) => q.question);
@@ -164,6 +183,9 @@ async function answer(user: string, key: ai.Key, body: any) {
   }
   throw new ai.AiError("other", "unknown action");
 }
+
+// Without this no link opens, and nothing else would say so.
+lookup("example.com").catch((e) => console.error(`no DNS: ${e}`));
 
 Deno.serve(async (request) => {
   const jwt = request.headers.get("Authorization")?.replace(/^Bearer /, "");

@@ -1723,4 +1723,59 @@ void main() {
     expect(failed.send, SendState.failed);
     expect(failed.sendNote, contains('مش متأكد'));
   });
+
+  testWidgets('the coach looks over a chat and its message goes in the box', (
+    t,
+  ) async {
+    final session = await link();
+    push(session, [chat('1@lid', '201012345678', 'منى', 1700000000)]);
+    await start(t);
+    await t.tap(find.text('عملاء جداد: 1'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('منى'));
+    await t.pumpAndSettle();
+    final requests = <Map<String, dynamic>>[];
+    api.onAssistant = (body) async {
+      requests.add(body);
+      final review = body['ask'] == '';
+      return {
+        'answer': review ? '' : 'اسألها غالي مقارنة بإيه',
+        'stage': review ? 'سألت على السعر ومستنية' : '',
+        'block': '',
+        'better': review ? ['رد عليها أسرع'] : <String>[],
+        'next': '',
+        'messages': [
+          {
+            'label': 'سؤال',
+            'text': review ? 'أهم حاجة عندك إيه؟' : 'غالي عن إيه؟',
+          },
+        ],
+        'check': '',
+      };
+    };
+    await t.tap(find.text('راجع الشات وقولي أعمل إيه'));
+    await t.pumpAndSettle();
+    expect(find.text('سألت على السعر ومستنية'), findsOneWidget);
+    expect(find.text('• رد عليها أسرع'), findsOneWidget);
+    await t.ensureVisible(find.text('قاللي غالي'));
+    await t.tap(find.text('قاللي غالي'));
+    await t.pumpAndSettle();
+    expect(requests.map((r) => r['ask']), ['', 'قاللي غالي']);
+    expect(
+      ((requests.last['before'] as List).single as Map)['answer'],
+      contains('سألت على السعر'),
+    );
+    expect(find.text('اسألها غالي مقارنة بإيه'), findsOneWidget);
+    await t.ensureVisible(find.text('استخدمها').last);
+    await t.tap(find.text('استخدمها').last);
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'غالي عن إيه؟'), findsOneWidget);
+    expect(asked.where((a) => a.startsWith('send')), isEmpty);
+
+    // Coming back shows what was said, without asking again.
+    await t.tap(find.text('راجع الشات وقولي أعمل إيه'));
+    await t.pumpAndSettle();
+    expect(find.text('سألت على السعر ومستنية'), findsOneWidget);
+    expect(requests, hasLength(2));
+  });
 }

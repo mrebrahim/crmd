@@ -109,6 +109,9 @@
       fromMe: fromMe(m),
       kind: PLAIN.has(m.type) ? m.type : 'other',
       text: typeof text === 'string' ? text.slice(0, 5000) : null,
+      // What WhatsApp showed of a link's page.
+      link: m.type === 'chat' && typeof m.title === 'string' && m.title
+        ? [m.title, m.description].filter((x) => typeof x === 'string' && x).join(' - ').slice(0, 500) : undefined,
       mime: m.type === 'document' && typeof m.mimetype === 'string' ? m.mimetype : null,
       t: m.t || 0,
       ack: typeof m.ack === 'number' ? m.ack : 0,
