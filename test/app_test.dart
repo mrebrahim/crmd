@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -1533,4 +1534,42 @@ void main() {
     await t.pump();
     expect(cache.kept, isEmpty);
   });
+
+  test('the library no longer follows every chat at once', () {
+    final library = File('assets/whatsapp/wa-js-4.8.6.js').readAsStringSync();
+    expect(lighter(library).length, lessThan(library.length));
+  });
+
+  test(
+    'messages of a chat nobody opened are kept with the older ones',
+    () async {
+      final cache = FakeCache();
+      Map<String, dynamic> m(String id, int t) => {
+        'id': id,
+        'fromMe': false,
+        'kind': 'chat',
+        'text': id,
+        't': t,
+        'ack': 0,
+      };
+      cache.kept['1@lid'] = [m('old', 1)];
+      final s = WaSession('a', cache: cache);
+      s.receive(
+        jsonEncode({
+          'type': 'messages',
+          'chat': '1@lid',
+          'messages': [m('new', 2)],
+        }),
+      );
+      s.receive(
+        jsonEncode({
+          'type': 'message',
+          'chat': '1@lid',
+          'message': m('last', 3),
+        }),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      expect(cache.kept['1@lid']!.map((x) => x['id']), ['old', 'new', 'last']);
+    },
+  );
 }

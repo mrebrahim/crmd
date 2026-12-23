@@ -33,6 +33,14 @@ class WaSession extends ChatSession {
   ChatState page = const ChatState();
   bool fullPage = false;
 
+  /// When the page was last started, and how many seconds later it got where.
+  DateTime started = DateTime.now();
+  final marks = <String, int>{};
+  void mark(String name) => marks.putIfAbsent(
+    name,
+    () => DateTime.now().difference(started).inSeconds,
+  );
+
   /// Whether the page is connected to WhatsApp just now.
   bool online = true;
 
@@ -63,14 +71,17 @@ class WaSession extends ChatSession {
     switch (m['type']) {
       case null:
         page = ChatState.parse(json);
+        if (page.linked != null) mark('l');
         if (page.linked == false) status = LinkStatus.needsLink;
         if (page.linked == true && status != LinkStatus.ready) {
           status = LinkStatus.syncing;
         }
       case 'ready':
+        mark('r');
         status = LinkStatus.ready;
       case 'online':
         online = m['online'] == true;
+        if (online) mark('c');
       case 'history':
         final chat = m['chat'] as String;
         m['asking'] == true ? asking.add(chat) : asking.remove(chat);
@@ -95,13 +106,11 @@ class WaSession extends ChatSession {
         }
         onChats?.call(changed);
       case 'message':
-        final list = history[m['chat']];
-        if (list == null) return;
-        final x = Message.fromMap(m['message'] as Map<String, dynamic>);
-        history[m['chat'] as String] = [...list.where((y) => y.id != x.id), x];
-        _keep(m['chat'] as String);
+        _add(m['chat'] as String, [m['message']]);
+        return;
       case 'messages':
-        if (!_merge(m['chat'] as String, m['messages'] as List)) return;
+        _add(m['chat'] as String, m['messages'] as List);
+        return;
       case 'ack':
         final ids = (m['ids'] as List).toSet();
         final ack = (m['ack'] as num?)?.toInt() ?? 0;
@@ -181,6 +190,17 @@ class WaSession extends ChatSession {
     if (_merge(chatId, list as List)) notifyListeners();
   }
 
+  void _add(String chatId, List<dynamic> list) {
+    if (cache == null || history[chatId] != null) {
+      if (_merge(chatId, list)) notifyListeners();
+      return;
+    }
+    // What was kept comes first, or this would be written over it.
+    restore(chatId).whenComplete(() {
+      if (_merge(chatId, list)) notifyListeners();
+    });
+  }
+
   /// Shows what was kept of a chat while the page is not there yet.
   Future<void> restore(String chatId) async {
     if (cache == null || history[chatId] != null) return;
@@ -238,6 +258,8 @@ class WaSession extends ChatSession {
 
   /// The page starts over: nothing it was asked will be answered.
   void forget() {
+    started = DateTime.now();
+    marks.clear();
     asking.clear();
     for (final r in _requests.values.toList()) {
       if (!r.isCompleted) r.completeError(const WaFailure('add: restarted'));
@@ -326,6 +348,11 @@ const linkedPage =
     "(localStorage.getItem('last-wid-md') || localStorage.getItem('last-wid')))";
 
 /// Keeps every account's session running and feeds the customers from them.
+/// The library without its request to follow who is typing in every chat, which
+/// it sends for all of them at once as the page connects.
+String lighter(String library) =>
+    library.replaceFirst('o.ChatStore.map(e=>e.presence.subscribe())', '[]');
+
 class WhatsAppHub extends ChangeNotifier {
   WhatsAppHub(this.crm, {bool? supported})
     : supported =
@@ -340,6 +367,19 @@ class WhatsAppHub extends ChangeNotifier {
   final Map<String, WaSession> _sessions = {};
 
   final bool supported;
+
+  /// Pages on screen in the WhatsApp tab. The others are kept behind the app:
+  /// a page that is nowhere has no size and draws nothing, and WhatsApp then
+  /// takes minutes to start.
+  final _shown = <WebViewController>{};
+  List<WebViewController> get behind => [
+    for (final s in _sessions.values)
+      if (s.web case final web? when !_shown.contains(web)) web,
+  ];
+  void show(WebViewController web, bool on) {
+    if (on ? _shown.add(web) : _shown.remove(web)) notifyListeners();
+  }
+
   bool _starting = false;
 
   List<WaSession> get sessions => _sessions.values.toList();
@@ -482,6 +522,8 @@ class WhatsAppHub extends ChangeNotifier {
       final web = await _create(s);
       s.web = web;
       s.run = web.runJavaScript;
+      // Puts it behind the app, where it has a size to start with.
+      notifyListeners();
       await web.loadRequest(Uri.https('web.whatsapp.com', '/'));
     } on PlatformException catch (e) {
       debugPrint('$e');
@@ -502,8 +544,8 @@ class WhatsAppHub extends ChangeNotifier {
       'id': android.webViewIdentifier,
       'profile': 'account-${s.accountId}',
     });
-    final library = await rootBundle.loadString(
-      'assets/whatsapp/wa-js-4.8.6.js',
+    final library = lighter(
+      await rootBundle.loadString('assets/whatsapp/wa-js-4.8.6.js'),
     );
     final bridge = await rootBundle.loadString('assets/whatsapp/bridge.js');
 
@@ -553,6 +595,7 @@ class WhatsAppHub extends ChangeNotifier {
         // The page moves on by itself while loading, so ask more than once;
         // the script runs only the first time on each page.
         onPageFinished: (_) {
+          s.mark('p');
           inject();
           // Time for the linking screen to show up, if there is going to be one.
           Timer(const Duration(seconds: 6), injectBridge);

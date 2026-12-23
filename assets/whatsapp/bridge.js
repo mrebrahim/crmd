@@ -82,7 +82,10 @@
       try {
         const chat = attempt(() => WPP.chat.get(key));
         const list = chat ? [...(await load(chat, 15, 4000)).values()] : [];
-        if (list.some((m) => fromMe(m) && message(m))) { answered.add(key); later(); }
+        // Kept on the phone, so that the chat opens at once when it is wanted.
+        const seen = list.map((m) => attempt(() => message(m))).filter(Boolean);
+        if (seen.length) post({ type: 'messages', chat: key, messages: seen });
+        if (seen.some((m) => m.fromMe)) { answered.add(key); later(); }
         let name = list.map(nameIn).find(Boolean);
         if (!name && names.has(key)) {
           const entry = await soon(() => WPP.contact.getPnLidEntry(key));
@@ -385,6 +388,13 @@
     started = true;
     quietUntil = Date.now() + 10000;
     post({ type: 'ready' });
+    // The chats are there before the connection is.
+    connected();
+    // The newest chats are the ones most likely to be opened.
+    const newest = WPP.whatsapp.ChatStore.getModelsArray()
+      .filter((c) => c.id && (c.id.server === 'c.us' || c.id.server === 'lid') && c.t)
+      .sort((a, b) => b.t - a.t).slice(0, 80);
+    for (const c of newest) lookInto(idOf(c.id));
     pushChats();
     WPP.whatsapp.ChatStore.on('add remove change:t change:unreadCount change:name change:lastReceivedKey', later);
     WPP.on('chat.new_message', (m) => {
@@ -400,10 +410,18 @@
     // History keeps arriving for a while after linking.
     setInterval(later, 20000);
   }
-  WPP.on('conn.main_ready', start);
+  let told = null;
+  function connected() {
+    const on = !!attempt(() => WPP.conn.isMainReady());
+    if (started && on !== told) { told = on; post({ type: 'online', online: on }); later(); }
+    return on;
+  }
+  WPP.on('conn.main_ready', () => { start(); setTimeout(connected, 0); });
   WPP.on('conn.logout', () => post({ type: 'logout' }));
   const wait = setInterval(() => {
-    if (attempt(() => WPP.conn.isMainReady())) start();
-    if (started) clearInterval(wait);
-  }, 1500);
+    // What the page kept from last time can be read while it still connects.
+    const kept = attempt(() => WPP.isReady && WPP.whatsapp.ChatStore.getModelsArray().length);
+    if (kept || attempt(() => WPP.conn.isMainReady())) start();
+    if (connected() && started) clearInterval(wait);
+  }, 500);
 })();

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import 'broadcaster.dart';
 import 'channels.dart';
@@ -189,6 +190,32 @@ class _AppState extends State<App> {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
+      // The linked pages run behind everything else, out of sight and reach.
+      builder: (context, child) => Stack(
+        fit: StackFit.expand,
+        children: [
+          ListenableBuilder(
+            listenable: widget.hub,
+            builder: (context, _) => ExcludeSemantics(
+              child: ExcludeFocus(
+                child: IgnorePointer(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      for (final web in widget.hub.behind)
+                        WebViewWidget(key: ObjectKey(web), controller: web),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ColoredBox(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            child: child,
+          ),
+        ],
+      ),
       home: widget.gate(const HomePage()),
     ),
   );

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -195,13 +197,59 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
           ],
         ),
         Expanded(
-          child: WebViewWidget(key: ObjectKey(web), controller: web),
+          child: _Page(key: ObjectKey(web), web: web),
         ),
         if (session.status == LinkStatus.needsLink)
           LinkHint(key: ObjectKey(session), session: session),
       ],
     );
   }
+}
+
+/// Brings a page from behind the app to the front, and puts it back. A page can
+/// be in one place at a time, so it leaves the one before it enters the other.
+class _Page extends StatefulWidget {
+  const _Page({super.key, required this.web});
+  final WebViewController web;
+
+  @override
+  State<_Page> createState() => _PageState();
+}
+
+class _PageState extends State<_Page> {
+  static const _moving = Duration(milliseconds: 150);
+  late final _hub = Scope.hubOf(context);
+  late final Timer _timer;
+  bool _here = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _hub;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _hub.show(widget.web, true);
+    });
+    _timer = Timer(_moving, () => setState(() => _here = true));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    final hub = _hub;
+    final web = widget.web;
+    Timer(_moving, () => hub.show(web, false));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _here
+      ? WebViewWidget(controller: widget.web)
+      : const Center(child: CircularProgressIndicator());
 }
 
 /// How to link, on the same phone, without a second screen for the QR code.

@@ -497,22 +497,11 @@ class _ChatViewState extends State<ChatView> {
     );
   }
 
-  static const _fetching = Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CircularProgressIndicator(),
-        SizedBox(height: 12),
-        Text('بجيب الشات'),
-      ],
-    ),
-  );
-
   /// The chat is known but none of its messages came.
   Widget _nothing(WaSession session, String chatId) {
     final asking = session.asking.contains(chatId);
     final note = session.notes[chatId];
-    if (note == 'loading') return _fetching;
+    if (note == 'loading') return _Fetching(session);
     return Center(
       child: EmptyState(
         Icons.chat_outlined,
@@ -575,7 +564,7 @@ class _ChatViewState extends State<ChatView> {
               child: const Text('جرب تاني'),
             ),
           ),
-          _ => _fetching,
+          _ => _Fetching(session),
         },
       );
     }
@@ -1031,4 +1020,57 @@ class _PictureState extends State<_Picture> {
             child: Image.memory(_bytes!),
           ),
         );
+}
+
+/// Says what is being waited for, and for how long.
+class _Fetching extends StatefulWidget {
+  const _Fetching(this.session);
+  final ChatSession session;
+
+  @override
+  State<_Fetching> createState() => _FetchingState();
+}
+
+class _FetchingState extends State<_Fetching> {
+  final _since = DateTime.now();
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session;
+    final opening = s is WaSession && s.status != LinkStatus.ready;
+    int past(DateTime t) => DateTime.now().difference(t).inSeconds;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const CircularProgressIndicator(),
+          const SizedBox(height: 12),
+          Text(opening ? 'الواتساب بيفتح' : 'بجيب الشات'),
+          if (s is WaSession && past(_since) >= 3)
+            // Tells from a screenshot where the time goes.
+            Text(
+              [
+                for (final e in s.marks.entries) '${e.key}${e.value}',
+                opening ? 'now${past(s.started)}' : 'open${past(_since)}',
+              ].join(' '),
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(fontSize: 11),
+            ),
+        ],
+      ),
+    );
+  }
 }
