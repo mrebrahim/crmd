@@ -30,6 +30,10 @@ class WaSession extends ChatSession {
   /// Whether the page is connected to WhatsApp just now.
   bool online = true;
 
+  /// Chats whose older messages the phone was asked for, and how that went.
+  final asking = <String>{};
+  final notes = <String, String>{};
+
   final _requests = <int, Completer<Object?>>{};
   final _played = StreamController<String>.broadcast();
   int _next = 0;
@@ -61,6 +65,10 @@ class WaSession extends ChatSession {
         status = LinkStatus.ready;
       case 'online':
         online = m['online'] == true;
+      case 'history':
+        final chat = m['chat'] as String;
+        m['asking'] == true ? asking.add(chat) : asking.remove(chat);
+        notes[chat] = m['note'] as String? ?? '';
       case 'logout':
         status = LinkStatus.needsLink;
         chats.clear();
@@ -137,8 +145,14 @@ class WaSession extends ChatSession {
   Future<void> retry() async => boot?.call();
 
   @override
-  Future<void> open(String chatId, {int count = 40}) async {
-    final list = await _ask('open', {'chat': chatId, 'count': count}) as List;
+  Future<void> open(String chatId, {int count = 40}) => _open(chatId, count);
+
+  Future<void> _open(String chatId, int count, {bool quick = false}) async {
+    final list = await _ask('open', {
+      'chat': chatId,
+      'count': count,
+      if (quick) 'quick': true,
+    }) as List;
     final before = history[chatId];
     // On top of what is there: a message that came meanwhile stays.
     final all = {
@@ -160,7 +174,7 @@ class WaSession extends ChatSession {
       '${m.id} ${m.kind.name} ${m.ack} ${m.text}';
 
   /// Looks for anything the page did not announce.
-  Future<void> refresh(String chatId) => open(chatId, count: 30);
+  Future<void> refresh(String chatId) => _open(chatId, 30, quick: true);
 
   Future<void> wake() => _ask('wake', {});
 
@@ -343,6 +357,7 @@ class WhatsAppHub extends ChangeNotifier {
   Future<void> retry(WaSession s) => _boot(s);
 
   Future<void> reload(WaSession s) async {
+    s.asking.clear();
     s.setStatus(LinkStatus.starting);
     await s.web?.reload();
   }
@@ -358,6 +373,7 @@ class WhatsAppHub extends ChangeNotifier {
   }
 
   Future<void> _boot(WaSession s) async {
+    s.asking.clear();
     s.setStatus(LinkStatus.starting);
     try {
       final web = await _create(s);

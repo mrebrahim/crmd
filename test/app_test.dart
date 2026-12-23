@@ -1413,4 +1413,35 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('ده كل اللي واتساب بعته'), findsOneWidget);
   });
+
+  testWidgets('a chat whose messages are still on the phone says so', (
+    t,
+  ) async {
+    final session = await link();
+    push(session, [chat('1@lid', '201012345678', 'منى', 1700000000)]);
+    final answer = session.run!;
+    session.run = (script) async {
+      if (!script.contains("'open'")) return answer(script);
+      final request = int.parse(RegExp(r'call\((\d+)').firstMatch(script)![1]!);
+      scheduleMicrotask(() {
+        session.receive(
+          '{"type":"history","chat":"1@lid","asking":true,"note":"0/40 e0"}',
+        );
+        session.receive('{"type":"reply","request":$request,"value":[]}');
+      });
+    };
+    await start(t);
+    await t.tap(find.text('عملاء جداد: 1'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('منى'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.textContaining('بطلب رسايل الشات ده'), findsOneWidget);
+    expect(find.text('0/40 e0'), findsOneWidget);
+    session.receive(
+      '{"type":"history","chat":"1@lid","asking":false,"note":"0/40 e0"}',
+    );
+    await t.pumpAndSettle();
+    expect(find.text('اطلبها تاني'), findsOneWidget);
+  });
 }

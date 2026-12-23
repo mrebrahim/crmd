@@ -493,6 +493,44 @@ class _ChatViewState extends State<ChatView> {
     );
   }
 
+  /// The chat is known but none of its messages came.
+  Widget _nothing(WaSession session, String chatId) {
+    final asking = session.asking.contains(chatId);
+    final note = session.notes[chatId];
+    return Center(
+      child: EmptyState(
+        Icons.chat_outlined,
+        note == null
+            ? 'لسه مفيش رسايل'
+            : asking
+            ? 'بطلب رسايل الشات ده من موبايلك. افتح الواتساب على الموبايل '
+                  'واستنى دقيقة.'
+            : 'واتساب مبعتش رسايل الشات ده للجهاز المربوط.',
+        action: note == null
+            ? null
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (asking)
+                    const CircularProgressIndicator()
+                  else
+                    FilledButton(
+                      onPressed: _loading ? null : _load,
+                      child: const Text('اطلبها تاني'),
+                    ),
+                  const SizedBox(height: 16),
+                  // Tells from a screenshot what the page answered.
+                  Text(
+                    note,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
   Widget _chat(ChatLink link, String hint) {
     final session = link.session;
     final type = session.typeOf(link.chatId);
@@ -537,9 +575,14 @@ class _ChatViewState extends State<ChatView> {
       children: [
         Expanded(
           child: shown.isEmpty
-              ? const Center(
-                  child: EmptyState(Icons.chat_outlined, 'لسه مفيش رسايل'),
-                )
+              ? session is WaSession
+                    ? _nothing(session, link.chatId)
+                    : const Center(
+                        child: EmptyState(
+                          Icons.chat_outlined,
+                          'لسه مفيش رسايل',
+                        ),
+                      )
               : ListView.builder(
                   reverse: true,
                   padding: const EdgeInsets.all(12),
@@ -550,15 +593,35 @@ class _ChatViewState extends State<ChatView> {
                           ? _whole
                           : messages.length < _count - 10 ||
                                 type == ActivityType.instagram;
+                      if (session is WaSession &&
+                          session.asking.contains(link.chatId)) {
+                        return const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Text(
+                            'بطلب الأقدم من موبايلك. ممكن ياخد دقيقة.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        );
+                      }
                       return all
                           ? session is WaSession
-                                ? const Padding(
-                                    padding: EdgeInsets.all(12),
-                                    child: Text(
-                                      'ده كل اللي واتساب بعته للجهاز المربوط. '
-                                      'الأقدم هتلاقيه في الواتساب نفسه.',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(fontSize: 12),
+                                ? Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Column(
+                                      children: [
+                                        const Text(
+                                          'ده كل اللي واتساب بعته للجهاز '
+                                          'المربوط. الأقدم هتلاقيه في الواتساب '
+                                          'نفسه.',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                        TextButton(
+                                          onPressed: _loading ? null : _load,
+                                          child: const Text('اطلبه تاني'),
+                                        ),
+                                      ],
                                     ),
                                   )
                                 : const SizedBox()
