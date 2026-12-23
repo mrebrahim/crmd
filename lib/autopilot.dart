@@ -49,6 +49,7 @@ class Autopilot {
     required bool Function() signedIn,
     required void Function() onOpened,
     required void Function() onLook,
+    required void Function() onShared,
   }) async {
     if (!hub.supported) return;
     Future<void> woken() async {
@@ -63,6 +64,7 @@ class Autopilot {
       if (call.method == 'auto') unawaited(woken());
       if (call.method == 'opened') onOpened();
       if (call.method == 'look') onLook();
+      if (call.method == 'shared') onShared();
     });
     if (await _native.invokeMethod<bool>('autoPending') ?? false) await woken();
   }

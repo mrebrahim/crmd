@@ -11,6 +11,8 @@ import 'quote_pages.dart';
 import 'contact_form.dart';
 import 'result_sheet.dart';
 import 'today_tab.dart';
+import '../wa_hub.dart';
+import 'old_chat.dart';
 
 class ContactPage extends StatefulWidget {
   const ContactPage({super.key, required this.id});
@@ -137,6 +139,11 @@ class _ContactPageState extends State<ContactPage> {
             PopupMenuButton<VoidCallback>(
               onSelected: (action) => action(),
               itemBuilder: (_) => [
+                if (link?.session is WaSession)
+                  PopupMenuItem(
+                    value: () => showOldChatSteps(context, c),
+                    child: const Text('هات الشات القديم'),
+                  ),
                 if (c.hasChat)
                   PopupMenuItem(
                     value: () => _setIgnored(c),

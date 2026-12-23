@@ -251,8 +251,9 @@ class Assistant extends ChangeNotifier {
             debugPrint('Gather: $e');
             continue;
           }
+          final all = link.session.messages(link.chatId) ?? <Message>[];
           final lines = [
-            for (final m in link.session.messages(link.chatId) ?? <Message>[])
+            for (final m in all.skip(all.length > 150 ? all.length - 150 : 0))
               if (m.text ?? _heard[m.id] case final text?)
                 {
                   'fromMe': m.fromMe,

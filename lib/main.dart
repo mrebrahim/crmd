@@ -6,6 +6,7 @@ import 'api.dart';
 import 'app.dart';
 import 'autopilot.dart';
 import 'channels.dart';
+import 'chat_export.dart';
 import 'config.dart';
 import 'meta_hub.dart';
 import 'reminders.dart';
@@ -22,22 +23,26 @@ Future<void> main() async {
   final hub = WhatsAppHub(crm);
   final meta = MetaHub(crm);
   final replies = ReplyWatch(crm, hub, meta);
+  final shared = SharedChats();
   bool signedIn() => Supabase.instance.client.auth.currentSession != null;
   // Works without any page of the app on screen.
   Autopilot(crm, hub)
       .listen(
         signedIn: signedIn,
         onLook: () => replies.look().ignore(),
+        onShared: () => shared.look().ignore(),
         onOpened: () => crm.reminders.opened().ignore(),
       )
       .catchError((Object e) => debugPrint('Auto: $e'));
   replies.start(signedIn: signedIn).ignore();
+  shared.look().ignore();
   runApp(
     App(
       crm: crm,
       hub: hub,
       meta: meta,
       replies: replies,
+      shared: shared,
       launcher: Launcher(),
       onSignOut: () async {
         crm.clear();

@@ -34,6 +34,9 @@ object AppEngine {
     /** The alarm rang and the follow-ups have not been looked at yet. */
     var pending = false
 
+    /** Chats exported from WhatsApp that the app has not taken yet. */
+    val shared = mutableListOf<Map<String, String>>()
+
     val running get() = engine != null
 
     fun get(context: Context): FlutterEngine = engine ?: start(context.applicationContext)
@@ -108,6 +111,11 @@ object AppEngine {
                     "watch" -> {
                         WatchService.keep(app, call.arguments == true)
                         result.success(null)
+                    }
+
+                    "takeShared" -> {
+                        result.success(shared.toList())
+                        shared.clear()
                     }
 
                     "hold" -> {

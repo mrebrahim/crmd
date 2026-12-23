@@ -1,7 +1,7 @@
 name: sales_crm
 description: "Mobile sales CRM: call, message, follow up."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 1.18.0+30
+version: 1.19.0+31
 
 environment:
   sdk: ^3.14.4

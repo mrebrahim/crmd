@@ -18,6 +18,7 @@ import 'package:sales_crm/chats.dart';
 import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/chat_cache.dart';
+import 'package:sales_crm/chat_export.dart';
 import 'package:sales_crm/chat_media.dart';
 import 'package:sales_crm/recorder.dart';
 import 'package:sales_crm/reminders.dart';
@@ -105,6 +106,16 @@ class FakeCache implements ChatCache {
   Future<bool> prepared() async => all;
   @override
   Future<void> markPrepared([bool done = true]) async => all = done;
+
+  final old = <String, List<Map<String, dynamic>>>{};
+  @override
+  Future<List<Map<String, dynamic>>> readOld(String chatId) async =>
+      old[chatId] ?? const [];
+  @override
+  Future<void> writeOld(String chatId, List<Map<String, dynamic>> m) async =>
+      old[chatId] = m;
+  @override
+  Future<void> clearOld() async => old.clear();
 }
 
 class FakeVideo extends VideoPlayerPlatform with MockPlatformInterfaceMixin {
@@ -222,7 +233,8 @@ void main() {
   Future<Contact> customer() =>
       crm.saveContact(null, {'name': 'أحمد', 'phone': '201012345678'});
 
-  Future<void> start(WidgetTester tester) async {
+  final shared = SharedChats();
+  Future<void> start0(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.6;
     addTearDown(tester.view.reset);
@@ -232,11 +244,18 @@ void main() {
         hub: hub,
         meta: meta,
         replies: replies,
+        shared: shared,
         launcher: launcher,
         onSignOut: () async {},
         gate: (home) => home,
       ),
     );
+    await tester.pump();
+    await tester.pump();
+  }
+
+  Future<void> start(WidgetTester tester) async {
+    await start0(tester);
     await tester.pumpAndSettle();
   }
 
@@ -1374,6 +1393,73 @@ void main() {
     expect(find.byType(VideoPlayer), findsOneWidget);
     Navigator.of(t.element(find.byType(VideoPage))).pop();
     await t.pumpAndSettle();
+  });
+
+  testWidgets('a chat exported from WhatsApp joins the one here', (t) async {
+    final cache = FakeCache();
+    final session = await link(cache: cache);
+    push(session, [chat('1@lid', '201012345678', 'منى', 1700000000)]);
+    await start(t);
+    final at = DateTime.fromMillisecondsSinceEpoch(1700000000 * 1000);
+    String line(DateTime d, String text) =>
+        '${d.day}/${d.month}/${d.year}, ${d.hour}:'
+        '${'${d.minute}'.padLeft(2, '0')} - $text\n';
+    shared.value = [
+      (
+        name: 'WhatsApp Chat with منى.txt',
+        text:
+            line(DateTime(2023, 1, 20, 10), 'منى: أول رسالة') +
+            line(DateTime(2023, 1, 20, 11), 'بوند: أهلا بيكي') +
+            line(at, 'منى: بكام الكورس؟') +
+            line(at.add(const Duration(hours: 1)), 'منى: مش المفروض تظهر'),
+      ),
+    ];
+    await t.pumpAndSettle();
+    expect(find.text('شات من الواتساب'), findsOneWidget);
+    expect(find.textContaining('4 رسالة'), findsOneWidget);
+    await t.tap(find.text('ضيفه للشات'));
+    await t.pumpAndSettle();
+    expect(cache.old['1@lid'], hasLength(4));
+    expect(session.messages('1@lid')!.map((m) => (m.fromMe, m.text)), [
+      (false, 'أول رسالة'),
+      (true, 'أهلا بيكي'),
+      (false, 'بكام الكورس؟'),
+    ]);
+    expect(find.text('أول رسالة'), findsOneWidget);
+    // How to get there is told in the customer's menu.
+    await t.tap(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byWidgetPredicate((w) => w is PopupMenuButton),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('هات الشات القديم'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('تصدير الدردشة'), findsOneWidget);
+    await t.tap(find.text('افتح الواتساب'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('تصدير الدردشة'), findsNothing);
+    // Something else that was shared is said to be of no use.
+    shared.value = [(name: 'x.txt', text: 'x')];
+    await t.pumpAndSettle();
+    expect(find.textContaining('مقدرتش أقرا شات'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('nobody waits for more than the chats that matter', (t) async {
+    final cache = FakeCache()..all = false;
+    final session = await link(cache: cache);
+    await session.readKept();
+    push(session, [chat('1@lid', '201012345678', 'منى', 1700000000)]);
+    await start0(t);
+    expect(find.byType(LoadingPage), findsOneWidget);
+    session.receive('{"type":"enough"}');
+    await t.pump();
+    expect(find.byType(LoadingPage), findsNothing);
+    expect(find.byType(LoadingBar), findsOneWidget);
+    expect(asked.last, startsWith('prepare '));
+    expect(jsonDecode(asked.last.substring(8))['gentle'], isTrue);
   });
 
   testWidgets('what is new in a chat is got before it is opened', (t) async {

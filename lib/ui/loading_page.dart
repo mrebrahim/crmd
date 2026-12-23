@@ -100,7 +100,7 @@ class _LoadingPageState extends State<LoadingPage> {
               Text('بنجهّز شاتاتك', style: text.headlineSmall),
               const SizedBox(height: 8),
               const Text(
-                'بنحمّلها كلها مرة واحدة، وبعد كده كل شات هيفتح على طول.',
+                'بنبدأ بعملاءك وأحدث الشاتات، والباقي هينزل وإنت شغال.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),

@@ -400,10 +400,19 @@
     const all = () => {
       const chats = WPP.whatsapp.ChatStore.getModelsArray().filter((c) => attempt(() => summary(c)))
         .sort((a, b) => (b.t || 0) - (a.t || 0)).map((c) => idOf(c.id));
-      return [...new Set([...first, ...chats])];
+      const newest = chats.filter((id) => !first.includes(id));
+      return [...new Set([...first.slice(0, 40), ...newest.slice(0, 30), ...first, ...newest])];
+    };
+    // Nobody waits for more than the followed customers and the newest chats,
+    // which are the first ones of all.
+    let front = null;
+    const enough = () => {
+      if (!front || !front.every((id) => got.has(id) || empty.has(id))) return;
+      front = null;
+      post({ type: 'enough' });
     };
     const tell = (stage) => {
-      const chats = all();
+      const chats = front || all();
       const done = chats.filter((id) => got.has(id) || (stage === 'read' && empty.has(id))).length;
       progress = { type: 'prepare', stage, total: chats.length, done, percent: transfer().realProgress || 0 };
       post(progress);
@@ -429,6 +438,7 @@
           const from = Date.now();
           try { await one(id); } catch (_) { empty.add(id); }
           tell('read');
+          enough();
           // A page that answers slowly has enough to do.
           const slow = Date.now() - from > 3000;
           if (slow && n) return;
@@ -463,7 +473,9 @@
         await pause(1000);
       }
       const until = Date.now() + 180000;
+      front = all().slice(0, Math.min(first.length, 40) + 30);
       tell('read');
+      enough();
       await read(until);
       const partial = Date.now() >= until;
       await open(partial);

@@ -68,6 +68,10 @@ String formatWhen(DateTime d) {
     0 => 'النهارده',
     1 => 'بكرة',
     -1 => 'امبارح',
+    _ when d.year != DateTime.now().year => intl.DateFormat(
+      'd MMM y',
+      'ar',
+    ).format(d),
     _ => intl.DateFormat('EEE d MMM', 'ar').format(d),
   };
   return latinDigits('$day $time');

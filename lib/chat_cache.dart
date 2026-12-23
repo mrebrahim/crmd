@@ -80,6 +80,51 @@ class ChatCache {
     }
   }
 
+  /// What the user brought of a chat from WhatsApp's own "Export chat". Unlike
+  /// the rest it cannot be got again, so it is not in the folder the phone
+  /// empties when it is full, yet in one that backups leave out as well.
+  Future<Directory> get _oldFolder async => Directory(
+    '${(await getApplicationSupportDirectory()).parent.path}'
+    '/no_backup/chats/$accountId',
+  );
+
+  Future<File> _oldFile(String chatId) async => File(
+    '${(await _oldFolder).path}/${base64Url.encode(utf8.encode(chatId))}',
+  );
+
+  Future<List<Map<String, dynamic>>> readOld(String chatId) async {
+    try {
+      final file = await _oldFile(chatId);
+      if (!await file.exists()) return const [];
+      return (jsonDecode(await file.readAsString()) as List)
+          .cast<Map<String, dynamic>>();
+    } catch (e) {
+      debugPrint('Cache: $e');
+      return const [];
+    }
+  }
+
+  /// Fails if it cannot be kept: the user has to know.
+  Future<void> writeOld(
+    String chatId,
+    List<Map<String, dynamic>> messages,
+  ) async {
+    final file = await _oldFile(chatId);
+    await file.parent.create(recursive: true);
+    final part = File('${file.path}.part');
+    await part.writeAsString(jsonEncode(messages));
+    await part.rename(file.path);
+  }
+
+  Future<void> clearOld() async {
+    try {
+      final folder = await _oldFolder;
+      if (await folder.exists()) await folder.delete(recursive: true);
+    } catch (e) {
+      debugPrint('Cache: $e');
+    }
+  }
+
   Future<void> clear() async {
     try {
       final folder = await _folder;

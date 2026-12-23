@@ -21,6 +21,7 @@ import 'common.dart';
 import 'quote_pages.dart';
 import 'templates.dart';
 import 'video_page.dart';
+import 'old_chat.dart';
 
 /// The customer's chat, drawn by the app, whichever app it comes from.
 class ChatView extends StatefulWidget {
@@ -597,6 +598,10 @@ class _ChatViewState extends State<ChatView> {
                 onPressed: _loading ? null : _load,
                 child: const Text('اطلبها تاني'),
               ),
+            TextButton(
+              onPressed: () => showOldChatSteps(context, widget.contact),
+              child: const Text('هات الشات القديم من الواتساب'),
+            ),
             const SizedBox(height: 16),
             // Tells from a screenshot what the page answered.
             Text(
@@ -667,6 +672,11 @@ class _ChatViewState extends State<ChatView> {
                           ? session.notes.containsKey(link.chatId)
                           : messages.length < _count - 10 ||
                                 type == ActivityType.instagram;
+                      if (all &&
+                          session is WaSession &&
+                          session.hasOld(link.chatId)) {
+                        return const SizedBox();
+                      }
                       if (session is WaSession &&
                           session.asking.contains(link.chatId)) {
                         return const Padding(
@@ -694,6 +704,15 @@ class _ChatViewState extends State<ChatView> {
                                         TextButton(
                                           onPressed: _loading ? null : _load,
                                           child: const Text('اطلبه تاني'),
+                                        ),
+                                        TextButton(
+                                          onPressed: () => showOldChatSteps(
+                                            context,
+                                            widget.contact,
+                                          ),
+                                          child: const Text(
+                                            'هات الشات القديم من الواتساب',
+                                          ),
                                         ),
                                       ],
                                     ),

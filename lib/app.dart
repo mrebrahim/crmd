@@ -3,12 +3,14 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'broadcaster.dart';
 import 'channels.dart';
+import 'chat_export.dart';
 import 'meta_hub.dart';
 import 'reply_watch.dart';
 import 'store.dart';
 import 'ui/brand.dart';
 import 'ui/contact_page.dart';
 import 'ui/home.dart';
+import 'ui/old_chat.dart';
 import 'wa_hub.dart';
 
 class Scope extends InheritedNotifier<Crm> {
@@ -59,12 +61,14 @@ class App extends StatefulWidget {
     required this.launcher,
     required this.onSignOut,
     required this.gate,
+    this.shared,
   });
 
   final Crm crm;
   final WhatsAppHub hub;
   final MetaHub meta;
   final ReplyWatch replies;
+  final SharedChats? shared;
   final Launcher launcher;
   final Future<void> Function() onSignOut;
 
@@ -84,6 +88,8 @@ class _AppState extends State<App> {
   void initState() {
     super.initState();
     widget.crm.addListener(_openTapped);
+    widget.crm.addListener(_openShared);
+    widget.shared?.addListener(_openShared);
     widget.crm.reminders.init((contactId) {
       _tapped = contactId;
       _openTapped();
@@ -93,7 +99,23 @@ class _AppState extends State<App> {
   @override
   void dispose() {
     widget.crm.removeListener(_openTapped);
+    widget.crm.removeListener(_openShared);
+    widget.shared?.removeListener(_openShared);
     super.dispose();
+  }
+
+  /// So may a chat that was shared from WhatsApp.
+  void _openShared() {
+    final shared = widget.shared;
+    if (shared == null || shared.value.isEmpty || !widget.crm.loaded) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final chat in shared.take()) {
+        _navigator.currentState?.push(
+          MaterialPageRoute<void>(builder: (_) => OldChatPage(chat)),
+        );
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// A tapped notification may arrive before the data does.

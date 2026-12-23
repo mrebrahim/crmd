@@ -97,6 +97,7 @@ class WaSession extends ChatSession {
 
   /// Called with the chats that changed.
   void Function(List<Chat> chats)? onChats;
+  void Function()? onEnough;
 
   /// Starts the page again.
   Future<void> Function()? boot;
@@ -138,6 +139,9 @@ class WaSession extends ChatSession {
         percent = m['stage'] == 'transfer'
             ? (m['percent'] as num).toInt()
             : null;
+      case 'enough':
+        onEnough?.call();
+        return;
       case 'prepared':
         prepared = true;
         percent = null;
@@ -260,8 +264,61 @@ class WaSession extends ChatSession {
     });
   }
 
+  final _old = <String, List<Message>>{};
+  final _joined = <String, ({List<Message>? now, List<Message> all})>{};
+
+  bool hasOld(String chatId) => _old[chatId]?.isNotEmpty ?? false;
+
+  /// Adds what the user exported from WhatsApp itself.
+  Future<void> addOld(String chatId, List<Map<String, dynamic>> list) async {
+    await cache?.writeOld(chatId, list);
+    _old[chatId] = [for (final m in list) Message.fromMap(m)];
+    _joined.remove(chatId);
+    notifyListeners();
+  }
+
+  Future<void> _readOld(String chatId) async {
+    if (cache == null || _old.containsKey(chatId)) return;
+    var list = await cache!.readOld(chatId);
+    // Kept before it was known what WhatsApp calls the chat.
+    if (chats[chatId]?.phone case final phone? when list.isEmpty) {
+      list = await cache!.readOld('$phone@c.us');
+    }
+    if (_old.containsKey(chatId)) return;
+    _old[chatId] = [for (final m in list) Message.fromMap(m)];
+    if (list.isNotEmpty) notifyListeners();
+  }
+
+  /// With what was exported, up to where the messages of the page begin.
+  @override
+  List<Message>? messages(String chatId) {
+    final now = history[chatId];
+    final old = _old[chatId];
+    if (old == null || old.isEmpty) return now;
+    if (now == null || now.isEmpty) return old;
+    final known = _joined[chatId];
+    if (known != null && identical(known.now, now)) return known.all;
+    // An export knows the minute only.
+    int minute(Message m) => m.time.millisecondsSinceEpoch ~/ 60000;
+    final from = minute(now.first);
+    final there = {
+      for (final m in now.takeWhile((m) => minute(m) == from))
+        '${m.fromMe} ${m.text?.trim()}',
+    };
+    final all = [
+      for (final m in old)
+        if (minute(m) < from ||
+            minute(m) == from && !there.contains('${m.fromMe} ${m.text}'))
+          m,
+      ...now,
+    ];
+    _joined[chatId] = (now: now, all: all);
+    return all;
+  }
+
   /// Shows what was kept of a chat while the page is not there yet.
   Future<void> restore(String chatId) async {
+    _readOld(chatId).ignore();
     if (cache == null || history[chatId] != null) return;
     final kept = await cache!.read(chatId);
     if (kept == null || kept.isEmpty) return;
@@ -546,6 +603,7 @@ class WhatsAppHub extends ChangeNotifier {
 
   void add(WaSession session) {
     _sessions[session.accountId] = session;
+    session.onEnough = () => _enough(session);
     session.onChats = (changed) {
       _import(session);
       session.catchUp(changed);
@@ -621,6 +679,14 @@ class WhatsAppHub extends ChangeNotifier {
     for (final s in sessions)
       if (s.loadingAll) s,
   ];
+
+  /// The chats that matter are there: the rest comes while the user works.
+  void _enough(WaSession s) {
+    _ahead.add(s);
+    if (!_skipped && loadingAll.every(_ahead.contains)) skip(true);
+  }
+
+  final _ahead = <WaSession>{};
 
   bool _linkAsked = false;
 
@@ -738,8 +804,10 @@ class WhatsAppHub extends ChangeNotifier {
     for (final s in ended) {
       _sessions.remove(s.accountId);
       _revived.remove(s);
+      _ahead.remove(s);
       _preferred.remove(s);
       s.cache?.clear().ignore();
+      s.cache?.clearOld().ignore();
       s.removeListener(notifyListeners);
       s.web?.loadRequest(Uri.parse('about:blank'));
     }
