@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'api.dart';
 import 'app.dart';
+import 'autopilot.dart';
 import 'channels.dart';
 import 'config.dart';
 import 'meta_hub.dart';
@@ -17,10 +18,18 @@ Future<void> main() async {
   await initializeDateFormatting('ar');
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   final crm = Crm(SupabaseApi(), Reminders());
+  final hub = WhatsAppHub(crm);
+  // Works without any page of the app on screen.
+  Autopilot(crm, hub)
+      .listen(
+        signedIn: () => Supabase.instance.client.auth.currentSession != null,
+        onOpened: () => crm.reminders.opened().ignore(),
+      )
+      .catchError((Object e) => debugPrint('Auto: $e'));
   runApp(
     App(
       crm: crm,
-      hub: WhatsAppHub(crm),
+      hub: hub,
       meta: MetaHub(crm),
       launcher: Launcher(),
       onSignOut: () async {

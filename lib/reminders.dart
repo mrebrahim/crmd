@@ -28,9 +28,42 @@ class Reminders {
         if (r.payload case final id?) onTap(id);
       },
     );
+    _onTap = onTap;
+    await opened();
+  }
+
+  void Function(String contactId)? _onTap;
+
+  /// Goes to the customer of the notification that opened the app, if one did.
+  Future<void> opened() async {
+    if (!_supported) return;
     final launch = await _plugin.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp ?? false) {
-      if (launch!.notificationResponse?.payload case final id?) onTap(id);
+      if (launch!.notificationResponse?.payload case final id?) {
+        _onTap?.call(id);
+      }
+    }
+  }
+
+  /// Says how an automatic follow-up went.
+  Future<void> tell(Contact contact, String title, String body) async {
+    if (!_supported) return;
+    try {
+      await _plugin.show(
+        id: Object.hash(contact.id, 'auto') & 0x7fffffff,
+        title: title,
+        body: body,
+        payload: contact.id,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'auto_followups',
+            'المتابعة التلقائية',
+            channelDescription: 'الرسايل اللي اتبعتت لوحدها',
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Reminders: $e');
     }
   }
 
@@ -59,7 +92,11 @@ class Reminders {
     final now = DateTime.now();
     final alerts = <({DateTime at, FollowUp f, bool early})>[
       for (final f in followUps) ...[
-        (at: f.dueAt, f: f, early: false),
+        if (f.send == null)
+          (at: f.dueAt, f: f, early: false)
+        // Gone by then, unless the phone kept the app from sending it.
+        else if (f.send == SendState.waiting)
+          (at: f.dueAt.add(const Duration(minutes: 10)), f: f, early: false),
         // Meetings and visits need time to get there.
         if (f.kind == FollowUpKind.meeting || f.kind == FollowUpKind.visit)
           (
@@ -77,9 +114,12 @@ class Reminders {
       await _plugin.zonedSchedule(
         id: Object.hash(a.f.id, a.early) & 0x7fffffff,
         scheduledDate: tz.TZDateTime.from(a.at, tz.UTC),
-        title:
-            '${a.f.kind.verb} ${contact.name}${a.early ? ' كمان نص ساعة' : ''}',
-        body: a.f.note ?? contact.subtitle,
+        title: a.f.send != null
+            ? 'رسالة ${contact.name} لسه متبعتتش'
+            : '${a.f.kind.verb} ${contact.name}${a.early ? ' كمان نص ساعة' : ''}',
+        body: a.f.send != null
+            ? 'افتح زبونك وهي هتتبعت لوحدها'
+            : a.f.note ?? contact.subtitle,
         payload: contact.id,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         notificationDetails: const NotificationDetails(

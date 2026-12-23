@@ -266,14 +266,31 @@ class FollowUp {
       contactId = m['contact_id'] as String,
       kind = FollowUpKind.values.byName(m['kind'] as String),
       dueAt = _date(m['due_at'])!,
-      note = m['note'] as String?;
+      note = m['note'] as String?,
+      templateIds = [...?(m['template_ids'] as List?)?.cast<String>()],
+      send = switch (m['send_state']) {
+        final String s => SendState.values.byName(s),
+        _ => null,
+      },
+      sendNote = m['send_note'] as String?;
 
   final String id;
   final String contactId;
   final FollowUpKind kind;
   final DateTime dueAt;
   final String? note;
+
+  /// The ready-made messages that go out by themselves when it is due.
+  final List<String> templateIds;
+
+  /// Null when it only reminds.
+  final SendState? send;
+
+  /// Why it did not go out.
+  final String? sendNote;
 }
+
+enum SendState { waiting, sending, sent, failed }
 
 enum TargetState {
   waiting('مستني'),

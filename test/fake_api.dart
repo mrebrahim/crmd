@@ -105,6 +105,15 @@ class FakeApi implements Api {
   }
 
   @override
+  Future<bool> claimFollowUp(String id) async {
+    await _net();
+    final row = _row('followups', id);
+    if (row['send_state'] != 'waiting' || row['done_at'] != null) return false;
+    row['send_state'] = 'sending';
+    return true;
+  }
+
+  @override
   Future<int> broadcastsSince(DateTime since) async =>
       tables['broadcast_targets']!
           .where((t) => {'sent', 'failed'}.contains(t['state']))

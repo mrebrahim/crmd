@@ -149,6 +149,8 @@ class WaSession extends ChatSession {
     }
     final id = _next++;
     final reply = Completer<Object?>();
+    // An answer may come before anybody waits for it.
+    reply.future.ignore();
     _requests[id] = reply;
     // jsonEncode leaves these two, which end a line in JavaScript.
     final json = jsonEncode(args)

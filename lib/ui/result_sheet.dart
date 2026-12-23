@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../autopilot.dart';
 import '../models.dart';
 import 'common.dart';
 import 'next_step.dart';
@@ -58,10 +59,12 @@ class _ResultSheetState extends State<ResultSheet> {
         nextAt: _next.at,
         nextKind: _next.kind,
         nextNote: comment.isEmpty ? null : comment,
+        nextTemplates: _next.templateIds,
       ),
     );
     if (!mounted) return;
     if (ok) {
+      if (_next.templateIds != null) Autopilot.allowBackground().ignore();
       Navigator.pop(context);
     } else {
       setState(() => _saving = false);
@@ -92,10 +95,7 @@ class _ResultSheetState extends State<ResultSheet> {
                       (o == CallOutcome.noAnswer ||
                           o == CallOutcome.busy ||
                           o == CallOutcome.off)) {
-                    _next = NextStep(
-                      kind: _next.kind,
-                      at: NextStepPicker.inDays(1),
-                    );
+                    _next = _next.when(NextStepPicker.inDays(1));
                   }
                 }),
               ),
@@ -115,9 +115,16 @@ class _ResultSheetState extends State<ResultSheet> {
         onChanged: (s) => setState(() => _status = s),
       ),
       const SectionTitle('الخطوة الجاية'),
-      NextStepPicker(value: _next, onChanged: (n) => setState(() => _next = n)),
+      NextStepPicker(
+        value: _next,
+        contact: widget.contact,
+        onChanged: (n) => setState(() => _next = n),
+      ),
       const SizedBox(height: 16),
-      FilledButton(onPressed: _saving ? null : _save, child: const Text('حفظ')),
+      FilledButton(
+        onPressed: _saving || _next.missing != null ? null : _save,
+        child: const Text('حفظ'),
+      ),
     ],
   );
 }
@@ -152,10 +159,12 @@ class _FollowUpSheetState extends State<FollowUpSheet> {
         _next.kind,
         _next.at!,
         note.isEmpty ? null : note,
+        templateIds: _next.templateIds,
       ),
     );
     if (!mounted) return;
     if (ok) {
+      if (_next.templateIds != null) Autopilot.allowBackground().ignore();
       Navigator.pop(context);
     } else {
       setState(() => _saving = false);
@@ -171,7 +180,11 @@ class _FollowUpSheetState extends State<FollowUpSheet> {
         style: Theme.of(context).textTheme.titleLarge,
       ),
       const SizedBox(height: 12),
-      NextStepPicker(value: _next, onChanged: (n) => setState(() => _next = n)),
+      NextStepPicker(
+        value: _next,
+        contact: widget.contact,
+        onChanged: (n) => setState(() => _next = n),
+      ),
       const SizedBox(height: 12),
       TextField(
         controller: _note,
@@ -179,7 +192,9 @@ class _FollowUpSheetState extends State<FollowUpSheet> {
       ),
       const SizedBox(height: 16),
       FilledButton(
-        onPressed: _saving || _next.at == null ? null : _save,
+        onPressed: _saving || _next.at == null || _next.missing != null
+            ? null
+            : _save,
         child: const Text('حفظ'),
       ),
     ],

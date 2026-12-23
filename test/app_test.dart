@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sales_crm/app.dart';
+import 'package:sales_crm/autopilot.dart';
 import 'package:sales_crm/broadcaster.dart';
 import 'package:sales_crm/channels.dart';
 import 'package:sales_crm/chats.dart';
@@ -18,7 +19,9 @@ import 'package:sales_crm/recorder.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/store.dart';
 import 'package:sales_crm/ui/chat_view.dart';
+import 'package:sales_crm/ui/common.dart';
 import 'package:sales_crm/ui/import_page.dart';
+import 'package:sales_crm/ui/result_sheet.dart';
 import 'package:sales_crm/wa_hub.dart';
 
 import 'fake_api.dart';
@@ -48,6 +51,10 @@ class FakeReminders extends Reminders {
   Future<void> askPermission() async {}
   @override
   Future<void> sync(List<FollowUp> f, Map<String, Contact> c) async {}
+  final told = <String>[];
+  @override
+  Future<void> tell(Contact c, String title, String body) async =>
+      told.add('$title: $body');
 }
 
 class FakeCache implements ChatCache {
@@ -1572,4 +1579,148 @@ void main() {
       expect(cache.kept['1@lid']!.map((x) => x['id']), ['old', 'new', 'last']);
     },
   );
+
+  Future<void> template(String title, String body) => crm.saveTemplate(
+    null,
+    title: title,
+    body: body,
+    keep: const [],
+    add: const [],
+  );
+
+  testWidgets('a follow-up can be set to send ready messages by itself', (
+    t,
+  ) async {
+    await customer();
+    await crm.load();
+    await template('ترحيب', 'أهلا يا {الاسم}');
+    await start(t);
+    await t.tap(find.text('العملاء'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('أحمد'));
+    await t.pumpAndSettle();
+    showSheet<void>(
+      t.element(find.byType(Scaffold).last),
+      FollowUpSheet(contact: crm.contacts.single),
+    ).ignore();
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(ChoiceChip, 'رسالة'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ابعتها لوحدك في الميعاد'));
+    await t.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, 'حفظ');
+    await t.tap(find.widgetWithText(ActionChip, 'بكرة'));
+    await t.pumpAndSettle();
+    expect(t.widget<FilledButton>(save).onPressed, isNull);
+    await t.tap(find.widgetWithText(FilterChip, 'ترحيب'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('هتتبعت لوحدها'), findsOneWidget);
+    await t.ensureVisible(save);
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(crm.followUps.single.send, SendState.waiting);
+    expect(crm.followUps.single.templateIds, [crm.templates.single.id]);
+    // Marking something else as done leaves it alone.
+    await crm.reschedule(crm.followUps.single, DateTime.now());
+    await crm.finishStep(
+      crm.contacts.single,
+      FollowUpKind.message,
+      status: Status.lead,
+    );
+    expect(crm.followUps, hasLength(1));
+
+    // Late, it can be sent from its card, or called off.
+    await t.pumpAndSettle();
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    await t.tap(find.text('النهارده').last);
+    await t.pumpAndSettle();
+    expect(find.text('لسه متبعتتش'), findsOneWidget);
+    expect(find.text('ابعتها دلوقتي'), findsOneWidget);
+    await t.tap(find.byTooltip('الغي الإرسال'));
+    await t.pumpAndSettle();
+    expect(crm.followUps, isEmpty);
+  });
+
+  test('automatic follow-ups go out once, when due, in order', () async {
+    final session = await link();
+    push(session, [
+      chat('1@lid', '201012345671', 'منى', 1700000000),
+      chat('2@lid', '201012345672', 'علي', 1700000000),
+    ]);
+    await pumpEventQueue();
+    await template('أ', 'أهلا يا {الاسم}');
+    await template('ب', 'العرض لسه شغال');
+    Contact who(String name) => crm.contacts.firstWhere((c) => c.name == name);
+    Future<void> plan(String name, Duration after) => crm.addFollowUp(
+      who(name).id,
+      FollowUpKind.message,
+      DateTime.now().add(after),
+      null,
+      templateIds: [for (final t in crm.templates) t.id],
+    );
+    final auto = Autopilot(
+      crm,
+      hub,
+      pause: Duration.zero,
+      patience: const Duration(milliseconds: 60),
+      look: const Duration(milliseconds: 5),
+    );
+    addTearDown(auto.dispose);
+    List<String> sent() => asked.where((a) => a.startsWith('send')).toList();
+
+    // Too late to go out unasked.
+    await plan('علي', const Duration(hours: -3));
+    // Not while WhatsApp is away, and then by itself.
+    session.receive('{"type":"online","online":false}');
+    await plan('منى', const Duration(milliseconds: 50));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(sent(), isEmpty);
+    session.receive('{"type":"online","online":true}');
+    await auto.run();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(sent(), hasLength(2));
+    expect(sent().first, contains('أهلا يا منى'));
+    expect(sent().last, contains('العرض لسه شغال'));
+    expect(crm.followUps, hasLength(1));
+    expect((crm.reminders as FakeReminders).told.single, contains('أ، ب'));
+
+    // Woken early, it waits for the minute; asked for, the late one goes too.
+    await crm.reschedule(
+      crm.followUps.single,
+      DateTime.now().add(const Duration(milliseconds: 200)),
+    );
+    final woken = auto.wake();
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(sent(), hasLength(2));
+    await woken;
+    expect(sent(), hasLength(4));
+
+    // Another phone took it.
+    await plan('منى', const Duration(seconds: 1));
+    api.tables['followups']!.last['send_state'] = 'sending';
+    await crm.claimAuto(crm.followUps.single).then((ok) => expect(ok, isFalse));
+
+    // One that may or may not have arrived is not repeated.
+    await plan('علي', const Duration(seconds: 5));
+    final last = crm.followUps.last;
+    final answer = session.run!;
+    session.run = (script) async => script.contains("'send'")
+        ? session.receive(
+            jsonEncode({
+              'type': 'reply',
+              'request': int.parse(
+                RegExp(r'call\((\d+)').firstMatch(script)![1]!,
+              ),
+              'error': 'send: timeout',
+            }),
+          )
+        : answer(script);
+    await crm.reschedule(last, DateTime.now());
+    await auto.run();
+    await auto.run();
+    final failed = crm.followUps.firstWhere((f) => f.id == last.id);
+    expect(failed.send, SendState.failed);
+    expect(failed.sendNote, contains('مش متأكد'));
+  });
 }

@@ -453,26 +453,70 @@ class Crm extends ChangeNotifier {
     String contactId,
     FollowUpKind kind,
     DateTime dueAt,
-    String? note,
-  ) async {
+    String? note, {
+    List<String>? templateIds,
+  }) async {
     final row = await api.insert('followups', {
       'contact_id': contactId,
       'kind': kind.name,
       'due_at': dueAt.toUtc().toIso8601String(),
       'note': note,
+      if (templateIds != null) ...{
+        'template_ids': templateIds,
+        'send_state': SendState.waiting.name,
+      },
     });
     _followUps = [..._followUps, FollowUp.fromMap(row)];
     _changed();
   }
 
   Future<void> reschedule(FollowUp f, DateTime dueAt) async {
-    final row = await api.update('followups', f.id, {
+    await _updateFollowUp(f, {
       'due_at': dueAt.toUtc().toIso8601String(),
+      if (f.send != null) ...{
+        'send_state': SendState.waiting.name,
+        'send_note': null,
+      },
     });
+  }
+
+  Future<void> _updateFollowUp(FollowUp f, Row values) async {
+    final row = await api.update('followups', f.id, values);
     _followUps = [
       for (final x in _followUps) x.id == f.id ? FollowUp.fromMap(row) : x,
     ];
     _changed();
+  }
+
+  /// Takes an automatic follow-up before sending it. False when another phone
+  /// has it, or it was cancelled there.
+  Future<bool> claimAuto(FollowUp f) => api.claimFollowUp(f.id);
+
+  Future<void> autoFailed(FollowUp f, String why) async {
+    await _updateFollowUp(f, {
+      'send_state': SendState.failed.name,
+      'send_note': why,
+    });
+    if (_contacts[f.contactId] case final c?) {
+      await reminders.tell(c, 'المتابعة التلقائية لـ ${c.name} وقفت', why);
+    }
+  }
+
+  Future<void> autoSent(FollowUp f, String what) async {
+    await api.update('followups', f.id, {
+      'send_state': SendState.sent.name,
+      'done_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    _followUps = _followUps.where((x) => x.id != f.id).toList();
+    _changed();
+    await log(
+      f.contactId,
+      ActivityType.whatsapp,
+      body: 'متابعة تلقائية: $what',
+    );
+    if (_contacts[f.contactId] case final c?) {
+      await reminders.tell(c, 'اتبعتت المتابعة لـ ${c.name}', what);
+    }
   }
 
   Future<void> completeFollowUp(FollowUp f) async {
@@ -499,9 +543,14 @@ class Crm extends ChangeNotifier {
     DateTime? nextAt,
     FollowUpKind nextKind = FollowUpKind.call,
     String? nextNote,
+    List<String>? nextTemplates,
   }) async {
+    // One that sends itself later today is not done by writing now.
     final due = followUpsOf(contact.id)
-        .where((f) => f.kind == kind && daysFromToday(f.dueAt) <= 0)
+        .where(
+          (f) =>
+              f.kind == kind && f.send == null && daysFromToday(f.dueAt) <= 0,
+        )
         .toList();
     // Steps that are safe to repeat go first, so pressing save again after a
     // dropped connection does not record things twice.
@@ -533,7 +582,13 @@ class Crm extends ChangeNotifier {
       );
     }
     if (nextAt != null) {
-      await addFollowUp(contact.id, nextKind, nextAt, nextNote);
+      await addFollowUp(
+        contact.id,
+        nextKind,
+        nextAt,
+        nextNote,
+        templateIds: nextTemplates,
+      );
     }
     // An unanswered call with nothing new planned stays on today's list.
     final unreached =

@@ -148,7 +148,9 @@ class FollowUpCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final overdue = followUp.dueAt.isBefore(DateTime.now());
-    final account = Scope.watch(context).account(contact.accountId);
+    final crm = Scope.watch(context);
+    final account = crm.account(contact.accountId);
+    final send = followUp.send;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -179,6 +181,39 @@ class FollowUpCard extends StatelessWidget {
                 formatWhen(followUp.dueAt),
                 style: TextStyle(color: overdue ? colors.error : null),
               ),
+              if (send != null) ...[
+                Text(
+                  switch (send) {
+                    SendState.waiting when overdue => 'لسه متبعتتش',
+                    SendState.waiting => 'هتتبعت لوحدها',
+                    SendState.failed => followUp.sendNote ?? 'متبعتتش',
+                    _ => 'مش متأكد إنها اتبعتت. بص على الشات الأول',
+                  },
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: overdue ? colors.error : colors.primary,
+                  ),
+                ),
+                Text(
+                  [
+                    for (final id in followUp.templateIds)
+                      crm.templates
+                              .where((t) => t.id == id)
+                              .firstOrNull
+                              ?.title ??
+                          'رسالة اتمسحت',
+                  ].join('، '),
+                ),
+                if (overdue)
+                  TextButton.icon(
+                    onPressed: () => attempt(
+                      context,
+                      () => crm.reschedule(followUp, DateTime.now()),
+                    ),
+                    icon: const Icon(Icons.send),
+                    label: const Text('ابعتها دلوقتي'),
+                  ),
+              ],
               if (followUp.note != null)
                 Text(
                   followUp.note!,
@@ -223,18 +258,28 @@ class FollowUpCard extends StatelessWidget {
                       );
                     },
                   ),
-                  IconButton(
-                    tooltip: 'خلصت',
-                    icon: const Icon(Icons.check_circle_outline),
-                    onPressed: () => showSheet<void>(
-                      context,
-                      ResultSheet(
-                        contact: contact,
-                        kind: followUp.kind,
-                        followUp: followUp,
+                  if (send != null)
+                    IconButton(
+                      tooltip: 'الغي الإرسال',
+                      icon: const Icon(Icons.cancel_schedule_send),
+                      onPressed: () => attempt(
+                        context,
+                        () => crm.completeFollowUp(followUp),
+                      ),
+                    )
+                  else
+                    IconButton(
+                      tooltip: 'خلصت',
+                      icon: const Icon(Icons.check_circle_outline),
+                      onPressed: () => showSheet<void>(
+                        context,
+                        ResultSheet(
+                          contact: contact,
+                          kind: followUp.kind,
+                          followUp: followUp,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ],

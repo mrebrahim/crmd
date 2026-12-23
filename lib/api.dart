@@ -30,6 +30,9 @@ abstract class Api {
   Future<List<Row>> quotes();
   Future<void> approveQuestions(List<String> ids);
   Future<List<Row>> openFollowUps();
+
+  /// Whether this phone is the one to send it.
+  Future<bool> claimFollowUp(String id);
   Future<List<Row>> activities(String contactId);
   Future<int> callsSince(DateTime since);
   Future<Row> insert(String table, Row row);
@@ -163,6 +166,17 @@ class SupabaseApi implements Api {
         .order('due_at', ascending: true)
         .order('id'),
   );
+
+  @override
+  Future<bool> claimFollowUp(String id) async =>
+      (await _db
+              .from('followups')
+              .update({'send_state': 'sending'})
+              .eq('id', id)
+              .eq('send_state', 'waiting')
+              .isFilter('done_at', null)
+              .select('id'))
+          .isNotEmpty;
 
   @override
   Future<List<Row>> activities(String contactId) => _db
