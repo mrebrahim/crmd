@@ -100,8 +100,12 @@ test("sending, and what a refusal means", async () => {
     messaging_type: "RESPONSE",
     message: { text: "سلام" },
   });
+  const closed = { error: { code: 10, error_subcode: 2018278 } };
+  answer(closed, { message_id: "2" });
+  await meta.sendText(page, "messenger:9", "متأخر");
+  assert.equal(JSON.parse(calls.at(-1).init.body).tag, "HUMAN_AGENT");
   const refusal = async (error: any) => {
-    answer({ error });
+    answer({ error }, { error: { code: 200, message: "human agent" } });
     return meta.sendText(page, "messenger:9", "x").then(() => "", (e) => e.code);
   };
   assert.equal(await refusal({ code: 10, error_subcode: 2018278 }), "window");

@@ -291,12 +291,28 @@ export function split(text: string, platform: Platform): string[] {
   return parts.map((p) => p.trim()).filter(Boolean);
 }
 
-const deliver = (page: Page, person: string, message: Json) =>
-  graph(page.token, `${page.page_id}/messages`, {}, {
-    recipient: { id: person },
-    messaging_type: "RESPONSE",
-    message,
-  });
+async function deliver(page: Page, person: string, message: Json) {
+  const send = (how: Json) =>
+    graph(page.token, `${page.page_id}/messages`, {}, {
+      recipient: { id: person },
+      ...how,
+      message,
+    });
+  try {
+    await send({ messaging_type: "RESPONSE" });
+  } catch (e) {
+    if (!(e instanceof MetaError) || e.code !== "window") throw e;
+    // A person answering by hand gets 7 days instead of 24 hours, once Meta
+    // has approved the app's "Human Agent" feature. Until then, and later
+    // than that, the first refusal is what the user should see.
+    try {
+      await send({ messaging_type: "MESSAGE_TAG", tag: "HUMAN_AGENT" });
+    } catch (late) {
+      console.warn(`human agent: ${(late as Error).message}`);
+      throw e;
+    }
+  }
+}
 
 export async function sendText(page: Page, chat: string, text: string) {
   const [platform, person] = parse(chat);
