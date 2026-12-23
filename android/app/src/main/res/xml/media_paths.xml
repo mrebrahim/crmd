@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what customers sent and the user opened. -->
+<paths>
+    <cache-path name="media" path="media/"/>
+</paths>

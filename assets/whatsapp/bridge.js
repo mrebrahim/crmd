@@ -69,13 +69,36 @@
   }
   const waiting = new Set();
   let finding = false;
+  // Chats of customers being worked on. They go before all others, or they
+  // would wait behind everybody who wrote since.
+  let wanted = [];
+  const warmed = new Map();
+  async function warm({ chat, bare }) {
+    const c = await find(chat);
+    if (!c) return;
+    const seen = listOf(await load(c, 40, 6000));
+    if (seen.length) post({ type: 'messages', chat, messages: seen });
+    if (seen.some((m) => m.fromMe)) { answered.add(idOf(c.id)); later(); }
+    if (seen.length > 1 || !bare) return;
+    await dig(c, chat, 40, true);
+    // What the phone sends may take longer than this waited.
+    const times = (warmed.get(chat) || 0) + 1;
+    warmed.set(chat, times);
+    if (collect(c).size < 2 && times < 3) wanted.push({ chat, bare });
+  }
   function lookInto(key) { waiting.add(key); findNames(); }
   async function findNames() {
     if (finding) return;
     finding = true;
-    while (waiting.size) {
+    while (waiting.size || wanted.length) {
       // One small look at a time, and only while nothing else goes on.
       while (sending || digging.size || Date.now() < quietUntil) await new Promise((r) => setTimeout(r, 1000));
+      if (wanted.length) {
+        const since = Date.now();
+        try { await warm(wanted.shift()); } catch (_) {}
+        await new Promise((r) => setTimeout(r, Date.now() - since > 4000 ? 4000 : 700));
+        continue;
+      }
       const [key] = waiting;
       waiting.delete(key);
       const from = Date.now();
@@ -113,6 +136,9 @@
       link: m.type === 'chat' && typeof m.title === 'string' && m.title
         ? [m.title, m.description].filter((x) => typeof x === 'string' && x).join(' - ').slice(0, 500) : undefined,
       mime: m.type === 'document' && typeof m.mimetype === 'string' ? m.mimetype : null,
+      file: m.type === 'document' && typeof m.filename === 'string' ? m.filename.slice(0, 200) : undefined,
+      size: (m.type === 'document' || m.type === 'video') && Number(m.size) > 0 ? Number(m.size) : undefined,
+      seconds: m.type === 'video' && Number(m.duration) > 0 ? Number(m.duration) : undefined,
       t: m.t || 0,
       ack: typeof m.ack === 'number' ? m.ack : 0,
     };
@@ -264,12 +290,14 @@
   // the phone sends the rest when asked, as WhatsApp's own page does.
   const digging = new Map();
   const phoneAsked = new Map();
-  async function dig(c, chat, count) {
+  const eager = new Set(); // Somebody is looking at these.
+  async function dig(c, chat, count, quiet) {
     const key = idOf(c.id);
     const tell = (on, note) => {
       if (on) digging.set(key, note);
       post({ type: 'history', chat, asking: on, note });
     };
+    if (!quiet) eager.add(key);
     // Opened again meanwhile: the work goes on, and the app has to know.
     if (digging.has(key)) return tell(true, digging.get(key));
     let size = collect(c).size;
@@ -290,13 +318,20 @@
         if (size === had) break;
       }
     };
+    // The page itself marks a chat as read when it opens it, so only for one
+    // that is on the user's screen.
+    let opened = false;
+    const open = async () => {
+      if (size || opened || !eager.has(key)) return;
+      opened = true;
+      await openInPage(c, show);
+      if (size) await back();
+    };
     let note = '';
     try {
       tell(true, 'loading');
-      if (size < 2) { await load(c, count, 15000); show(); }
+      if (!size) { await Promise.all([load(c, count, 6000), fromTwin(c, count)]); show(); }
       await back();
-      if (!size) { await fromTwin(c, count); show(); }
-      if (!size) { await openInPage(c, show); await load(c, count, 8000); show(); await back(); }
       const end = attempt(() => c.endOfHistoryTransferType);
       note = `${size}/${count} e${end ?? '-'} k${attempt(() => c.lastReceivedKey) ? 1 : 0}`
         + ` f${form} m${attempt(() => c.msgs.getModelsArray().length) ?? '-'} ${attempt(() => document.visibilityState[0]) || ''}`;
@@ -304,21 +339,38 @@
         tell(true, note);
         // The app asks again by itself; the phone is not to be bothered as often.
         const fresh = Date.now() - (phoneAsked.get(key) || 0) > 300000;
-        if (fresh) {
+        let refused = null;
+        const phone = () => {
+          refused = null;
           phoneAsked.set(key, Date.now());
-          await step('phone', window.require('WAWebSendNonMessageDataRequest')
-            .sendPeerDataOperationRequest(3, { chatId: c.id }), 20000);
-        }
+          step('phone', attempt(() => window.require('WAWebSendNonMessageDataRequest')
+            .sendPeerDataOperationRequest(3, { chatId: c.id })), 20000).catch((e) => { refused = e; });
+        };
+        // The phone takes its time, so it is asked before anything else slow.
+        if (fresh) phone();
+        await open();
         const had = size;
-        for (let i = 0; i < (fresh ? 8 : 2) && size === had; i++) {
-          await new Promise((r) => setTimeout(r, 5000));
-          await load(c, count, 5000);
+        let again = opened && size > 0;
+        for (let i = 0; i < (fresh ? (quiet ? 5 : 16) : 2) && size === had; i++) {
+          await new Promise((r) => setTimeout(r, 2500));
+          if (refused) {
+            // It needs a message to start from, and there may be one by now.
+            if (!again) break;
+            again = false;
+            phone();
+          }
+          await load(c, count, 4000);
           show();
           await back();
+          await open();
         }
+        if (refused) throw refused;
+      } else {
+        await open();
       }
     } catch (e) { note += ` ${String((e && e.message) || e).slice(0, 80)}`; }
     digging.delete(key);
+    eager.delete(key);
     tell(false, size < count ? note : null);
   }
   const uploads = new Map();
@@ -328,6 +380,13 @@
     return urls.get(id);
   }
   let player = null;
+  let held = null;
+  const inText = (blob) => new Promise((done, fail) => {
+    const r = new FileReader();
+    r.onload = () => done(String(r.result).split(',')[1] || '');
+    r.onerror = () => fail(new Error('media: unreadable'));
+    r.readAsDataURL(blob);
+  });
 
   // What the user does comes before what is only being looked up.
   let sending = 0;
@@ -346,7 +405,8 @@
     // Answers at once with what is at hand. More follows by itself.
     async open({ chat, count, quick }) {
       if (quick && sending) return [];
-      quietUntil = Date.now() + 5000;
+      // The quick look comes every few seconds while a chat is on screen.
+      if (!quick) quietUntil = Date.now() + 5000;
       let c = await find(chat);
       // Right after the start the list is not complete yet.
       for (let i = 0; i < 5 && !c && !quick; i++) {
@@ -361,6 +421,10 @@
       return listOf(raw);
     },
     async ping() { return true; },
+    async prefer({ chats }) {
+      wanted = [...chats, ...wanted];
+      findNames();
+    },
     // The app is back in front; the connection may have died meanwhile.
     async wake() {
       if (offline) window.dispatchEvent(new Event('online'));
@@ -408,14 +472,19 @@
       return { id: sent.id };
     },
     async media({ id }) {
-      const blob = await (await fetch(await mediaUrl(id))).blob();
-      return await new Promise((done, fail) => {
-        const r = new FileReader();
-        r.onload = () => done(String(r.result).split(',')[1]);
-        r.onerror = fail;
-        r.readAsDataURL(blob);
-      });
+      return await inText(await (await fetch(await mediaUrl(id))).blob());
     },
+    // A video is too much for one answer: it is fetched, then handed over in
+    // pieces. Only the last one is held.
+    async fetch({ id }) {
+      held = { id, blob: await WPP.chat.downloadMedia(id) };
+      return { size: held.blob.size, mime: held.blob.type };
+    },
+    async piece({ id, from, to }) {
+      if (!held || held.id !== id) throw new Error('media: gone');
+      return await inText(held.blob.slice(from, to));
+    },
+    async drop() { held = null; },
     async play({ id }) {
       if (player) player.pause();
       player = new Audio(await mediaUrl(id));

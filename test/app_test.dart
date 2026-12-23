@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sales_crm/device_files.dart';
 import 'package:sales_crm/app.dart';
 import 'package:sales_crm/autopilot.dart';
@@ -16,6 +18,7 @@ import 'package:sales_crm/chats.dart';
 import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/chat_cache.dart';
+import 'package:sales_crm/chat_media.dart';
 import 'package:sales_crm/recorder.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/reply_watch.dart';
@@ -24,7 +27,16 @@ import 'package:sales_crm/ui/chat_view.dart';
 import 'package:sales_crm/ui/common.dart';
 import 'package:sales_crm/ui/import_page.dart';
 import 'package:sales_crm/ui/result_sheet.dart';
+import 'package:sales_crm/ui/video_page.dart';
 import 'package:sales_crm/wa_hub.dart';
+import 'package:video_player/video_player.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart'
+    show
+        VideoCreationOptions,
+        VideoEvent,
+        VideoEventType,
+        VideoPlayerPlatform,
+        VideoViewOptions;
 
 import 'fake_api.dart';
 
@@ -84,6 +96,44 @@ class FakeCache implements ChatCache {
       kept[chatId] = m;
   @override
   Future<void> clear() async => kept.clear();
+}
+
+class FakeVideo extends VideoPlayerPlatform with MockPlatformInterfaceMixin {
+  @override
+  Future<void> init() async {}
+  @override
+  Future<int?> createWithOptions(VideoCreationOptions options) async => 1;
+  @override
+  Stream<VideoEvent> videoEventsFor(int playerId) => Stream.value(
+    VideoEvent(
+      eventType: VideoEventType.initialized,
+      duration: const Duration(seconds: 65),
+      size: const Size(320, 240),
+    ),
+  );
+  @override
+  Widget buildViewWithOptions(VideoViewOptions options) => const SizedBox();
+  @override
+  Future<Duration> getPosition(int playerId) async => Duration.zero;
+  @override
+  Future<void> play(int playerId) async {}
+  @override
+  Future<void> pause(int playerId) async {}
+  @override
+  Future<void> setLooping(int playerId, bool looping) async {}
+  @override
+  Future<void> setVolume(int playerId, double volume) async {}
+  @override
+  Future<void> setPlaybackSpeed(int playerId, double speed) async {}
+  @override
+  Future<void> dispose(int playerId) async {}
+}
+
+class FakePaths extends PathProviderPlatform with MockPlatformInterfaceMixin {
+  FakePaths(this.path);
+  final String path;
+  @override
+  Future<String?> getApplicationCachePath() async => path;
 }
 
 class FakeRecorder implements Recorder {
@@ -1217,6 +1267,162 @@ void main() {
     asked.clear();
     return session;
   }
+
+  testWidgets('a video is fetched in pieces, kept, and plays', (t) async {
+    final session = await openMona(t);
+    final folder = Directory.systemTemp.createTempSync('media');
+    final before = ChatView.files;
+    addTearDown(() {
+      ChatView.files = before;
+      folder.deleteSync(recursive: true);
+    });
+    ChatView.files = ChatMedia(folder: () async => folder);
+    VideoPlayerPlatform.instance = FakeVideo();
+    final film = Uint8List.fromList([
+      for (var i = 0; i < 1000000; i++) i % 251,
+    ]);
+    final steps = <String>[];
+    var broken = true;
+    session.run = (script) async {
+      final m = RegExp(
+        r"__bridge\.call\((\d+), '(\w+)', (.*)\)$",
+        dotAll: true,
+      ).firstMatch(script)!;
+      final args = jsonDecode(m[3]!) as Map<String, dynamic>;
+      if (m[2] != 'open') steps.add(m[2]!);
+      final answer = switch (m[2]) {
+        'fetch' when broken => {'error': 'media_not_found'},
+        'fetch' => {
+          'value': {'size': film.length, 'mime': 'video/mp4'},
+        },
+        'piece' => {
+          'value': base64Encode(
+            film.sublist(args['from'] as int, args['to'] as int),
+          ),
+        },
+        _ => {'value': m[2] == 'open' ? <Object>[] : null},
+      };
+      scheduleMicrotask(
+        () => session.receive(
+          jsonEncode({'type': 'reply', 'request': int.parse(m[1]!), ...answer}),
+        ),
+      );
+    };
+    session.receive(
+      jsonEncode({
+        'type': 'message',
+        'chat': '1@lid',
+        'message': {
+          'id': 'v',
+          'fromMe': false,
+          'kind': 'video',
+          't': 1700000100,
+          'size': film.length,
+          'seconds': 65,
+        },
+      }),
+    );
+    await t.pumpAndSettle();
+    final button = find.textContaining('🎬 فيديو');
+    expect(find.text('🎬 فيديو  1:05 · 977 KB'), findsOneWidget);
+
+    Future<void> tap() async {
+      await t.tap(button);
+      for (var i = 0; i < 20; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await t.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tap();
+    expect(find.textContaining('media_not_found'), findsOneWidget);
+    expect(find.byType(VideoPage), findsNothing);
+    broken = false;
+    steps.clear();
+    await tap();
+    expect(steps, ['fetch', 'piece', 'piece', 'drop']);
+    expect(find.byType(VideoPlayer), findsOneWidget);
+    final file = folder.listSync(recursive: true).whereType<File>().single;
+    expect(file.path, endsWith('/video.mp4'));
+    expect(file.readAsBytesSync(), film);
+    await t.tap(find.byTooltip('وقف'));
+    await t.pump();
+    expect(
+      find.descendant(
+        of: find.byType(VideoPage),
+        matching: find.byIcon(Icons.play_circle),
+      ),
+      findsOneWidget,
+    );
+    Navigator.of(t.element(find.byType(VideoPage))).pop();
+    await t.pumpAndSettle();
+    steps.clear();
+    await tap();
+    expect(steps, isEmpty, reason: 'it is on the phone by now');
+    expect(find.byType(VideoPlayer), findsOneWidget);
+    Navigator.of(t.element(find.byType(VideoPage))).pop();
+    await t.pumpAndSettle();
+  });
+
+  test('leaving takes the kept messages and videos off the phone', () async {
+    final root = Directory.systemTemp.createTempSync('cache');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final before = PathProviderPlatform.instance;
+    addTearDown(() => PathProviderPlatform.instance = before);
+    PathProviderPlatform.instance = FakePaths(root.path);
+    await ChatCache('a').write('1@lid', []);
+    final film = File('${(await ChatMedia.inCache()).path}/x/video.mp4');
+    await film.create(recursive: true);
+    await ChatCache('a').clear();
+    expect(root.listSync(recursive: true).whereType<File>(), isEmpty);
+  });
+
+  testWidgets('chats of rated customers are got before all others', (t) async {
+    final cache = FakeCache()
+      ..kept['2@lid'] = [
+        for (final id in ['a', 'b'])
+          {'id': id, 'fromMe': false, 'kind': 'chat', 'text': id, 't': 1},
+      ];
+    final session = await link(cache: cache);
+    push(session, [
+      chat('1@lid', '201012345678', 'منى', 1700000000),
+      chat('2@lid', '201012345679', 'علي', 1700000001),
+      chat('3@lid', '201012345670', 'هدى', 1700000002),
+    ]);
+    await start(t);
+    List<Object?> got() => [
+      for (final a in asked)
+        if (a.startsWith('prefer '))
+          ((jsonDecode(a.substring(7)) as Map)['chats'] as List),
+    ];
+    expect(got(), isEmpty);
+    Contact named(String n) => crm.contacts.firstWhere((c) => c.name == n);
+    await crm.saveContact(named('علي').id, {'status': Status.negotiation.name});
+    await t.pumpAndSettle();
+    expect(got(), [
+      [
+        {'chat': '2@lid', 'bare': false},
+      ],
+    ]);
+    await crm.saveContact(named('منى').id, {'status': Status.qualified.name});
+    await t.pumpAndSettle();
+    expect(got().last, [
+      {'chat': '1@lid', 'bare': true},
+    ]);
+    // A page that started over is told of all of them, the empty ones first.
+    asked.clear();
+    session.setStatus(LinkStatus.starting);
+    session.receive('{"type":"ready"}');
+    await t.pumpAndSettle();
+    expect(got(), [
+      [
+        {'chat': '1@lid', 'bare': true},
+        {'chat': '2@lid', 'bare': false},
+      ],
+    ]);
+  });
 
   testWidgets('a text shows at once, and the next one need not wait', (
     t,

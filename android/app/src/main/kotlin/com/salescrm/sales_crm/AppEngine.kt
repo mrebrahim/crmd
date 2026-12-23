@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.webkit.WebSettings
+import androidx.core.content.FileProvider
 import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
@@ -18,6 +19,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugins.webviewflutter.WebViewFlutterAndroidExternalApi
+import java.io.File
 
 /** The one running copy of the app's code, with or without a screen. */
 object AppEngine {
@@ -87,6 +89,20 @@ object AppEngine {
                     "autoDone" -> {
                         app.stopService(Intent(app, AutoService::class.java))
                         result.success(null)
+                    }
+
+                    "openFile" -> try {
+                        val file = File(call.argument<String>("path")!!)
+                        val uri = FileProvider.getUriForFile(app, app.packageName + ".files", file)
+                        activity!!.startActivity(
+                            Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(uri, call.argument<String>("mime") ?: "*/*")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                        )
+                        result.success(true)
+                    } catch (e: Exception) {
+                        // Nothing on this phone opens it.
+                        result.success(false)
                     }
 
                     "watch" -> {

@@ -84,6 +84,9 @@ class Message {
       url = m['url'] as String?,
       mime = m['mime'] as String?,
       link = m['link'] as String?,
+      fileName = m['file'] as String?,
+      size = (m['size'] as num?)?.toInt(),
+      seconds = (m['seconds'] as num?)?.toInt(),
       ack = ack ?? (m['ack'] as num?)?.toInt() ?? 0;
 
   final Map<String, dynamic> map;
@@ -101,6 +104,11 @@ class Message {
 
   /// What the page behind a link in it is about, where WhatsApp showed that.
   final String? link;
+
+  /// Of a document or a video, where WhatsApp said it.
+  final String? fileName;
+  final int? size;
+  final int? seconds;
 
   /// 0 waiting, 1 sent, 2 delivered, 3 and up read.
   final int ack;

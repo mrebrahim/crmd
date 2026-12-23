@@ -328,6 +328,52 @@ class WaSession extends ChatSession {
   Future<Uint8List> media(Message message) async =>
       base64Decode(await _ask('media', {'id': message.id}) as String);
 
+  /// Hands over the video or document in [message] piece by piece. A long one
+  /// takes a while to come from WhatsApp first.
+  Future<String?> download(
+    Message message,
+    Future<void> Function(Uint8List piece) take, {
+    void Function(double done)? onProgress,
+  }) async {
+    const size = 768 * 1024;
+    final about = await _ask('fetch', {
+      'id': message.id,
+    }, timeout: const Duration(minutes: 5)) as Map<String, dynamic>;
+    final all = (about['size'] as num).toInt();
+    if (all == 0) throw const WaFailure('media: empty');
+    try {
+      for (var from = 0; from < all; from += size) {
+        final to = from + size < all ? from + size : all;
+        await take(
+          base64Decode(
+            await _ask('piece', {'id': message.id, 'from': from, 'to': to})
+                as String,
+          ),
+        );
+        onProgress?.call(to / all);
+      }
+    } finally {
+      _ask('drop', {}).ignore();
+    }
+    return about['mime'] as String?;
+  }
+
+  /// Has the page get these chats before all others.
+  Future<void> prefer(List<String> ids) async {
+    final chats = [
+      for (final id in ids)
+        (id: id, bare: ((await cache?.read(id))?.length ?? 0) < 2),
+    ];
+    await _ask('prefer', {
+      'chats': [
+        // Those that would open empty first.
+        for (final bare in [true, false])
+          for (final c in chats)
+            if (c.bare == bare) {'chat': c.id, 'bare': bare},
+      ],
+    });
+  }
+
   Future<void> play(String messageId) => _ask('play', {'id': messageId});
   Future<void> stop() => _ask('stop', {});
 }
@@ -395,6 +441,7 @@ class WhatsAppHub extends ChangeNotifier {
     session.boot = () => _boot(session);
     session.onSilent = () => _revive(session);
     session.addListener(notifyListeners);
+    session.addListener(() => _prefer(session));
   }
 
   /// The session and chat to talk to [contact] in, own account first.
@@ -441,6 +488,44 @@ class WhatsAppHub extends ChangeNotifier {
     );
     if (gone.isNotEmpty) _stop(gone.toList());
     if (crm.accounts.any(_missing)) start();
+    sessions.forEach(_prefer);
+  }
+
+  final _preferred = <WaSession, Set<String>>{};
+
+  /// The customers being followed open at once, however long ago they wrote.
+  void _prefer(WaSession s) {
+    if (s.status != LinkStatus.ready) {
+      _preferred.remove(s);
+      return;
+    }
+    if (!crm.loaded || s.chats.isEmpty) return;
+    final due = {for (final f in crm.followUps) f.contactId};
+    final theirs =
+        crm.contacts
+            .where(
+              (c) =>
+                  c.accountId == s.accountId &&
+                  (c.status.isOpen ||
+                      c.status == Status.closed ||
+                      due.contains(c.id)),
+            )
+            .toList()
+          ..sort((a, b) {
+            int rank(Contact c) => due.contains(c.id)
+                ? 0
+                : c.status.isOpen
+                ? 1
+                : 2;
+            return rank(a).compareTo(rank(b));
+          });
+    final sent = _preferred.putIfAbsent(s, () => {});
+    final ids = [
+      for (final c in theirs.take(80))
+        if (s.chatOf(c)?.id ?? c.waId case final id? when sent.add(id)) id,
+    ];
+    if (ids.isEmpty) return;
+    s.prefer(ids).catchError((Object e) => debugPrint('Prefer: $e'));
   }
 
   bool _missing(Account a) => crm.isLive(a.id) && !_sessions.containsKey(a.id);
@@ -489,6 +574,7 @@ class WhatsAppHub extends ChangeNotifier {
     for (final s in ended) {
       _sessions.remove(s.accountId);
       _revived.remove(s);
+      _preferred.remove(s);
       s.cache?.clear().ignore();
       s.removeListener(notifyListeners);
       s.web?.loadRequest(Uri.parse('about:blank'));

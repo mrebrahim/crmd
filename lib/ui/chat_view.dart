@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app.dart';
 import '../assistant.dart';
 import '../models.dart';
+import '../chat_media.dart';
 import '../chats.dart';
 import '../meta_hub.dart';
 import '../recorder.dart';
@@ -18,6 +19,7 @@ import 'coach_sheet.dart';
 import 'common.dart';
 import 'quote_pages.dart';
 import 'templates.dart';
+import 'video_page.dart';
 
 /// The customer's chat, drawn by the app, whichever app it comes from.
 class ChatView extends StatefulWidget {
@@ -26,6 +28,7 @@ class ChatView extends StatefulWidget {
 
   /// Tests put their own here.
   static Recorder Function() recorder = Recorder.new;
+  static ChatMedia files = ChatMedia();
 
   @override
   State<ChatView> createState() => _ChatViewState();
@@ -537,7 +540,7 @@ class _ChatViewState extends State<ChatView> {
     if (session.status != LinkStatus.ready ||
         note == null ||
         note == 'loading') {
-      return _Fetching(session);
+      return _Fetching(session, link.chat?.preview);
     }
     return Center(
       child: EmptyState(
@@ -572,40 +575,40 @@ class _ChatViewState extends State<ChatView> {
   Widget _chat(ChatLink link, String hint) {
     final session = link.session;
     final type = session.typeOf(link.chatId);
-    final messages = session.messages(link.chatId);
+    final known = session.messages(link.chatId);
+    final messages = known ?? const <Message>[];
     final ready = !_sending && session.status == LinkStatus.ready;
-    if (messages == null) {
-      return Center(
-        child: switch (session.status) {
-          LinkStatus.needsLink => const EmptyState(
-            Icons.link_off,
-            'الواتساب مش مربوط. افتح تبويب "واتساب" واربطه.',
-          ),
-          LinkStatus.failed => EmptyState(
-            Icons.cloud_off,
-            session.error ?? 'مقدرتش أفتح الشات',
-            action: FilledButton(
-              onPressed: session.retry,
-              child: const Text('جرب تاني'),
-            ),
-          ),
-          _ when _failed => EmptyState(
-            Icons.error_outline,
-            'مقدرتش أجيب الشات',
-            action: FilledButton(
-              onPressed: _load,
-              child: const Text('جرب تاني'),
-            ),
-          ),
-          _ => _Fetching(session),
-        },
-      );
-    }
     final shown = _withOutgoing(link.chatId, messages);
     return Column(
       children: [
         Expanded(
-          child: shown.isEmpty
+          child: shown.isEmpty && known == null
+              ? Center(
+                  child: switch (session.status) {
+                    LinkStatus.needsLink => const EmptyState(
+                      Icons.link_off,
+                      'الواتساب مش مربوط. افتح تبويب "واتساب" واربطه.',
+                    ),
+                    LinkStatus.failed => EmptyState(
+                      Icons.cloud_off,
+                      session.error ?? 'مقدرتش أفتح الشات',
+                      action: FilledButton(
+                        onPressed: session.retry,
+                        child: const Text('جرب تاني'),
+                      ),
+                    ),
+                    _ when _failed => EmptyState(
+                      Icons.error_outline,
+                      'مقدرتش أجيب الشات',
+                      action: FilledButton(
+                        onPressed: _load,
+                        child: const Text('جرب تاني'),
+                      ),
+                    ),
+                    _ => _Fetching(session, link.chat?.preview),
+                  },
+                )
+              : shown.isEmpty
               ? session is WaSession
                     ? _nothing(session, link)
                     : const Center(
@@ -882,6 +885,9 @@ class _Bubble extends StatelessWidget {
               ),
               MessageKind.ptt || MessageKind.audio when session is WaSession =>
                 _Voice(m, session as WaSession),
+              MessageKind.video || MessageKind.document
+                  when session is WaSession =>
+                _Attachment(m, session as WaSession),
               _ => Text(m.kind.label),
             },
             if (m.text != null && m.text!.isNotEmpty)
@@ -1025,6 +1031,102 @@ class _VoiceState extends State<_Voice> {
   );
 }
 
+/// A video, played here, or a document, opened in the phone's own app.
+class _Attachment extends StatefulWidget {
+  const _Attachment(this.message, this.session);
+  final Message message;
+  final WaSession session;
+
+  @override
+  State<_Attachment> createState() => _AttachmentState();
+}
+
+class _AttachmentState extends State<_Attachment> {
+  bool _busy = false;
+  double _done = 0;
+
+  Future<void> _open() async {
+    final m = widget.message;
+    final video = m.kind == MessageKind.video;
+    setState(() {
+      _busy = true;
+      _done = 0;
+    });
+    try {
+      final file = await ChatView.files.get(
+        widget.session,
+        m,
+        onProgress: (done) {
+          if (mounted) setState(() => _done = done);
+        },
+      );
+      // Not over whatever the user went on to meanwhile.
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (video) {
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => VideoPage(file)))
+            .ignore();
+      } else if (!await ChatMedia.openOutside(file, mime: m.mime) && mounted) {
+        toast(context, 'مفيش تطبيق على الموبايل يفتح الملف ده');
+      }
+    } catch (e) {
+      debugPrint('Media: $e');
+      if (mounted) {
+        toast(
+          context,
+          '${video ? 'الفيديو' : 'الملف'} منزلش. افتح الواتساب على موبايلك '
+          'وجرب تاني، ولو قديم اطلبه من العميل. (${_short(e)})',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  static String _short(Object e) {
+    final said = e is TimeoutException
+        ? 'timeout'
+        : e is WaFailure
+        ? e.message
+        : e.runtimeType.toString();
+    return said.length <= 60 ? said : said.substring(0, 60);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.message;
+    final video = m.kind == MessageKind.video;
+    final size = m.size;
+    final seconds = m.seconds;
+    // A document without words of its own is listed by its name already.
+    final about = [
+      if (seconds != null)
+        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
+      if (size != null)
+        size < 1024 * 1024
+            ? '${(size / 1024).ceil()} KB'
+            : '${(size / 1024 / 1024).toStringAsFixed(1)} MB',
+    ].join(' · ');
+    return TextButton.icon(
+      onPressed: _busy ? null : _open,
+      icon: _busy
+          ? SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 3,
+                value: _done == 0 ? null : _done,
+              ),
+            )
+          : Icon(video ? Icons.play_circle : Icons.file_open, size: 32),
+      label: Text(
+        _busy
+            ? (_done == 0 ? 'بينزل' : 'بينزل ${(_done * 100).round()}%')
+            : [m.kind.label, if (about.isNotEmpty) about].join('  '),
+      ),
+    );
+  }
+}
+
 class _Picture extends StatefulWidget {
   const _Picture(this.message, this.session);
   final Message message;
@@ -1070,8 +1172,11 @@ class _PictureState extends State<_Picture> {
 
 /// Says what is being waited for, and for how long.
 class _Fetching extends StatefulWidget {
-  const _Fetching(this.session);
+  const _Fetching(this.session, this.preview);
   final ChatSession session;
+
+  /// The last message, which is known before the chat is.
+  final String? preview;
 
   @override
   State<_Fetching> createState() => _FetchingState();
@@ -1105,6 +1210,16 @@ class _FetchingState extends State<_Fetching> {
           const CircularProgressIndicator(),
           const SizedBox(height: 12),
           Text(opening ? 'الواتساب بيفتح' : 'بجيب الشات'),
+          if (widget.preview case final last?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+              child: Text(
+                'آخر رسالة: $last',
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           if (s is WaSession && past(_since) >= 3)
             // Tells from a screenshot where the time goes.
             Text(

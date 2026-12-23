@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'chat_media.dart';
+
 /// The last messages of each opened chat, so it opens before WhatsApp answers.
 /// They stay on the phone, in the folder that backups leave out.
 class ChatCache {
@@ -46,6 +48,9 @@ class ChatCache {
     try {
       final folder = await _folder;
       if (await folder.exists()) await folder.delete(recursive: true);
+      // What was downloaded from the chats goes with them.
+      final media = await ChatMedia.inCache();
+      if (await media.exists()) await media.delete(recursive: true);
     } catch (e) {
       debugPrint('Cache: $e');
     }

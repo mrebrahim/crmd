@@ -44,6 +44,13 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <provider
+            android:name=".MediaProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/media_paths"/>
+        </provider>
         <service android:name=".AutoService" android:exported="false" android:foregroundServiceType="dataSync"/>
         <service android:name=".WatchService" android:exported="false" android:foregroundServiceType="remoteMessaging"/>
         <receiver android:name=".WatchAlarm" android:exported="false">
