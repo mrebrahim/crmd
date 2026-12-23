@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import 'chat_cache.dart';
 import 'chats.dart';
 import 'models.dart';
 import 'store.dart';
@@ -16,7 +17,12 @@ import 'whatsapp_page.dart';
 /// One sales account's linked WhatsApp. The page lives in a web view that is
 /// usually not on screen; this is the app's side of the conversation with it.
 class WaSession extends ChatSession {
-  WaSession(this.accountId, {this.run});
+  WaSession(this.accountId, {this.run, this.cache});
+
+  final ChatCache? cache;
+
+  /// Called when the page did not answer in time.
+  void Function()? onSilent;
 
   final String accountId;
 
@@ -68,11 +74,17 @@ class WaSession extends ChatSession {
       case 'history':
         final chat = m['chat'] as String;
         m['asking'] == true ? asking.add(chat) : asking.remove(chat);
-        notes[chat] = m['note'] as String? ?? '';
+        // Without a note it has all that was asked for.
+        if (m['note'] case final String note) {
+          notes[chat] = note;
+        } else {
+          notes.remove(chat);
+        }
       case 'logout':
         status = LinkStatus.needsLink;
         chats.clear();
         history.clear();
+        cache?.clear().ignore();
       case 'chats':
         final changed = [
           for (final c in m['chats'] as List)
@@ -87,6 +99,9 @@ class WaSession extends ChatSession {
         if (list == null) return;
         final x = Message.fromMap(m['message'] as Map<String, dynamic>);
         history[m['chat'] as String] = [...list.where((y) => y.id != x.id), x];
+        _keep(m['chat'] as String);
+      case 'messages':
+        if (!_merge(m['chat'] as String, m['messages'] as List)) return;
       case 'ack':
         final ids = (m['ids'] as List).toSet();
         final ack = (m['ack'] as num?)?.toInt() ?? 0;
@@ -132,7 +147,13 @@ class WaSession extends ChatSession {
         .replaceAll('\u2029', r'\u2029');
     try {
       await run!("__bridge.call($id, '$action', $json)");
-      return await reply.future.timeout(timeout);
+      final value = await reply.future.timeout(timeout);
+      silences = 0;
+      return value;
+    } on TimeoutException {
+      silences++;
+      onSilent?.call();
+      rethrow;
     } finally {
       _requests.remove(id);
     }
@@ -148,26 +169,65 @@ class WaSession extends ChatSession {
   Future<void> open(String chatId, {int count = 40}) => _open(chatId, count);
 
   Future<void> _open(String chatId, int count, {bool quick = false}) async {
+    if (!quick) {
+      await restore(chatId);
+      notes.remove(chatId);
+    }
     final list = await _ask('open', {
       'chat': chatId,
       'count': count,
       if (quick) 'quick': true,
-    }) as List;
+    }, timeout: const Duration(seconds: 20));
+    if (_merge(chatId, list as List)) notifyListeners();
+  }
+
+  /// Shows what was kept of a chat while the page is not there yet.
+  Future<void> restore(String chatId) async {
+    if (cache == null || history[chatId] != null) return;
+    final kept = await cache!.read(chatId);
+    if (kept == null || kept.isEmpty) return;
+    if (_merge(chatId, kept, newer: false)) notifyListeners();
+  }
+
+  /// Adds to what is there: a message that came meanwhile stays. Whether
+  /// anything changed.
+  bool _merge(String chatId, List<dynamic> list, {bool newer = true}) {
     final before = history[chatId];
-    // On top of what is there: a message that came meanwhile stays.
-    final all = {
-      for (final m in before ?? const <Message>[]) m.id: m,
+    final old = {for (final m in before ?? const <Message>[]) m.id: m};
+    final got = {
       for (final m in list.cast<Map<String, dynamic>>())
         m['id'] as String: Message.fromMap(m),
     };
-    final merged = all.values.toList();
+    final merged = (newer ? {...old, ...got} : {...got, ...old}).values
+        .toList();
     mergeSort(merged, compare: (a, b) => a.time.compareTo(b.time));
     if (before != null &&
         listEquals(before.map(_print).toList(), merged.map(_print).toList())) {
-      return;
+      return false;
     }
     history[chatId] = merged;
-    notifyListeners();
+    _keep(chatId);
+    return true;
+  }
+
+  final _unsaved = <String>{};
+  Timer? _saving;
+
+  void _keep(String chatId) {
+    if (cache == null) return;
+    _unsaved.add(chatId);
+    _saving ??= Timer(const Duration(seconds: 1), () {
+      _saving = null;
+      for (final id in _unsaved) {
+        final list = history[id];
+        if (list == null) continue;
+        cache!.write(id, [
+          for (final m in list.skip(list.length > 100 ? list.length - 100 : 0))
+            {...m.map, 'ack': m.ack},
+        ]).ignore();
+      }
+      _unsaved.clear();
+    });
   }
 
   static String _print(Message m) =>
@@ -176,7 +236,34 @@ class WaSession extends ChatSession {
   /// Looks for anything the page did not announce.
   Future<void> refresh(String chatId) => _open(chatId, 30, quick: true);
 
+  /// The page starts over: nothing it was asked will be answered.
+  void forget() {
+    asking.clear();
+    for (final r in _requests.values.toList()) {
+      if (!r.isCompleted) r.completeError(const WaFailure('add: restarted'));
+    }
+    _requests.clear();
+  }
+
   Future<void> wake() => _ask('wake', {});
+
+  /// How many requests in a row got no answer.
+  int silences = 0;
+
+  /// Whether the page answers at all.
+  Future<bool> alive() async {
+    final id = _next++;
+    final reply = _requests[id] = Completer<Object?>();
+    try {
+      await run!("__bridge.call($id, 'ping', {})");
+      await reply.future.timeout(const Duration(seconds: 8));
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _requests.remove(id);
+    }
+  }
 
   @override
   Future<void> markRead(String chatId) => _ask('read', {'chat': chatId});
@@ -267,6 +354,7 @@ class WhatsAppHub extends ChangeNotifier {
     _sessions[session.accountId] = session;
     session.onChats = (_) => _import(session);
     session.boot = () => _boot(session);
+    session.onSilent = () => _revive(session);
     session.addListener(notifyListeners);
   }
 
@@ -336,7 +424,7 @@ class WhatsAppHub extends ChangeNotifier {
       while (true) {
         final next = crm.accounts.where(_missing).firstOrNull;
         if (next == null) return;
-        final session = WaSession(next.id);
+        final session = WaSession(next.id, cache: ChatCache(next.id));
         add(session);
         await _boot(session);
       }
@@ -345,9 +433,24 @@ class WhatsAppHub extends ChangeNotifier {
     }
   }
 
+  final _revived = <WaSession, DateTime>{};
+
+  /// A page that got stuck starts over by itself. The chats stay on screen.
+  Future<void> _revive(WaSession s) async {
+    final last = _revived[s];
+    if (last != null && DateTime.now().difference(last).inMinutes < 3) return;
+    if (s.silences < 2 && await s.alive()) return;
+    if (s.status != LinkStatus.ready || !_sessions.containsValue(s)) return;
+    _revived[s] = DateTime.now();
+    s.silences = 0;
+    await reload(s);
+  }
+
   void _stop(List<WaSession> ended) {
     for (final s in ended) {
       _sessions.remove(s.accountId);
+      _revived.remove(s);
+      s.cache?.clear().ignore();
       s.removeListener(notifyListeners);
       s.web?.loadRequest(Uri.parse('about:blank'));
     }
@@ -357,7 +460,7 @@ class WhatsAppHub extends ChangeNotifier {
   Future<void> retry(WaSession s) => _boot(s);
 
   Future<void> reload(WaSession s) async {
-    s.asking.clear();
+    s.forget();
     s.setStatus(LinkStatus.starting);
     await s.web?.reload();
   }
@@ -373,7 +476,7 @@ class WhatsAppHub extends ChangeNotifier {
   }
 
   Future<void> _boot(WaSession s) async {
-    s.asking.clear();
+    s.forget();
     s.setStatus(LinkStatus.starting);
     try {
       final web = await _create(s);

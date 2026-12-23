@@ -40,9 +40,6 @@ class _ChatViewState extends State<ChatView> {
   late final AppLifecycleListener _back;
   bool _asking = false;
 
-  /// Asking for more brought nothing: this is all the linked device was given.
-  bool _whole = false;
-
   /// The one the user picked when there are several.
   ActivityType? _picked;
   int _count = 40;
@@ -99,6 +96,8 @@ class _ChatViewState extends State<ChatView> {
 
   Future<void> _ask(int tick) async {
     final link = _link;
+    // A chat that did not come is asked for again, without a button.
+    if (_failed && link?.session is WaSession) return _load();
     if (link == null || _loading || _asking || _opened != link.chatId) return;
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused ||
         !(ModalRoute.of(context)?.isCurrent ?? true)) {
@@ -125,6 +124,10 @@ class _ChatViewState extends State<ChatView> {
     final link = _link;
     if (link == null || link.session.status != LinkStatus.ready) {
       _opened = null;
+      _failed = false;
+      if (link?.session case final WaSession s) {
+        s.restore(link!.chatId).ignore();
+      }
     } else if (!_loading && !_failed && _opened != link.chatId) {
       _load();
     } else if (link.chat case final chat?
@@ -147,14 +150,12 @@ class _ChatViewState extends State<ChatView> {
       _failed = false;
     });
     try {
-      int count() => link.session.messages(link.chatId)?.length ?? 0;
-      final before = count();
       await link.session.open(link.chatId, count: _count);
-      _whole = _count > 40 && _opened == link.chatId && count() == before;
       _opened = link.chatId;
     } catch (e) {
       debugPrint('$e');
-      _failed = true;
+      // While it starts over, it is asked again as soon as it is ready.
+      _failed = link.session.status == LinkStatus.ready;
     }
     if (!mounted) return;
     setState(() => _loading = false);
@@ -395,7 +396,10 @@ class _ChatViewState extends State<ChatView> {
               ? 'اتبعتت، بس متسجلتش في المتابعة'
               : e is ChatFailure
               ? e.message
-              : 'مش متأكد إن الرسالة اتبعتت. بص على الشات الأول',
+              : e is WaFailure && !RegExp('^(send|add):').hasMatch(e.message)
+              ? 'الرسالة متبعتتش. جرب تاني (${e.message})'
+              : 'مش متأكد إن الرسالة اتبعتت. بص على الشات الأول'
+                    '${e is WaFailure ? ' (${e.message})' : ''}',
         );
       }
     }
@@ -493,10 +497,22 @@ class _ChatViewState extends State<ChatView> {
     );
   }
 
+  static const _fetching = Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CircularProgressIndicator(),
+        SizedBox(height: 12),
+        Text('بجيب الشات'),
+      ],
+    ),
+  );
+
   /// The chat is known but none of its messages came.
   Widget _nothing(WaSession session, String chatId) {
     final asking = session.asking.contains(chatId);
     final note = session.notes[chatId];
+    if (note == 'loading') return _fetching;
     return Center(
       child: EmptyState(
         Icons.chat_outlined,
@@ -559,14 +575,7 @@ class _ChatViewState extends State<ChatView> {
               child: const Text('جرب تاني'),
             ),
           ),
-          _ => const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 12),
-              Text('بجيب الشات'),
-            ],
-          ),
+          _ => _fetching,
         },
       );
     }
@@ -590,7 +599,7 @@ class _ChatViewState extends State<ChatView> {
                   itemBuilder: (context, i) {
                     if (i == shown.length) {
                       final all = session is WaSession
-                          ? _whole
+                          ? session.notes.containsKey(link.chatId)
                           : messages.length < _count - 10 ||
                                 type == ActivityType.instagram;
                       if (session is WaSession &&
@@ -598,7 +607,7 @@ class _ChatViewState extends State<ChatView> {
                         return const Padding(
                           padding: EdgeInsets.all(12),
                           child: Text(
-                            'بطلب الأقدم من موبايلك. ممكن ياخد دقيقة.',
+                            'بجيب الأقدم. ممكن ياخد دقيقة.',
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 12),
                           ),
@@ -644,7 +653,17 @@ class _ChatViewState extends State<ChatView> {
                   },
                 ),
         ),
-        if (session is WaSession && !session.online)
+        if (session is WaSession &&
+            (session.status == LinkStatus.starting ||
+                session.status == LinkStatus.syncing))
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              'الواتساب بيفتح. ده آخر اللي كان في الشات.',
+              style: TextStyle(fontSize: 12),
+            ),
+          )
+        else if (session is WaSession && !session.online)
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(

@@ -74,14 +74,16 @@
     if (finding) return;
     finding = true;
     while (waiting.size) {
+      // One small look at a time, and only while nothing else goes on.
+      while (sending || digging.size || Date.now() < quietUntil) await new Promise((r) => setTimeout(r, 1000));
       const [key] = waiting;
       waiting.delete(key);
+      const from = Date.now();
       try {
         const chat = attempt(() => WPP.chat.get(key));
-        if (chat) await load(chat, 15, true);
-        const list = chat && attempt(() => chat.msgs.getModelsArray().concat(found.get(key) || []));
-        if ((list || []).some((m) => fromMe(m) && message(m))) { answered.add(key); later(); }
-        let name = (list || []).map(nameIn).find(Boolean);
+        const list = chat ? [...(await load(chat, 15, 4000)).values()] : [];
+        if (list.some((m) => fromMe(m) && message(m))) { answered.add(key); later(); }
+        let name = list.map(nameIn).find(Boolean);
         if (!name && names.has(key)) {
           const entry = await soon(() => WPP.contact.getPnLidEntry(key));
           const c = (entry && entry.contact) || {};
@@ -89,7 +91,8 @@
         }
         if (name) { names.set(key, name); later(); }
       } catch (_) {}
-      await new Promise((r) => setTimeout(r, 100));
+      // A page that answers slowly has enough to do.
+      await new Promise((r) => setTimeout(r, Date.now() - from > 2000 ? 20000 : 700));
     }
     finding = false;
   }
@@ -157,7 +160,7 @@
     setTimeout(() => {
       queued = false;
       try { pushChats(); } catch (e) { post({ type: 'error', message: String(e) }); }
-    }, 400);
+    }, 1000);
   }
 
   const chatIdOf = (m) => idOf(attempt(() => m.chat.id)) || idOf(m.id && m.id.remote);
@@ -175,90 +178,97 @@
 
   // The way WhatsApp's own page loads a chat when it is scrolled up. Newer
   // pages hand the messages back without adding them to the chat.
+  let form = 0;
   async function earlier(c) {
     const f = attempt(() => window.require('WAWebChatLoadMessages').loadEarlierMsgs);
     if (!f) return [];
-    for (const args of [[{ chat: c }], [{ chat: c, msgs: c.msgs }], [c, c.msgs]]) {
+    const forms = [[{ chat: c }], [{ chat: c, msgs: c.msgs }], [c, c.msgs]];
+    for (; form < forms.length; form++) {
       try {
-        const got = await soon(() => f(...args), 8000);
-        if (got) return Array.isArray(got) ? got : got.messages || [];
-      } catch (_) {}
+        const got = await Promise.race([f(...forms[form]), new Promise((r) => setTimeout(r, 8000))]);
+        return Array.isArray(got) ? got : (got && got.messages) || [];
+      } catch (_) {} // Another version of the page: ask the other way.
     }
     return [];
   }
 
-  // The newest messages the page can get at, oldest first.
-  // Kept, as the page may hand each part of a chat over only once; and one
-  // load at a time, so that two do not split the parts between them.
+  // What was seen of each chat. Kept, as the page may hand each part of a chat
+  // over only once.
   const found = new Map();
-  const loading = new Map();
-  function load(c, count, deep) {
+  function collect(c, ...lists) {
     const key = idOf(c.id);
-    const next = (loading.get(key) || Promise.resolve()).then(() => loadNow(c, count, deep));
-    loading.set(key, next.catch(() => {}));
-    return next;
-  }
-  async function loadNow(c, count, deep) {
-    const key = idOf(c.id);
-    const all = new Map();
-    const raw = new Map();
-    const add = (list) => {
-      const before = all.size;
+    if (!found.has(key)) found.set(key, new Map());
+    const raw = found.get(key);
+    for (const list of [attempt(() => c.msgs.getModelsArray()), ...lists]) {
       for (const m of Array.isArray(list) ? list : []) {
         const x = attempt(() => message(m));
-        if (!x || !x.id) continue;
-        raw.set(x.id, m);
-        all.set(x.id, x);
+        if (x && x.id) raw.set(x.id, m);
       }
-      return all.size > before;
-    };
-    const here = () => (attempt(() => c.msgs.getModelsArray()) || []);
-    add(found.get(key));
-    add(here());
+    }
+    return raw;
+  }
+  const listOf = (raw) => [...raw.values()].map((m) => attempt(() => message(m))).filter(Boolean).sort((a, b) => a.t - b.t);
+
+  // What the page has at hand, within [ms].
+  async function load(c, count, ms) {
+    const key = idOf(c.id);
     // Looking back starts at the last message WhatsApp marked. Without a mark
     // it finds nothing, so any message that is there has to do.
     const marked = attempt(() => idOf(c.lastReceivedKey));
-    const anchor = marked || attempt(() => idOf(here().slice(-1)[0].id));
-    if (anchor) {
-      const [back, after] = await Promise.all([
-        soon(() => WPP.chat.getMessages(key, { count, ...(marked ? {} : { id: anchor }) }), 10000),
-        soon(() => WPP.chat.getMessages(key, { count: 100, id: anchor, direction: 'after' })),
-      ]);
-      add(back);
-      add(after);
-    }
-    if (deep) {
-      attempt(() => { if (c.msgs.msgLoadState) c.msgs.msgLoadState.noEarlierMsgs = false; });
-      for (let i = 0; i < 12 && all.size < count; i++) {
-        const got = await earlier(c);
-        const more = add(got);
-        if (!add(here()) && !more) break;
-      }
-    }
-    found.set(key, [...raw.values()]);
-    return [...all.values()].sort((a, b) => a.t - b.t);
+    const anchor = marked || attempt(() => idOf(c.msgs.getModelsArray().slice(-1)[0].id));
+    if (!anchor) return collect(c);
+    return collect(c, ...await Promise.all([
+      soon(() => WPP.chat.getMessages(key, { count, ...(marked ? {} : { id: anchor }) }), ms),
+      soon(() => WPP.chat.getMessages(key, { count: 100, id: anchor, direction: 'after' }), ms),
+    ]));
   }
 
-  // A linked device is given only part of each chat. The rest is on the phone,
-  // which sends it when asked, as WhatsApp's own page does.
-  const asking = new Map();   // chat id -> how many messages are wanted
-  async function askPhone(c, chat, count, have) {
+  // Goes on after the chat is open: first what is further back in the page,
+  // then what only the phone has. A linked device is given part of each chat;
+  // the phone sends the rest when asked, as WhatsApp's own page does.
+  const digging = new Set();
+  async function dig(c, chat, count) {
     const key = idOf(c.id);
-    if (asking.has(key)) return;
-    const end = attempt(() => c.endOfHistoryTransferType);
-    const facts = `${have}/${count} e${end ?? '-'} k${attempt(() => c.lastReceivedKey) ? 1 : 0}`
-      + ` l${attempt(() => window.require('WAWebChatLoadMessages').loadEarlierMsgs) ? 1 : 0}`;
+    if (digging.has(key)) return;
+    digging.add(key);
     const tell = (on, note) => post({ type: 'history', chat, asking: on, note });
-    if (end === 1) return tell(false, `${facts} all`);
-    asking.set(key, count);
-    tell(true, facts);
-    let note = facts;
+    let size = collect(c).size;
+    const show = () => {
+      const raw = collect(c);
+      if (raw.size > size) post({ type: 'messages', chat, messages: listOf(raw) });
+      const more = raw.size > size;
+      size = raw.size;
+      return more;
+    };
+    const back = async () => {
+      attempt(() => { if (c.msgs.msgLoadState) c.msgs.msgLoadState.noEarlierMsgs = false; });
+      for (let i = 0; i < 6 && size < count; i++) {
+        collect(c, await earlier(c));
+        if (!show()) break;
+      }
+    };
+    let note = '';
     try {
-      await window.require('WAWebSendNonMessageDataRequest').sendPeerDataOperationRequest(3, { chatId: c.id });
-      await new Promise((r) => setTimeout(r, 60000));
-    } catch (e) { note = `${facts} ${String((e && e.message) || e).slice(0, 80)}`; }
-    asking.delete(key);
-    tell(false, note);
+      tell(true, 'loading');
+      await back();
+      const end = attempt(() => c.endOfHistoryTransferType);
+      note = `${size}/${count} e${end ?? '-'} k${attempt(() => c.lastReceivedKey) ? 1 : 0}`
+        + ` f${form} ${attempt(() => document.visibilityState[0]) || ''}`;
+      if (size < count && end !== 1) {
+        tell(true, note);
+        await step('phone', window.require('WAWebSendNonMessageDataRequest')
+          .sendPeerDataOperationRequest(3, { chatId: c.id }), 20000);
+        const had = size;
+        for (let i = 0; i < 8 && size === had; i++) {
+          await new Promise((r) => setTimeout(r, 5000));
+          await load(c, count, 5000);
+          show();
+          await back();
+        }
+      }
+    } catch (e) { note += ` ${String((e && e.message) || e).slice(0, 80)}`; }
+    digging.delete(key);
+    tell(false, size < count ? note : null);
   }
   const uploads = new Map();
   const urls = new Map();
@@ -268,24 +278,35 @@
   }
   let player = null;
 
+  // What the user does comes before what is only being looked up.
+  let sending = 0;
+  let quietUntil = 0;
+  async function first(work) {
+    sending++;
+    try { return await work(); } finally { sending--; quietUntil = Date.now() + 3000; }
+  }
+  // Says which part of the work never came back.
+  const step = (name, work, ms) => Promise.race([
+    Promise.resolve(work).catch((e) => { throw new Error(`${name}: ${(e && e.message) || e}`); }),
+    new Promise((_, no) => setTimeout(() => no(new Error(`${name}: timeout`)), ms)),
+  ]);
+
   const actions = {
+    // Answers at once with what is at hand. More follows by itself.
     async open({ chat, count, quick }) {
+      if (quick && sending) return [];
+      quietUntil = Date.now() + 5000;
       const c = await find(chat);
       if (!c) { post({ type: 'history', chat, asking: false, note: 'no chat' }); return []; }
-      const key = idOf(c.id);
-      let list;
-      if (quick && !asking.has(key)) list = await load(c, count, false);
-      else {
-        // What the phone sends is older than what was asked for before.
-        if (quick) count = asking.get(key) + 50;
-        list = await load(c, count, true);
-        if (!quick && list.length < count) askPhone(c, chat, count, list.length);
-      }
-      return list;
+      if (quick) return listOf(collect(c)).slice(-count);
+      const raw = await load(c, count, 3000);
+      if (raw.size < count) dig(c, chat, count);
+      return listOf(raw);
     },
+    async ping() { return true; },
     // The app is back in front; the connection may have died meanwhile.
     async wake() {
-      window.dispatchEvent(new Event('online'));
+      if (offline) window.dispatchEvent(new Event('online'));
       later();
     },
     async read({ chat }) {
@@ -293,12 +314,26 @@
       if (c) await WPP.chat.markIsRead(idOf(c.id));
     },
     async send({ chat, text, confirmed }) {
-      const sent = await WPP.chat.sendTextMessage(chat, text, {
-        createChat: true, linkPreview: false, detectMentioned: false,
-        // Otherwise the message shows up at once and its ticks follow.
-        waitForAck: !!confirmed,
+      return await first(async () => {
+        const c = await find(chat);
+        const put = attempt(() => WPP.whatsapp.functions.addAndSendMsgToChat);
+        if (!c || !put) {
+          const sent = await step('send', WPP.chat.sendTextMessage(chat, text, {
+            createChat: true, linkPreview: false, detectMentioned: false, markIsRead: false, waitForAck: !!confirmed,
+          }), 40000);
+          return { id: sent.id };
+        }
+        // Straight into the chat that is there, without looking it up again.
+        const raw = await step('prepare', WPP.chat.prepareRawMessage(c,
+          { body: text, type: 'chat', subtype: null, urlText: null, urlNumber: null },
+          { detectMentioned: false, linkPreview: false }), 15000);
+        const [added, result] = await step('add', put(c, raw), 15000);
+        Promise.resolve(result).catch(() => post({ type: 'ack', ack: -1, ids: [idOf(raw.id)] }));
+        // From here on it is WhatsApp's: it shows a clock and keeps trying.
+        await soon(() => added, 5000);
+        if (confirmed) await result;
+        return { id: idOf(raw.id) };
       });
-      return { id: sent.id };
     },
     async part({ upload, data }) {
       if (!uploads.has(upload)) uploads.set(upload, []);
@@ -307,10 +342,12 @@
     async file({ chat, upload, name, mime, voice }) {
       const file = new File(uploads.get(upload) || [], name, { type: mime });
       uploads.delete(upload);
-      const sent = await WPP.chat.sendFileMessage(chat, file, {
+      const c = await find(chat);
+      const sent = await first(() => WPP.chat.sendFileMessage(c ? idOf(c.id) : chat, file, {
+        markIsRead: false,
         ...(voice ? { type: 'audio', isPtt: true, waveform: true } : { type: 'auto-detect' }), filename: name, mimetype: mime, createChat: true, detectMentioned: false,
         waitForAck: false,
-      });
+      }));
       return { id: sent.id };
     },
     async media({ id }) {
@@ -341,10 +378,12 @@
     },
   };
 
+  let offline = false;
   let started = false;
   function start() {
     if (started) return;
     started = true;
+    quietUntil = Date.now() + 10000;
     post({ type: 'ready' });
     pushChats();
     WPP.whatsapp.ChatStore.on('add remove change:t change:unreadCount change:name change:lastReceivedKey', later);
@@ -357,7 +396,7 @@
     WPP.on('chat.msg_ack_change', (e) => {
       post({ type: 'ack', ack: e.ack, ids: (e.ids || []).map(idOf) });
     });
-    WPP.on('conn.online', (online) => { post({ type: 'online', online: !!online }); later(); });
+    WPP.on('conn.online', (online) => { offline = !online; post({ type: 'online', online: !!online }); later(); });
     // History keeps arriving for a while after linking.
     setInterval(later, 20000);
   }

@@ -12,6 +12,7 @@ import 'package:sales_crm/channels.dart';
 import 'package:sales_crm/chats.dart';
 import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
+import 'package:sales_crm/chat_cache.dart';
 import 'package:sales_crm/recorder.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/store.dart';
@@ -46,6 +47,19 @@ class FakeReminders extends Reminders {
   Future<void> askPermission() async {}
   @override
   Future<void> sync(List<FollowUp> f, Map<String, Contact> c) async {}
+}
+
+class FakeCache implements ChatCache {
+  final kept = <String, List<Map<String, dynamic>>>{};
+  @override
+  String get accountId => '';
+  @override
+  Future<List<Map<String, dynamic>>?> read(String chatId) async => kept[chatId];
+  @override
+  Future<void> write(String chatId, List<Map<String, dynamic>> m) async =>
+      kept[chatId] = m;
+  @override
+  Future<void> clear() async => kept.clear();
 }
 
 class FakeRecorder implements Recorder {
@@ -319,14 +333,14 @@ void main() {
     'last': {'fromMe': false, 'kind': 'chat', 'text': 'بكام الكورس؟'},
   };
 
-  Future<WaSession> link() async {
+  Future<WaSession> link({ChatCache? cache}) async {
     await crm.saveAccount(null, {
       'name': 'كورسات',
       'color': 0xFF2563EB,
       'whatsapp_app': 'any',
     });
     await crm.load();
-    final session = WaSession(crm.accounts.single.id);
+    final session = WaSession(crm.accounts.single.id, cache: cache);
     // Stands in for the page: answers every request.
     session.run = (script) async {
       final m = RegExp(
@@ -1409,7 +1423,9 @@ void main() {
     session.receive('{"type":"online","online":false}');
     await t.pumpAndSettle();
     expect(find.textContaining('بيعيد الاتصال'), findsOneWidget);
-    await t.tap(find.text('رسايل أقدم'));
+    session.receive(
+      '{"type":"history","chat":"1@lid","asking":false,"note":"3/40 e1"}',
+    );
     await t.pumpAndSettle();
     expect(find.textContaining('ده كل اللي واتساب بعته'), findsOneWidget);
   });
@@ -1443,5 +1459,78 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.text('اطلبها تاني'), findsOneWidget);
+  });
+
+  testWidgets('a text that did not go out comes back with the reason', (
+    t,
+  ) async {
+    final session = await openMona(t);
+    for (final (error, said) in [
+      ('prepare: timeout', 'متبعتتش'),
+      ('add: timeout', 'مش متأكد'),
+    ]) {
+      session.run = (script) async {
+        final request = RegExp(r'call\((\d+)').firstMatch(script)![1]!;
+        final reply = script.contains("'send'")
+            ? '"error":"$error"'
+            : '"value":[]';
+        scheduleMicrotask(
+          () => session.receive('{"type":"reply","request":$request,$reply}'),
+        );
+      };
+      await t.enterText(find.byType(TextField), 'أهلا');
+      await t.pump();
+      await t.tap(find.byTooltip('ابعت'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.textContaining(said), findsOneWidget);
+      expect(find.textContaining(error), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'أهلا'), findsOneWidget);
+      await t.pumpAndSettle(const Duration(seconds: 6));
+    }
+  });
+
+  testWidgets('a kept chat shows while the page is stuck, which starts over', (
+    t,
+  ) async {
+    final cache = FakeCache()
+      ..kept['1@lid'] = [
+        {
+          'id': 'k',
+          'fromMe': true,
+          'kind': 'chat',
+          'text': 'كلام امبارح',
+          't': 1699990000,
+          'ack': 3,
+        },
+      ];
+    final session = await link(cache: cache);
+    push(session, [chat('1@lid', '201012345678', 'منى', 1700000000)]);
+    final answer = session.run!;
+    session.run = (script) async {};
+    await start(t);
+    await t.tap(find.text('عملاء جداد: 1'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('منى'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('كلام امبارح'), findsOneWidget);
+    await t.pump(const Duration(seconds: 20));
+    await t.pump(const Duration(seconds: 9));
+    expect(session.status, LinkStatus.starting);
+    await t.pump();
+    expect(find.text('كلام امبارح'), findsOneWidget);
+    expect(find.textContaining('الواتساب بيفتح'), findsOneWidget);
+
+    session.run = answer;
+    session.receive('{"type":"ready"}');
+    await t.pumpAndSettle();
+    expect(find.text('كلام امبارح'), findsOneWidget);
+    expect(find.text('بكام الكورس؟'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+    expect(cache.kept['1@lid']!.map((m) => m['id']), ['k', 'a']);
+    session.receive('{"type":"logout"}');
+    await t.pump();
+    expect(cache.kept, isEmpty);
   });
 }
