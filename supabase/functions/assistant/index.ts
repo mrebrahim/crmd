@@ -20,7 +20,11 @@ async function must<T>(
 
 /** Everything the user taught the assistant; ready messages count too. */
 async function known(user: string) {
-  const [notes, templates, questions] = await Promise.all([
+  const [about, notes, templates, questions] = await Promise.all([
+    must(
+      db.from("profiles").select("business,sector").eq("user_id", user)
+        .maybeSingle(),
+    ),
     must(
       db.from("knowledge").select("title,body").eq("user_id", user)
         .order("created_at"),
@@ -35,6 +39,7 @@ async function known(user: string) {
     ),
   ]);
   return {
+    about: about as ai.Business,
     notes: [...notes, ...templates] as ai.Note[],
     questions: questions as (ai.Question & { approved: boolean })[],
   };
@@ -72,9 +77,10 @@ async function run(user: string, body: any) {
       return { text: await ai.read(row.key, String(body.mime), bytes) };
     }
     case "suggest": {
-      const { notes, questions } = await known(user);
+      const { about, notes, questions } = await known(user);
       return await ai.suggest(
         row.key,
+        about,
         notes,
         questions.filter((q) => q.approved),
         String(body.customer),
@@ -87,10 +93,11 @@ async function run(user: string, body: any) {
       return { questions: await ai.collect(row.key, body.chats, have) };
     }
     case "imagine": {
-      const { notes, questions } = await known(user);
+      const { about, notes, questions } = await known(user);
       return {
         questions: await ai.imagine(
           row.key,
+          about,
           notes,
           questions.filter((q) => q.approved),
           questions.map((q) => q.question),

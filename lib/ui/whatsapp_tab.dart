@@ -8,6 +8,7 @@ import '../chats.dart';
 import '../wa_hub.dart';
 import 'accounts_page.dart';
 import 'common.dart';
+import 'plan_page.dart';
 
 /// Where each sales account's WhatsApp gets linked. The work itself happens
 /// in the customers tab.
@@ -37,7 +38,7 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
       return Center(
         child: EmptyState(
           Icons.chat,
-          'ضيف أكونت الأول (كورسات، بوند...) وبعدها اربط الواتساب بتاعه.',
+          'ضيف أكونت الأول، زي فرع أو قسم مبيعات، وبعدها اربط الواتساب بتاعه.',
           action: FilledButton(
             onPressed: () => Navigator.push(
               context,
@@ -81,7 +82,19 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
               ),
             ),
             Expanded(
-              child: session == null
+              child: !crm.isLive(account.id)
+                  ? Center(
+                      child: EmptyState(
+                        Icons.lock_outline,
+                        'المجاني فيه رقم واتساب واحد. عملاء "${account.name}" '
+                        'محفوظين، والرقم هيرجع يشتغل مع Unlimited.',
+                        action: FilledButton(
+                          onPressed: () => openPlans(context),
+                          child: const Text('شوف Unlimited'),
+                        ),
+                      ),
+                    )
+                  : session == null
                   ? const Center(child: CircularProgressIndicator())
                   : _body(hub, session),
             ),

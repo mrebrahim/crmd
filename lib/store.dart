@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'billing.dart';
 import 'assistant.dart';
 import 'chats.dart';
 import 'models.dart';
@@ -18,6 +19,13 @@ class Crm extends ChangeNotifier {
   bool loaded = false;
   int callsToday = 0;
   List<Account> accounts = [];
+  Billing? billing;
+
+  /// Without a plan only the first account's WhatsApp runs. The others stay,
+  /// with their customers, for when the user subscribes again.
+  bool get pro => billing?.pro ?? false;
+  bool get canAddAccount => pro || accounts.isEmpty;
+  bool isLive(String accountId) => pro || accounts.firstOrNull?.id == accountId;
   List<Template> templates = [];
   List<Knowledge> knowledge = [];
   List<Question> questions = [];
@@ -64,7 +72,8 @@ class Crm extends ChangeNotifier {
   Future<void> load() => _inTurn(_load);
 
   Future<void> _load() async {
-    final (a, c, f, t, p, k, q, calls) = await (
+    final (b, a, c, f, t, p, k, q, calls) = await (
+      api.billing(),
       api.accounts(),
       api.contacts(),
       api.openFollowUps(),
@@ -74,6 +83,7 @@ class Crm extends ChangeNotifier {
       api.questions(),
       api.callsSince(dayOf(DateTime.now())),
     ).wait;
+    billing = Billing.fromMap(b);
     accounts = a.map(Account.fromMap).toList();
     _contacts = {
       for (final row in c) row['id'] as String: Contact.fromMap(row),
@@ -463,6 +473,45 @@ class Crm extends ChangeNotifier {
     }
   }
 
+  Future<void> loadBilling() async {
+    billing = Billing.fromMap(await api.billing());
+    _changed();
+  }
+
+  /// The first account comes with it, so linking WhatsApp is the next step.
+  Future<void> saveProfile(String business, String sector) async {
+    if (accounts.isEmpty) {
+      await saveAccount(null, {
+        'name': business,
+        'color': 0xFF2447D8,
+        'whatsapp_app': WhatsAppApp.any.name,
+      });
+    }
+    await api.saveProfile({'business': business, 'sector': sector});
+    await loadBilling();
+  }
+
+  Future<void> reportPayment(Plan plan, String sender, String reference) async {
+    await api.addPayment({
+      'plan': plan.name,
+      'sender': sender,
+      'reference': reference,
+    });
+    await loadBilling();
+  }
+
+  Future<void> deleteMe() async {
+    final files = [for (final t in templates) ...t.files.map((f) => f.path)];
+    await loadBilling();
+    if (billing!.renews) throw const ChatFailure(stillRenewing);
+    if (files.isNotEmpty) await api.removeFiles(files);
+    await api.deleteMe();
+  }
+
+  static const stillRenewing =
+      'اشتراكك لسه شغال وهيفضل يتخصم. الغيه الأول من صفحة الاشتراك، '
+      'وبعدها امسح الحساب';
+
   Future<void> saveAccount(String? id, Row values) async {
     final account = Account.fromMap(
       id == null
@@ -634,6 +683,7 @@ class Crm extends ChangeNotifier {
 
   void clear() {
     loaded = false;
+    billing = null;
     accounts = [];
     templates = [];
     metaPages = [];

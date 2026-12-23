@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'brand.dart';
+
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -13,6 +15,7 @@ class _LoginPageState extends State<LoginPage> {
   final _password = TextEditingController();
   bool _signUp = false;
   bool _busy = false;
+  bool _show = false;
   String? _message;
 
   @override
@@ -76,13 +79,28 @@ class _LoginPageState extends State<LoginPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Sales CRM',
-                    style: Theme.of(context).textTheme.headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                  BrandPanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const BrandMark(),
+                        const SizedBox(height: 16),
+                        Text(
+                          'كل عملاءك في مكان واحد',
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Perk('شاتات الواتساب بتتحول لعملاء لوحدها'),
+                        const Perk('تذكير بكل مكالمة ومتابعة في معادها'),
+                        const Perk('مساعد ذكي يقترح الرد بلغة مجالك'),
+                      ],
+                    ),
                   ),
-                  const Text('عملاءك ومواعيدك في مكان واحد'),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 24),
                   TextField(
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
@@ -93,11 +111,20 @@ class _LoginPageState extends State<LoginPage> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: _password,
-                    obscureText: true,
+                    obscureText: !_show,
                     textDirection: TextDirection.ltr,
                     autofillHints: const [AutofillHints.password],
                     onSubmitted: (_) => _submit(),
-                    decoration: const InputDecoration(labelText: 'كلمة السر'),
+                    decoration: InputDecoration(
+                      labelText: 'كلمة السر',
+                      suffixIcon: IconButton(
+                        tooltip: _show ? 'اخفي كلمة السر' : 'اظهر كلمة السر',
+                        icon: Icon(
+                          _show ? Icons.visibility_off : Icons.visibility,
+                        ),
+                        onPressed: () => setState(() => _show = !_show),
+                      ),
+                    ),
                   ),
                   if (_message != null) ...[
                     const SizedBox(height: 12),
@@ -106,7 +133,7 @@ class _LoginPageState extends State<LoginPage> {
                   const SizedBox(height: 20),
                   FilledButton(
                     onPressed: _busy ? null : _submit,
-                    child: Text(_signUp ? 'اعمل حساب' : 'دخول'),
+                    child: Text(_signUp ? 'ابدأ مجاناً' : 'دخول'),
                   ),
                   TextButton(
                     onPressed: () => setState(() {

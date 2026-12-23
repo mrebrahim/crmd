@@ -331,7 +331,7 @@ class _KnowledgeFormState extends State<_KnowledgeForm> {
           controller: _title,
           decoration: const InputDecoration(
             labelText: 'العنوان',
-            hintText: 'مثلاً: أسعار تصوير الدكاترة',
+            hintText: 'مثلاً: الأسعار والعروض',
           ),
         ),
         const SizedBox(height: 12),

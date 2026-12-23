@@ -7,6 +7,7 @@ import '../chats.dart';
 import '../models.dart';
 import '../text_utils.dart';
 import '../meta_hub.dart';
+import '../store.dart';
 import 'contact_page.dart';
 import 'message_sheet.dart';
 import 'result_sheet.dart';
@@ -18,6 +19,12 @@ void toast(BuildContext context, String message) =>
 
 String errorText(Object error) => switch (error) {
   LaunchFailure(:final message) || ChatFailure(:final message) => message,
+  PostgrestException(:final message) when message.contains('plan_limit') =>
+    'النسخة المجانية رقم واتساب واحد. اشترك في Unlimited عشان تزود',
+  PostgrestException(:final message) when message.contains('still_renewing') =>
+    Crm.stillRenewing,
+  PostgrestException(:final message) when message.contains('payments_') =>
+    'الدفعة اللي فاتت لسه بتتراجع',
   PostgrestException(code: '23505') => 'الرقم ده متسجل قبل كده',
   AuthException(:final message) => message,
   _ => 'محصلش حفظ. اتأكد من النت وجرب تاني',

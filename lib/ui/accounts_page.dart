@@ -3,8 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../models.dart';
 import 'assistant_page.dart';
+import 'brand.dart';
 import 'common.dart';
 import 'meta_page.dart';
+import 'onboarding.dart';
+import 'plan_page.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
@@ -13,14 +16,62 @@ class AccountsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final crm = Scope.watch(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('الأكونتات والربط')),
+      appBar: AppBar(title: const Text('الإعدادات')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'كل حاجة بتبيعها ليها أكونت، زي الكورسات أو الخدمات. '
-            'حدد كل واحد بيتكلم من أنهي واتساب.',
+          BrandPanel(
+            onTap: () => openPlans(context),
+            child: Row(
+              children: [
+                Icon(
+                  crm.pro ? Icons.workspace_premium : Icons.rocket_launch,
+                  size: 28,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        crm.pro ? 'Unlimited' : 'النسخة المجانية',
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        crm.pro
+                            ? 'أرقام وصفحات من غير حد'
+                            : 'أرقام أكتر وماسنجر وانستجرام مع Unlimited',
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
           ),
+          if (crm.billing?.admin ?? false)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: const Icon(Icons.account_balance_outlined),
+                  title: const Text('تحويلات انستاباي'),
+                  subtitle: Text('مستنية مراجعة: ${crm.billing!.waiting}'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PaymentsPage(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          const SectionTitle('أرقام الواتساب'),
+          const Text('كل أكونت ليه رقم واتساب، زي فرع أو قسم أو خط منتجات.'),
           const SizedBox(height: 12),
           for (final a in crm.accounts)
             Padding(
@@ -30,14 +81,18 @@ class AccountsPage extends StatelessWidget {
                 child: ListTile(
                   leading: CircleAvatar(backgroundColor: a.color, radius: 10),
                   title: Text(a.name),
-                  subtitle: Text(a.whatsApp.label),
+                  subtitle: Text(
+                    crm.isLive(a.id) ? a.whatsApp.label : 'واقف لحد ما تشترك',
+                  ),
                   onTap: () =>
                       showSheet<void>(context, _AccountSheet(account: a)),
                 ),
               ),
             ),
           OutlinedButton.icon(
-            onPressed: () => showSheet<void>(context, const _AccountSheet()),
+            onPressed: () => crm.canAddAccount
+                ? showSheet<void>(context, const _AccountSheet())
+                : openPlans(context),
             icon: const Icon(Icons.add),
             label: const Text('ضيف أكونت'),
           ),
@@ -54,11 +109,19 @@ class AccountsPage extends StatelessWidget {
                           .map((p) => p.name)
                           .join('، '),
               ),
-              subtitle: const Text('الرسايل تدخل في العملاء وترد من هنا'),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(builder: (_) => const MetaPagesPage()),
+              subtitle: Text(
+                crm.pro
+                    ? 'الرسايل تدخل في العملاء وترد من هنا'
+                    : 'متاح مع Unlimited',
               ),
+              onTap: () => crm.pro
+                  ? Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const MetaPagesPage(),
+                      ),
+                    )
+                  : openPlans(context),
             ),
           ),
           const SectionTitle('المساعد الذكي (AI)'),
@@ -74,7 +137,28 @@ class AccountsPage extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 32),
+          const SectionTitle('حسابك'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.storefront_outlined),
+              title: Text(crm.billing?.business ?? ''),
+              subtitle: Text(crm.billing?.sector ?? ''),
+              trailing: const Icon(Icons.edit_outlined, size: 20),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const _ProfilePage()),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextButton(
+            onPressed: () => attempt(
+              context,
+              () => Scope.launcherOf(context).open(Brand.privacy),
+            ),
+            child: const Text('سياسة الخصوصية'),
+          ),
           TextButton(
             onPressed: () async {
               final signOut = Scope.signOutOf(context);
@@ -85,10 +169,39 @@ class AccountsPage extends StatelessWidget {
             },
             child: const Text('تسجيل خروج'),
           ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () async {
+              final signOut = Scope.signOutOf(context);
+              if (!await confirm(
+                context,
+                'تمسح حسابك؟ كل عملاءك ومتابعاتك ورسايلك هتتمسح نهائي ومش '
+                    'هترجع، وأي مدة باقية في اشتراكك هتضيع.',
+                'امسح كل حاجة',
+              )) {
+                return;
+              }
+              if (!context.mounted) return;
+              if (!await attempt(context, () => crm.deleteMe())) return;
+              if (context.mounted) Navigator.pop(context);
+              await signOut();
+            },
+            child: const Text('امسح حسابي'),
+          ),
         ],
       ),
     );
   }
+}
+
+class _ProfilePage extends StatelessWidget {
+  const _ProfilePage();
+
+  @override
+  Widget build(BuildContext context) =>
+      OnboardingPage(onSaved: () => Navigator.pop(context));
 }
 
 class _AccountSheet extends StatefulWidget {
@@ -158,7 +271,7 @@ class _AccountSheetState extends State<_AccountSheet> {
         controller: _name,
         decoration: const InputDecoration(
           labelText: 'اسم الأكونت',
-          hintText: 'مثلاً: كورسات',
+          hintText: 'مثلاً: فرع المعادي',
         ),
       ),
       const SectionTitle('اللون'),

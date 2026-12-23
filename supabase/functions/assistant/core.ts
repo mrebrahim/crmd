@@ -13,6 +13,8 @@ const MOST = 400000;
 type Json = Record<string, any>;
 export type Note = { title: string; body: string };
 export type Question = { question: string; answer: string };
+/** Who the assistant works for. */
+export type Business = { business: string; sector: string } | null;
 export type Provider = "openai" | "gemini";
 export type Line = { fromMe: boolean; text: string; at: string };
 
@@ -237,7 +239,8 @@ export async function read(
   return text;
 }
 
-const RULES = `You draft replies for a salesperson at an Egyptian business. The
+const RULES = `You draft replies for a salesperson. <business> says where they work, which can
+be any trade: talk the way people in that trade talk to their customers. The
 salesperson reads your draft, edits it and sends it to the customer.
 
 - Answer the customer's newest messages, in the light of the chat so far.
@@ -268,11 +271,12 @@ How it should read:
 - No greeting, name or phrase that was already used in the chat.`;
 
 /** What the assistant knows, laid out the same way each time so it is cached. */
-function known(notes: Note[], questions: Question[]): string {
+function known(about: Business, notes: Note[], questions: Question[]): string {
   const knowledge = notes.map((n) => `## ${n.title}\n${n.body}`).join("\n\n");
   const answers = questions.map((q) => `Q: ${q.question}\nA: ${q.answer}`)
     .join("\n\n");
-  const all = `<knowledge>\n${knowledge || "(empty)"}\n</knowledge>\n\n` +
+  const who = about ? `${about.business} (${about.sector})` : "(unknown)";
+  const all = `<business>${who}</business>\n\n<knowledge>\n${knowledge || "(empty)"}\n</knowledge>\n\n` +
     `<questions>\n${answers || "(empty)"}\n</questions>`;
   if (all.length > MOST) throw new AiError("big", "too much knowledge");
   return all;
@@ -285,6 +289,7 @@ const lines = (chat: Line[]) =>
 /** A reply to the newest messages, and whether what is known covered it. */
 export async function suggest(
   key: string,
+  about: Business,
   notes: Note[],
   questions: Question[],
   customer: string,
@@ -293,7 +298,7 @@ export async function suggest(
   const answer = parse(
     await generate(key, {
       system: RULES,
-      text: `${known(notes, questions)}\n\nCustomer's name: ${customer}\n\n` +
+      text: `${known(about, notes, questions)}\n\nCustomer's name: ${customer}\n\n` +
         `<chat>\n${lines(chat)}\n</chat>`,
       schema: {
         type: "OBJECT",
@@ -370,14 +375,15 @@ that the answers can be reused.
 /** What customers of such a business may ask that nobody noted yet. */
 export function imagine(
   key: string,
+  about: Business,
   notes: Note[],
   questions: Question[],
   have: string[],
 ) {
   return list(
     key,
-    `You prepare an Egyptian salesperson for what customers may ask. From what is
-known about the business, list up to 40 likely questions that are missing: price
+    `You prepare a salesperson for what customers may ask. From <business> and what
+is known about it, list up to 40 likely questions that are missing: price
 and what is included, payment, timing, how it works, proof and past work, trust,
 comparison with others, changes and refunds, after-sales, and objections such as
 "غالي" or "هفكر وأرد عليك".
@@ -387,8 +393,8 @@ comparison with others, changes and refunds, after-sales, and objections such as
   everyday Egyptian Arabic, in the style of the answers in <questions>.
   Otherwise leave it empty for the salesperson to fill. Never make up a fact.
 - Leave out what <have> already covers in other words.
-- Only questions that fit this business.`,
-    known(notes, questions),
+- Only questions that fit this business and its trade.`,
+    known(about, notes, questions),
     have,
   );
 }

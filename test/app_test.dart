@@ -24,6 +24,9 @@ class FakeLauncher extends Launcher {
   Future<void> call(Contact c) async => opened.add('tel ${c.phone}');
 
   @override
+  Future<void> open(Uri uri) async => opened.add('$uri');
+
+  @override
   Future<void> message(
     Contact c,
     Channel ch,
@@ -58,6 +61,18 @@ void main() {
     meta = MetaHub(crm);
     asked = [];
   });
+
+  /// Finds [text] further down the page and taps it.
+  Future<void> reach(WidgetTester t, String text) async {
+    await t.scrollUntilVisible(
+      find.text(text),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text(text));
+    await t.pumpAndSettle();
+  }
 
   Future<Contact> customer() =>
       crm.saveContact(null, {'name': 'أحمد', 'phone': '201012345678'});
@@ -446,9 +461,9 @@ void main() {
       };
     };
     await start(t);
-    await t.tap(find.byTooltip('الأكونتات'));
+    await t.tap(find.byTooltip('الإعدادات'));
     await t.pumpAndSettle();
-    await t.tap(find.text('علّمه عن شغلك'));
+    await reach(t, 'علّمه عن شغلك');
     await t.pumpAndSettle();
     expect(find.text('مربوط بـ ChatGPT'), findsOneWidget);
     await t.tap(find.text('اجمعها من شاتاتك'));
@@ -653,9 +668,9 @@ void main() {
       metaChat('instagram:5', 'سارة', username: 'sara'),
     ]);
     await start(t);
-    await t.tap(find.byTooltip('الأكونتات'));
+    await t.tap(find.byTooltip('الإعدادات'));
     await t.pumpAndSettle();
-    await t.tap(find.text('اربط صفحتك'));
+    await reach(t, 'اربط صفحتك');
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'TOKEN');
     await t.tap(find.text('اربط'));
@@ -745,7 +760,7 @@ void main() {
     final mona = crm.contacts.firstWhere((c) => c.name == 'منى');
     await crm.saveContact(mona.id, {'status': 'qualified'});
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('الأكونتات'));
+    await t.tap(find.byTooltip('الإعدادات'));
     await t.pumpAndSettle();
     await t.tap(find.text('بوند'));
     await t.pumpAndSettle();
@@ -842,5 +857,107 @@ void main() {
     expect(crm.withoutNextStep.single.id, c.id);
     await crm.saveContact(c.id, {'status': 'lost'});
     expect(crm.withoutNextStep, isEmpty);
+  });
+
+  Future<void> account(String name) => crm.saveAccount(null, {
+    'name': name,
+    'color': 0xFF2447D8,
+    'whatsapp_app': 'any',
+  });
+
+  test('without a plan only the first number and no Page runs', () async {
+    await account('أول');
+    await account('تاني');
+    api.tables['meta_pages']!.add({
+      'page_id': '1',
+      'name': 'ص',
+      'active': true,
+    });
+    api.onMeta = (_) async => {'chats': <Object>[], 'problems': <Object>[]};
+    await crm.load();
+    for (final a in crm.accounts) {
+      hub.add(WaSession(a.id));
+    }
+    expect(meta.sessions, hasLength(1));
+    expect(crm.canAddAccount, isTrue);
+
+    api.plan['subscription'] = {
+      'source': 'stripe',
+      'until': '2020-01-01T00:00:00Z',
+    };
+    await crm.loadBilling();
+    expect(crm.canAddAccount, isFalse);
+    expect(hub.sessions.map((s) => s.accountId), [crm.accounts.first.id]);
+    expect(meta.sessions, isEmpty);
+    expect(crm.accounts, hasLength(2), reason: 'nothing is lost');
+  });
+
+  testWidgets('a new user names the business and gets a first number', (
+    t,
+  ) async {
+    api.plan['profile'] = null;
+    api.plan['subscription'] = null;
+    await start(t);
+    await t.enterText(find.byType(TextField), 'مطعم النور');
+    await t.tap(find.text('مطاعم وكافيهات'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('يلا نبدأ'));
+    await t.pumpAndSettle();
+    expect(api.plan['profile'], {
+      'business': 'مطعم النور',
+      'sector': 'مطاعم وكافيهات',
+    });
+    expect(crm.accounts.single.name, 'مطعم النور');
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
+  testWidgets('a second number leads to paying by card or InstaPay', (t) async {
+    api.plan['subscription'] = null;
+    await account('أول');
+    await start(t);
+    await t.tap(find.byTooltip('الإعدادات'));
+    await t.pumpAndSettle();
+    await reach(t, 'ضيف أكونت');
+    await t.tap(find.text('ادفع \$300 بالكارت'));
+    await t.tap(find.text('شهري'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ادفع \$29 بالكارت'));
+    final links = launcher.opened.map(Uri.parse).toList();
+    expect(links.map((l) => l.path), ['/y', '/m']);
+    expect(links.last.queryParameters['client_reference_id'], 'u1');
+
+    await reach(t, 'ادفع بانستاباي');
+    await t.tap(find.text('افتح انستاباي'));
+    expect(launcher.opened.last, 'https://ipn.eg/x');
+    await t.enterText(find.byType(TextField).first, 'منى');
+    await t.enterText(find.byType(TextField).last, '778899');
+    await t.ensureVisible(find.text('حوّلت، راجعوا الدفع'));
+    await t.tap(find.text('حوّلت، راجعوا الدفع'));
+    await t.pumpAndSettle();
+    expect(api.payments.single['plan'], 'month');
+    expect(find.text('تحويلك وصلنا وبيتراجع'), findsOneWidget);
+  });
+
+  testWidgets('an admin looks a payment up and approves it', (t) async {
+    api.plan.addAll({'admin': true, 'waiting': 1});
+    await api.addPayment({'plan': 'year', 'sender': 'منى', 'reference': '77'});
+    await start(t);
+    await t.tap(find.byTooltip('الإعدادات'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('تحويلات انستاباي'));
+    await t.pumpAndSettle();
+    expect(find.text('المرجع: 77'), findsOneWidget);
+    await t.tap(find.text('وصلت'));
+    await t.pumpAndSettle();
+    expect(api.payments, hasLength(1), reason: 'asks first');
+    await t.tap(find.text('وصلت، فعّل'));
+    await t.pumpAndSettle();
+    expect(api.plan['payment'], 'approved');
+    expect(find.text('مفيش تحويلات مستنية'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, '١٥٠٠');
+    await t.enterText(find.byType(TextField).last, '15000');
+    await t.tap(find.text('حفظ'));
+    await t.pumpAndSettle();
+    expect(crm.billing!.settings['egp_month'], 1500);
   });
 }

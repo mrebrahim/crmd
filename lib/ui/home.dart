@@ -7,6 +7,7 @@ import 'broadcast_page.dart';
 import 'common.dart';
 import 'contact_form.dart';
 import 'contacts_tab.dart';
+import 'onboarding.dart';
 import 'templates.dart';
 import 'today_tab.dart';
 import 'whatsapp_tab.dart';
@@ -75,6 +76,9 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final crm = Scope.watch(context);
+    if (crm.loaded && crm.billing?.business == null) {
+      return OnboardingPage(onDone: () => _select(_whatsApp));
+    }
     final whatsApp = _tab == _whatsApp;
     return PopScope(
       canPop: _tab == 0,
@@ -102,7 +106,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             IconButton(
-              tooltip: 'الأكونتات',
+              tooltip: 'الإعدادات',
               icon: const Icon(Icons.settings_outlined),
               onPressed: () => Navigator.push(
                 context,
@@ -150,9 +154,21 @@ class _HomePageState extends State<HomePage> {
           selectedIndex: _tab,
           onDestinationSelected: _select,
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.today), label: 'النهارده'),
-            NavigationDestination(icon: Icon(Icons.people), label: 'العملاء'),
-            NavigationDestination(icon: Icon(Icons.chat), label: 'واتساب'),
+            NavigationDestination(
+              icon: Icon(Icons.today_outlined),
+              selectedIcon: Icon(Icons.today),
+              label: 'النهارده',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.people_outline),
+              selectedIcon: Icon(Icons.people),
+              label: 'العملاء',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.chat_outlined),
+              selectedIcon: Icon(Icons.chat),
+              label: 'واتساب',
+            ),
           ],
         ),
       ),

@@ -50,7 +50,7 @@ class LaunchFailure implements Exception {
 }
 
 class Launcher {
-  Future<void> _open(Uri uri) async {
+  Future<void> open(Uri uri) async {
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       throw const LaunchFailure('مفيش تطبيق يفتح ده على الموبايل');
     }
@@ -61,7 +61,7 @@ class Launcher {
   /// Rings right away; opens the dialer if the user refused the permission.
   Future<void> call(Contact c) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return _open(Uri(scheme: 'tel', path: '+${c.phone}'));
+      return open(Uri(scheme: 'tel', path: '+${c.phone}'));
     }
     final ok = await _native.invokeMethod<bool>('call', {
       'number': '+${c.phone}',
@@ -95,6 +95,6 @@ class Launcher {
       }
       return intent.launch();
     }
-    await _open(uri);
+    await open(uri);
   }
 }

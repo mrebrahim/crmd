@@ -4,6 +4,7 @@ import 'broadcaster.dart';
 import 'channels.dart';
 import 'meta_hub.dart';
 import 'store.dart';
+import 'ui/brand.dart';
 import 'ui/contact_page.dart';
 import 'ui/home.dart';
 import 'wa_hub.dart';
@@ -103,8 +104,18 @@ class _AppState extends State<App> {
 
   ThemeData _theme(Brightness brightness) {
     final colors = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF0F766E),
+      seedColor: Brand.cobalt,
       brightness: brightness,
+      primary: brightness == Brightness.light ? Brand.cobalt : null,
+    );
+    final rounded = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    );
+    const roomy = Size(64, 50);
+    const label = TextStyle(
+      fontFamily: 'Cairo',
+      fontSize: 15,
+      fontWeight: FontWeight.w700,
     );
     return ThemeData(
       colorScheme: colors,
@@ -123,9 +134,37 @@ class _AppState extends State<App> {
         elevation: 0,
         margin: EdgeInsets.zero,
         color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colors.outlineVariant.withValues(alpha: .5)),
+        ),
       ),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: roomy,
+          shape: rounded,
+          textStyle: label,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: roomy,
+          shape: rounded,
+          textStyle: label,
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colors.surface,
+        indicatorColor: colors.primaryContainer,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: colors.surface,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: colors.outlineVariant),
+        ),
       ),
       snackBarTheme: const SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -143,7 +182,7 @@ class _AppState extends State<App> {
     signOut: widget.onSignOut,
     child: MaterialApp(
       navigatorKey: _navigator,
-      title: 'Sales CRM',
+      title: Brand.name,
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar')],

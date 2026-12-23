@@ -22,6 +22,58 @@ class FakeApi implements Api {
   Future<Row> Function(Row body)? onAssistant;
   final files = <String, Uint8List>{};
   int _id = 0;
+
+  /// What the server says about the user; most tests are not about paying.
+  final plan = <String, dynamic>{
+    'user_id': 'u1',
+    'email': 'a@b.c',
+    'profile': {'business': 'النور', 'sector': 'عقارات'},
+    'subscription': {'source': 'gift', 'until': '2099-01-01T00:00:00Z'},
+    'payment': null,
+    'admin': false,
+    'waiting': 0,
+    'settings': <String, dynamic>{
+      'monthly_link': 'https://buy.stripe.com/m',
+      'yearly_link': 'https://buy.stripe.com/y',
+      'instapay_phone': '+20100',
+      'instapay_link': 'https://ipn.eg/x',
+    },
+  };
+  final payments = <Row>[];
+
+  @override
+  Future<Row> billing() async => plan;
+
+  @override
+  Future<void> saveProfile(Row row) async => plan['profile'] = row;
+
+  @override
+  Future<void> addPayment(Row row) async {
+    payments.add({
+      ...row,
+      'id': '${++_id}',
+      'created_at': DateTime.now().toIso8601String(),
+    });
+    plan['payment'] = 'waiting';
+  }
+
+  @override
+  Future<void> deleteMe() async => tables.forEach((_, rows) => rows.clear());
+
+  @override
+  Future<List<Row>> waitingPayments() async => [...payments];
+
+  @override
+  Future<void> decidePayment(String id, bool approve) async {
+    payments.removeWhere((p) => p['id'] == id);
+    plan['payment'] = approve ? 'approved' : 'refused';
+  }
+
+  @override
+  Future<void> saveEgpPrices(int month, int year) async {
+    (plan['settings'] as Row).addAll({'egp_month': month, 'egp_year': year});
+  }
+
   bool offline = false;
 
   Future<void> _net() async {

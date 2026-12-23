@@ -12,21 +12,22 @@ function answer(data: any, status = 200) {
 }
 const says = (text: string) => ({ candidates: [{ content: { parts: [{ text }] } }] });
 const b64 = (s: string) => Buffer.from(s, "latin1").toString("base64");
+const about = { business: "النور", sector: "عقارات" };
 const chat = [{ fromMe: false, text: "بكام؟", at: "2026-12-23 10:00" }];
 
 test("a reply uses the notes and says when they do not cover it", async () => {
   answer(says('{"reply":" الباقة بـ 5000 ","sure":true}'));
   assert.deepEqual(
-    await ai.suggest("K", [{ title: "الأسعار", body: "الباقة 5000" }], [], "منى", chat),
+    await ai.suggest("K", about, [{ title: "الأسعار", body: "الباقة 5000" }], [], "منى", chat),
     { reply: "الباقة بـ 5000", sure: true },
   );
   const sent = calls[0].body.contents[0].parts[0].text;
-  assert.match(sent, /الباقة 5000[\s\S]*منى[\s\S]*CUSTOMER: بكام؟/);
+  assert.match(sent, /النور \(عقارات\)[\s\S]*الباقة 5000[\s\S]*منى[\s\S]*CUSTOMER: بكام؟/);
   assert.ok(!calls[0].url.includes("K"), "the key is not in the address");
   answer(says("sorry"));
-  await assert.rejects(ai.suggest("K", [], [], "منى", chat), { code: "empty" });
+  await assert.rejects(ai.suggest("K", about, [], [], "منى", chat), { code: "empty" });
   await assert.rejects(
-    ai.suggest("K", [{ title: "x", body: "x".repeat(500000) }], [], "منى", chat),
+    ai.suggest("K", about, [{ title: "x", body: "x".repeat(500000) }], [], "منى", chat),
     { code: "big" },
   );
 });
@@ -73,7 +74,7 @@ const gpt = (text: string) => ({
 test("a ChatGPT key goes to OpenAI, with the approved answers", async () => {
   answer(gpt('{"reply":"تمام","sure":true}'));
   const asked = [{ question: "بكام؟", answer: "بـ 5000 يا فندم" }];
-  assert.deepEqual(await ai.suggest("sk-1", [], asked, "منى", chat), {
+  assert.deepEqual(await ai.suggest("sk-1", about, [], asked, "منى", chat), {
     reply: "تمام",
     sure: true,
   });
@@ -109,5 +110,5 @@ test("gathered questions are new ones, once each", async () => {
     q("فين مكانكم؟", "الدقي"),
   ]);
   answer(says("no"));
-  await assert.rejects(ai.imagine("K", [], [], []), { code: "empty" });
+  await assert.rejects(ai.imagine("K", null, [], [], []), { code: "empty" });
 });

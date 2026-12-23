@@ -265,10 +265,14 @@ class WhatsAppHub extends ChangeNotifier {
       if (_sessions.isNotEmpty) _stop(sessions);
       return;
     }
-    final gone = sessions.where((s) => crm.account(s.accountId) == null);
+    final gone = sessions.where(
+      (s) => crm.account(s.accountId) == null || !crm.isLive(s.accountId),
+    );
     if (gone.isNotEmpty) _stop(gone.toList());
-    if (crm.accounts.any((a) => !_sessions.containsKey(a.id))) start();
+    if (crm.accounts.any(_missing)) start();
   }
+
+  bool _missing(Account a) => crm.isLive(a.id) && !_sessions.containsKey(a.id);
 
   /// Tries again whatever failed, for example because there was no internet.
   Future<void> resume() async {
@@ -283,9 +287,7 @@ class WhatsAppHub extends ChangeNotifier {
     _starting = true;
     try {
       while (true) {
-        final next = crm.accounts
-            .where((a) => !_sessions.containsKey(a.id))
-            .firstOrNull;
+        final next = crm.accounts.where(_missing).firstOrNull;
         if (next == null) return;
         final session = WaSession(next.id);
         add(session);

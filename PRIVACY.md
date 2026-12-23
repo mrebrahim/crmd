@@ -2,17 +2,21 @@
 
 آخر تحديث: 23 ديسمبر 2026
 
-البرنامج ده أداة داخلية لفريق مبيعات "بوند" (Bond) لمتابعة عملائه والرد عليهم. مش متاح للجمهور.
+Sales CRM تطبيق لأصحاب الشغل وفرق المبيعات في أي مجال، بيجمع عملاءهم ومحادثاتهم في مكان واحد. اللي بيستخدم التطبيق بنسميه هنا "المشترك"، واللي بيكلم المشترك بنسميه "العميل".
 
-**البيانات اللي بنستخدمها:** لما تبعت رسالة لصفحاتنا على فيسبوك أو انستجرام، البرنامج بيعرض لفريقنا اسمك ورسايلك عشان نرد عليك. وبنحفظ اسمك ورقم تعريف الشات، ومعاهم رقم التليفون وملاحظات المتابعة لو اتسجلوا.
+**بيانات المشترك:** الإيميل، واسم النشاط ومجاله، وحالة الاشتراك. لو دفع بانستاباي بنحفظ اسم المحوّل والرقم المرجعي. الدفع بالكارت بيتم عند Stripe، وبيانات الكارت مش بتوصلنا.
 
-**الاستخدام:** الرد عليك ومتابعة طلبك بس. مش بنبيع بياناتك ولا بنديها لحد يستخدمها في إعلانات.
+**بيانات العملاء:** أسماء العملاء وأرقامهم وملاحظات ومواعيد المتابعة، والرسايل الجاهزة والملفات اللي المشترك بيرفعها. لما العميل يراسل صفحة المشترك على فيسبوك أو انستجرام، التطبيق بيعرض اسمه ورسايله للمشترك عشان يرد، وبنحفظ الاسم ورقم تعريف الشات. كل مشترك بيشوف بياناته هو بس.
 
-**الحفظ:** البيانات محفوظة عند Supabase (مزوّد قواعد البيانات)، ومحدش يوصلها غير بحساب مسجل.
+**الواتساب:** الربط بيشتغل من على موبايل المشترك نفسه من خلال واتساب ويب. بنحفظ من الشات اسم العميل ورقمه، والأسئلة والأجوبة اللي المشترك يعتمدها. ده ربط غير رسمي ومش تابع لواتساب.
 
-**الذكاء الاصطناعي:** لما حد من فريقنا يطلب اقتراح رد، آخر رسايل الشات واسمك والفويسات بتتبعت لخدمة ذكاء اصطناعي (ChatGPT من OpenAI أو Gemini من جوجل) عشان تكتبله مسودة أو تحوّل الفويس لكلام. وممكن كمان نستخدم نص الشاتات، من غير أرقام التليفونات، عشان نطلع الأسئلة اللي بتتكرر. والفريق هو اللي بيراجع ويبعت.
+**الاستخدام:** تشغيل التطبيق بس. مش بنبيع البيانات ولا بنديها لحد يستخدمها في إعلانات.
 
-**مسح بياناتك:** ابعت "امسح بياناتي" في رسالة لنفس الصفحة اللي كلمتنا عليها، وهنمسح بياناتك من البرنامج.
+**الذكاء الاصطناعي:** لو المشترك ربط مفتاح ChatGPT أو Gemini بتاعه وطلب اقتراح رد، آخر رسايل الشات واسم العميل والفويسات بتتبعت للخدمة دي عشان تكتب مسودة أو تحوّل الفويس لكلام. وممكن كمان يتبعت نص الشاتات، من غير أرقام التليفونات، عشان نطلع الأسئلة اللي بتتكرر. والمشترك هو اللي بيراجع ويبعت.
+
+**الحفظ:** البيانات محفوظة عند Supabase (مزوّد قواعد البيانات).
+
+**مسح البيانات:** المشترك يقدر يمسح حسابه وكل اللي فيه من الإعدادات، "امسح حسابي". والعميل يطلب المسح من الشركة اللي كلمها، بإنه يبعت لها "امسح بياناتي".
 
 ---
 
@@ -20,14 +24,18 @@
 
 Last updated: 23 December 2026
 
-This app is an internal tool the Bond (بوند) sales team uses to follow up with and reply to its customers. It is not offered to the public.
+Sales CRM is an app for businesses and sales teams in any trade that keeps their customers and conversations in one place. Below, the "subscriber" is whoever uses the app, and a "customer" is whoever writes to the subscriber.
 
-**Data we use:** when you message our Facebook Pages or Instagram accounts, the app shows your name and messages to our team so we can reply. We store your name and the chat's identifier, plus a phone number and follow-up notes if they are recorded.
+**Subscriber data:** email, business name and trade, and subscription status. For InstaPay payments we store the sender's name and the transfer's reference. Card payments are handled by Stripe; card details never reach us.
 
-**Purpose:** replying to you and following up on your request only. We do not sell your data or give it to anyone for advertising.
+**Customer data:** customers' names, phone numbers, notes and follow-up dates, and the ready-made messages and files a subscriber uploads. When a customer messages a subscriber's Facebook Page or Instagram account, the app shows their name and messages to that subscriber so they can reply, and we store the name and the chat's identifier. Each subscriber sees only their own data.
 
-**Storage:** data is stored with Supabase, our database provider, and can only be reached with a signed-in account.
+**WhatsApp:** the link runs on the subscriber's own phone through WhatsApp Web. From a chat we store the customer's name and number, and the questions and answers the subscriber approves. This link is unofficial and not affiliated with WhatsApp.
 
-**AI:** when a team member asks for a suggested reply, the chat's recent messages, your name and voice notes are sent to an AI service (OpenAI's ChatGPT or Google's Gemini), which writes a draft or a transcript. We may also use the text of chats, with phone numbers removed, to list frequently asked questions. A person reviews it and sends the reply.
+**Purpose:** running the app only. We do not sell data or give it to anyone for advertising.
 
-**Deleting your data:** send "delete my data" to the same Page you contacted us on, and we will delete your data from the app.
+**AI:** if a subscriber links their own ChatGPT or Gemini key and asks for a suggested reply, the chat's recent messages, the customer's name and voice notes are sent to that service, which writes a draft or a transcript. The text of chats, with phone numbers removed, may also be sent to list frequently asked questions. The subscriber reviews and sends the reply.
+
+**Storage:** data is stored with Supabase, our database provider.
+
+**Deleting data:** subscribers can delete their account and everything in it from the settings, "امسح حسابي". Customers can ask the business they contacted, by sending it "delete my data".

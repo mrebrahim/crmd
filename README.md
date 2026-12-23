@@ -1,6 +1,20 @@
 # Sales CRM
 
-تطبيق أندرويد (Flutter + Supabase) للسيلز: عملاء، مكالمات، رسايل، ومواعيد متابعة بإشعارات.
+تطبيق أندرويد (Flutter + Supabase) للسيلز في أي مجال: عملاء، مكالمات، رسايل، ومواعيد متابعة بإشعارات.
+
+## Plans
+
+Free covers one WhatsApp number. Unlimited ($29 a month or $300 a year) adds more
+numbers and Facebook Pages. The database enforces it (`limit_accounts`,
+`limit_pages`); `subscriptions` is only written by the server or an admin.
+
+- Stripe: two payment links carry the user's id, and
+  `supabase/functions/stripe-webhook` records what Stripe reports. Links and
+  the InstaPay number are in `app_settings`, the signing secret in
+  `server_secrets`
+- InstaPay has no API: the user sends the transfer's reference and somebody in
+  `admins` approves it in the app
+- `lib/billing.dart`, `lib/ui/plan_page.dart`: the app's side of it
 
 ## Build
 

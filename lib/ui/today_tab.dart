@@ -4,6 +4,7 @@ import '../app.dart';
 import '../models.dart';
 import '../store.dart';
 import '../text_utils.dart';
+import 'brand.dart';
 import 'common.dart';
 import 'result_sheet.dart';
 
@@ -31,8 +32,31 @@ class TodayTab extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       children: [
-        Text(
-          'اتصلت النهارده: ${crm.callsToday}  ·  فاضل: ${late.length + today.length}',
+        BrandPanel(
+          child: Row(
+            children: [
+              for (final (label, count) in [
+                ('عليك النهارده', late.length + today.length),
+                ('اتصلت', crm.callsToday),
+                ('عملاء جداد', crm.inboxCount),
+              ])
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(
+                        '$count',
+                        style: const TextStyle(
+                          fontSize: 28,
+                          height: 1.3,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(label),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
         if (crm.inboxCount > 0)
           Padding(

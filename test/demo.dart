@@ -1,5 +1,6 @@
 // Runs the app on sample data, without a login:
 //   flutter run -d chrome -t test/demo.dart
+// Add ?free, ?new or ?login to the address for those states.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -11,6 +12,7 @@ import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/store.dart';
+import 'package:sales_crm/ui/login.dart';
 import 'package:sales_crm/wa_hub.dart';
 
 import 'fake_api.dart';
@@ -22,12 +24,12 @@ Future<void> main() async {
   final crm = Crm(api, Reminders());
   final meta = MetaHub(crm);
   await crm.saveAccount(null, {
-    'name': 'كورسات',
+    'name': 'الفرع الرئيسي',
     'color': 0xFF2563EB,
     'whatsapp_app': 'personal',
   });
   await crm.saveAccount(null, {
-    'name': 'خدمات بوند',
+    'name': 'الفرع التاني',
     'color': 0xFFDB2777,
     'whatsapp_app': 'business',
   });
@@ -121,6 +123,17 @@ Future<void> main() async {
     'suggest' => {'reply': 'الباقة فيها 8 فيديوهات يا فندم', 'sure': true},
     _ => {'linked': false},
   };
+  final show = Uri.base.queryParameters;
+  if (show.containsKey('free')) api.plan['subscription'] = null;
+  if (show.containsKey('new')) api.plan['profile'] = null;
+  if (show.containsKey('admin')) {
+    api.plan.addAll({'admin': true, 'waiting': 1});
+    await api.addPayment({
+      'plan': 'year',
+      'sender': 'عميل تجريبي',
+      'reference': '7788990011',
+    });
+  }
   final hub = WhatsAppHub(crm, supported: false);
   final session = WaSession(crm.accounts.first.id);
   hub.add(session);
@@ -183,7 +196,7 @@ Future<void> main() async {
       meta: meta,
       launcher: Launcher(),
       onSignOut: () async {},
-      gate: (home) => home,
+      gate: (home) => show.containsKey('login') ? const LoginPage() : home,
     ),
   );
 }

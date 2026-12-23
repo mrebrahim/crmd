@@ -10,6 +10,17 @@ typedef Row = Map<String, dynamic>;
 
 /// The storage operations the app needs; tests swap in an in-memory one.
 abstract class Api {
+  /// The user's business, plan and how to pay.
+  Future<Row> billing();
+  Future<void> saveProfile(Row row);
+  Future<void> addPayment(Row row);
+  Future<void> deleteMe();
+
+  // For admins only; the server refuses everybody else.
+  Future<List<Row>> waitingPayments();
+  Future<void> decidePayment(String id, bool approve);
+  Future<void> saveEgpPrices(int month, int year);
+
   Future<List<Row>> accounts();
   Future<List<Row>> contacts();
   Future<List<Row>> templates();
@@ -65,8 +76,37 @@ class SupabaseApi implements Api {
   }
 
   @override
+  Future<Row> billing() => _db.rpc<Row>('billing');
+
+  @override
+  Future<void> saveProfile(Row row) => _db.from('profiles').upsert({
+    'user_id': _db.auth.currentUser!.id,
+    ...row,
+  });
+
+  @override
+  Future<void> addPayment(Row row) => _db.from('payments').insert(row);
+
+  @override
+  Future<void> deleteMe() => _db.rpc<void>('delete_me');
+
+  @override
+  Future<List<Row>> waitingPayments() async =>
+      (await _db.rpc<List<dynamic>>('waiting_payments')).cast<Row>();
+
+  @override
+  Future<void> decidePayment(String id, bool approve) => _db.rpc<void>(
+    'decide_payment',
+    params: {'payment': id, 'approve': approve},
+  );
+
+  @override
+  Future<void> saveEgpPrices(int month, int year) =>
+      _db.rpc<void>('save_egp_prices', params: {'month': month, 'year': year});
+
+  @override
   Future<List<Row>> accounts() =>
-      _db.from('accounts').select().order('created_at');
+      _db.from('accounts').select().order('created_at', ascending: true);
 
   @override
   Future<List<Row>> templates() =>

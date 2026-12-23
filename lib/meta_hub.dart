@@ -18,6 +18,7 @@ String metaProblem(String code, String? message) => switch (code) {
         'وياخد موافقة pages_messaging'
         '${message == null ? '' : '\n$message'}',
   'again' => 'ميتا مش بترد على الصفحة دي دلوقتي. هجرب تاني لوحدي',
+  'plan' => 'ربط الصفحات متاح في Unlimited',
   'busy' => 'ميتا بتقول الطلبات كتير. هجرب تاني بعد شوية',
   'unreachable' => 'العميل ده مش متاح ليه رسايل دلوقتي',
   _ => 'ميتا رجعت مشكلة${message == null ? '' : ': $message'}',
@@ -179,7 +180,7 @@ class MetaHub extends ChangeNotifier {
   void _follow() {
     final pages = {
       for (final p in crm.metaPages)
-        if (p.active) p.id: p,
+        if (p.active && crm.pro) p.id: p,
     };
     for (final id in _sessions.keys.toList()) {
       if (!pages.containsKey(id)) {
