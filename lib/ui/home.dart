@@ -2,12 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../models.dart';
+import '../store.dart';
+import '../wa_hub.dart';
 import 'accounts_page.dart';
 import 'broadcast_page.dart';
 import 'common.dart';
 import 'contact_form.dart';
 import 'contacts_tab.dart';
 import 'import_page.dart';
+import 'loading_page.dart';
 import 'onboarding.dart';
 import 'templates.dart';
 import 'today_tab.dart';
@@ -80,6 +83,17 @@ class _HomePageState extends State<HomePage> {
     if (crm.loaded && crm.billing?.business == null) {
       return OnboardingPage(onDone: () => _select(_whatsApp));
     }
+    final hub = Scope.hubOf(context);
+    return ListenableBuilder(
+      listenable: hub,
+      builder: (context, _) =>
+          crm.loaded && hub.loadingAll.isNotEmpty && !hub.skipped
+          ? LoadingPage(hub)
+          : _home(context, crm, hub),
+    );
+  }
+
+  Widget _home(BuildContext context, Crm crm, WhatsAppHub hub) {
     final whatsApp = _tab == _whatsApp;
     return PopScope(
       canPop: _tab == 0,
@@ -122,31 +136,38 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
-        body: !crm.loaded
-            ? Center(
-                child: _failed
-                    ? EmptyState(
-                        Icons.cloud_off,
-                        'مقدرتش أجيب البيانات. اتأكد من النت',
-                        action: FilledButton(
-                          onPressed: _load,
-                          child: const Text('جرب تاني'),
-                        ),
-                      )
-                    : const CircularProgressIndicator(),
-              )
-            : whatsApp
-            ? WhatsAppTab(onShowContacts: () => _select(1))
-            : RefreshIndicator(
-                onRefresh: () async {
-                  final meta = Scope.metaOf(context);
-                  await _load();
-                  await meta.lookAll();
-                },
-                child: _tab == 0
-                    ? TodayTab(onInbox: () => _select(1, Status.inbox))
-                    : ContactsTab(initialStatus: _contactsStatus),
-              ),
+        body: Column(
+          children: [
+            if (crm.loaded && hub.loadingAll.isNotEmpty) LoadingBar(hub),
+            Expanded(
+              child: !crm.loaded
+                  ? Center(
+                      child: _failed
+                          ? EmptyState(
+                              Icons.cloud_off,
+                              'مقدرتش أجيب البيانات. اتأكد من النت',
+                              action: FilledButton(
+                                onPressed: _load,
+                                child: const Text('جرب تاني'),
+                              ),
+                            )
+                          : const CircularProgressIndicator(),
+                    )
+                  : whatsApp
+                  ? WhatsAppTab(onShowContacts: () => _select(1))
+                  : RefreshIndicator(
+                      onRefresh: () async {
+                        final meta = Scope.metaOf(context);
+                        await _load();
+                        await meta.lookAll();
+                      },
+                      child: _tab == 0
+                          ? TodayTab(onInbox: () => _select(1, Status.inbox))
+                          : ContactsTab(initialStatus: _contactsStatus),
+                    ),
+            ),
+          ],
+        ),
         floatingActionButton: !crm.loaded || whatsApp
             ? null
             : FloatingActionButton.extended(

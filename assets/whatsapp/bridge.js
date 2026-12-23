@@ -92,7 +92,7 @@
     finding = true;
     while (waiting.size || wanted.length) {
       // One small look at a time, and only while nothing else goes on.
-      while (sending || digging.size || Date.now() < quietUntil) await new Promise((r) => setTimeout(r, 1000));
+      while (preparing || sending || digging.size || Date.now() < quietUntil) await new Promise((r) => setTimeout(r, 1000));
       if (wanted.length) {
         const since = Date.now();
         try { await warm(wanted.shift()); } catch (_) {}
@@ -248,7 +248,7 @@
     // it finds nothing, so any message that is there has to do.
     const marked = attempt(() => idOf(c.lastReceivedKey));
     const anchor = marked || attempt(() => idOf(c.msgs.getModelsArray().slice(-1)[0].id));
-    if (!anchor) return collect(c);
+    if (!anchor) return await fromStorage(c, count, ms);
     // An answer that takes longer is not waited for, but not lost either.
     const ask = (options) => soon(async () => {
       collect(c, await WPP.chat.getMessages(key, options));
@@ -263,7 +263,190 @@
     // The mark may be on a message this device never got.
     const last = marked && attempt(() => idOf(c.msgs.getModelsArray().slice(-1)[0].id));
     if (last && last !== marked && collect(c).size === had) await ask({ count, id: last });
+    return collect(c).size ? collect(c) : await fromStorage(c, count, ms);
+  }
+
+  // What the page has stored, by chat: only the ids, as the text is locked.
+  // Looking through it takes a moment, so one look serves all for a while.
+  let look = null;
+  let lookedAt = 0;
+  function stored() {
+    if (look && Date.now() - lookedAt < 5000) return look;
+    lookedAt = Date.now();
+    look = new Promise((done, fail) => {
+      const open = indexedDB.open('model-storage');
+      open.onerror = () => fail(open.error);
+      // Not there yet: it is the page's to make.
+      open.onupgradeneeded = () => open.transaction.abort();
+      open.onsuccess = () => {
+        const db = open.result;
+        const keys = db.transaction(['message'], 'readonly').objectStore('message').getAllKeys();
+        keys.onerror = () => { db.close(); fail(keys.error); };
+        keys.onsuccess = () => {
+          db.close();
+          const all = new Map();
+          for (const k of keys.result) {
+            const chat = typeof k === 'string' && k.split('_')[1];
+            if (chat) all.has(chat) ? all.get(chat).push(k) : all.set(chat, [k]);
+          }
+          done(all);
+        };
+      };
+    });
+    look.catch(() => {});
+    return look;
+  }
+  async function idsIn(c) {
+    const key = idOf(c.id);
+    const all = await soon(stored, 8000);
+    if (!all) return [];
+    if (all.has(key)) return all.get(key);
+    // Stored before the chat moved to the customer's other id.
+    const entry = await soon(() => WPP.contact.getPnLidEntry(key));
+    return (entry && [entry.lid, entry.phoneNumber].map(idOf).map((x) => all.get(x)).find(Boolean)) || [];
+  }
+  const newestOf = (ids) => new Promise((done, fail) => {
+    const open = indexedDB.open('model-storage');
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const work = db.transaction(['message'], 'readonly');
+      const rows = [];
+      for (const id of ids.slice(-1000)) {
+        const row = work.objectStore('message').get(id);
+        row.onsuccess = () => { if (row.result && !HIDDEN.has(row.result.type)) rows.push({ id, t: row.result.t || 0 }); };
+      }
+      work.oncomplete = () => { db.close(); done(rows.sort((a, b) => b.t - a.t).map((r) => r.id)); };
+      work.onerror = work.onabort = () => { db.close(); fail(work.error); };
+    };
+  });
+  // A chat the page shows as empty may still have messages in its storage.
+  async function fromStorage(c, count, ms) {
+    const ids = await idsIn(c);
+    const newest = ids.length ? await soon(() => newestOf(ids), ms) : null;
+    if (newest && newest.length) {
+      const key = idOf(c.id);
+      const [one, before] = await Promise.all([
+        soon(() => WPP.chat.getMessageById(newest[0]), ms),
+        soon(() => WPP.chat.getMessages(key, { count, id: newest[0] }), ms),
+      ]);
+      collect(c, one ? [one] : [], before);
+    }
     return collect(c);
+  }
+
+  // Asks the phone for what is further back. Its answer is thrown away by the
+  // page for a chat whose first transfer never finished: such a chat misses
+  // two marks, which are put where the page itself would have put them.
+  let answer = '';
+  let listening = false;
+  async function askPhone(c) {
+    const need = (name) => attempt(() => window.require(name));
+    if (!listening) {
+      listening = true;
+      attempt(() => {
+        const log = window.require('WAWebNonMessageDataRequestLoggingUtils');
+        const was = log.logHistorySyncOnDemandResponse;
+        if (typeof was !== 'function') return;
+        log.logHistorySyncOnDemandResponse = function (...a) {
+          answer = attempt(() => JSON.stringify(a).replace(/[^A-Z_]+/g, ' ').trim().slice(0, 30)) || 'yes';
+          return was.apply(this, a);
+        };
+      });
+    }
+    attempt(() => {
+      const prefs = need('WAWebUserPrefsHistorySync');
+      const edge = prefs.getHistoryInitialSyncBoundary() || {};
+      const jid = c.id.toJid ? c.id.toJid() : idOf(c.id);
+      if (edge[jid] == null) prefs.setHistoryInitialSyncBoundary({ ...edge, [jid]: -1 });
+    });
+    if (attempt(() => c.endOfHistoryTransferType) == null) {
+      await soon(() => need('WAWebHistorySyncWorkerCompatibleNotificationUtils').updateEndOfHistorySync(c.id,
+        need('WAWebProtobufsHistorySync.pb').Conversation$EndOfHistoryTransferType.COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY));
+    }
+    phoneAsked.set(idOf(c.id), Date.now());
+    return await step('phone', attempt(() => window.require('WAWebSendNonMessageDataRequest')
+      .sendPeerDataOperationRequest(3, { chatId: c.id })), 20000);
+  }
+
+  // Gets every chat once, right after linking, while the app shows how far it
+  // is. [gentle] once the user went on to work in the app.
+  let preparing = false;
+  let gentle = false;
+  let progress = null;
+  async function prepareAll(first, have) {
+    preparing = true;
+    const got = new Set(have);
+    const empty = new Set();
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const free = async () => { while (sending || (gentle && Date.now() < quietUntil)) await pause(500); };
+    const all = () => {
+      const chats = WPP.whatsapp.ChatStore.getModelsArray().filter((c) => attempt(() => summary(c)))
+        .sort((a, b) => (b.t || 0) - (a.t || 0)).map((c) => idOf(c.id));
+      return [...new Set([...first, ...chats])];
+    };
+    const tell = (stage) => {
+      const chats = all();
+      const done = chats.filter((id) => got.has(id) || (stage === 'read' && empty.has(id))).length;
+      progress = { type: 'prepare', stage, total: chats.length, done, missing: empty.size };
+      post(progress);
+    };
+    const one = async (id) => {
+      const c = attempt(() => WPP.chat.get(id)) || await find(id);
+      const seen = c ? listOf(await load(c, 40, 5000)) : [];
+      if (c) waiting.delete(idOf(c.id));
+      if (seen.length) {
+        post({ type: 'messages', chat: id, messages: seen });
+        if (seen.some((m) => m.fromMe)) { answered.add(idOf(c.id)); later(); }
+        got.add(id);
+        empty.delete(id);
+      } else empty.add(id);
+    };
+    const read = async () => {
+      const left = all().filter((id) => !got.has(id) && !empty.has(id));
+      const worker = async (n) => {
+        while (left.length && !(gentle && n)) {
+          await free();
+          const id = left.shift();
+          if (!id) return;
+          const from = Date.now();
+          try { await one(id); } catch (_) { empty.add(id); }
+          tell('read');
+          // A page that answers slowly has enough to do.
+          const slow = Date.now() - from > 3000;
+          if (slow && n) return;
+          await pause(slow ? 1500 : gentle ? 700 : 20);
+        }
+      };
+      await Promise.all([0, 1, 2].map(worker));
+    };
+    try {
+      tell('read');
+      await read();
+      // The phone is asked for the ones that matter most, not for hundreds.
+      const asks = [...empty].slice(0, 60);
+      let gain = Date.now();
+      let count = got.size;
+      while (empty.size && Date.now() - gain < 45000) {
+        await free();
+        const c = asks.length ? await find(asks.shift()) : null;
+        if (c) askPhone(c).catch(() => {});
+        await pause(asks.length ? (gentle ? 4000 : 1500) : 5000);
+        // The first transfer may still be bringing chats.
+        await read();
+        const here = await soon(stored, 8000);
+        for (const id of [...empty]) {
+          if (here && !here.has(id) && !attempt(() => WPP.chat.get(id).msgs.getModelsArray().length)) continue;
+          await one(id).catch(() => {});
+        }
+        tell('phone');
+        if (got.size > count || asks.length) { count = got.size; gain = Date.now(); }
+      }
+    } catch (e) { post({ type: 'error', message: String(e) }); }
+    preparing = false;
+    progress = null;
+    post({ type: 'prepared', missing: empty.size });
+    findNames();
   }
   const shows = new Map();
 
@@ -334,7 +517,7 @@
       await back();
       const end = attempt(() => c.endOfHistoryTransferType);
       note = `${size}/${count} e${end ?? '-'} k${attempt(() => c.lastReceivedKey) ? 1 : 0}`
-        + ` f${form} m${attempt(() => c.msgs.getModelsArray().length) ?? '-'} ${attempt(() => document.visibilityState[0]) || ''}`;
+        + ` f${form} d${(await idsIn(c)).length} m${attempt(() => c.msgs.getModelsArray().length) ?? '-'} ${attempt(() => document.visibilityState[0]) || ''}`;
       if (size < count && end !== 1) {
         tell(true, note);
         // The app asks again by itself; the phone is not to be bothered as often.
@@ -342,9 +525,8 @@
         let refused = null;
         const phone = () => {
           refused = null;
-          phoneAsked.set(key, Date.now());
-          step('phone', attempt(() => window.require('WAWebSendNonMessageDataRequest')
-            .sendPeerDataOperationRequest(3, { chatId: c.id })), 20000).catch((e) => { refused = e; });
+          answer = '';
+          askPhone(c).catch((e) => { refused = e; });
         };
         // The phone takes its time, so it is asked before anything else slow.
         if (fresh) phone();
@@ -364,6 +546,7 @@
           await back();
           await open();
         }
+        if (answer) note += ` ${answer}`;
         if (refused) throw refused;
       } else {
         await open();
@@ -421,6 +604,11 @@
       return listOf(raw);
     },
     async ping() { return true; },
+    async prepare({ first, have, gentle: slowly }) {
+      gentle = !!slowly;
+      if (!preparing) prepareAll(first, have);
+      else if (progress) post(progress);
+    },
     async prefer({ chats }) {
       wanted = [...chats, ...wanted];
       findNames();

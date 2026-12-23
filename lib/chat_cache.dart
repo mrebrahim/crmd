@@ -44,6 +44,37 @@ class ChatCache {
     }
   }
 
+  /// The chats there is something of.
+  Future<List<String>> ids() async {
+    try {
+      final folder = await _folder;
+      if (!await folder.exists()) return [];
+      return [
+        await for (final f in folder.list())
+          if (f is File && !f.path.split('/').last.contains('.'))
+            // An empty list is two characters.
+            if (await f.length() > 2)
+              utf8.decode(base64Url.decode(f.path.split('/').last)),
+      ];
+    } catch (e) {
+      debugPrint('Cache: $e');
+      return [];
+    }
+  }
+
+  Future<File> get _mark async => File('${(await _folder).path}/.prepared');
+
+  /// Whether all chats were got once, after linking.
+  Future<bool> prepared() async => (await _mark).exists();
+
+  Future<void> markPrepared() async {
+    try {
+      await (await _mark).create(recursive: true);
+    } catch (e) {
+      debugPrint('Cache: $e');
+    }
+  }
+
   Future<void> clear() async {
     try {
       final folder = await _folder;

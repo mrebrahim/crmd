@@ -26,6 +26,7 @@ import 'package:sales_crm/store.dart';
 import 'package:sales_crm/ui/chat_view.dart';
 import 'package:sales_crm/ui/common.dart';
 import 'package:sales_crm/ui/import_page.dart';
+import 'package:sales_crm/ui/loading_page.dart';
 import 'package:sales_crm/ui/result_sheet.dart';
 import 'package:sales_crm/ui/video_page.dart';
 import 'package:sales_crm/wa_hub.dart';
@@ -96,6 +97,14 @@ class FakeCache implements ChatCache {
       kept[chatId] = m;
   @override
   Future<void> clear() async => kept.clear();
+
+  bool all = true;
+  @override
+  Future<List<String>> ids() async => kept.keys.toList();
+  @override
+  Future<bool> prepared() async => all;
+  @override
+  Future<void> markPrepared() async => all = true;
 }
 
 class FakeVideo extends VideoPlayerPlatform with MockPlatformInterfaceMixin {
@@ -1377,6 +1386,70 @@ void main() {
     await film.create(recursive: true);
     await ChatCache('a').clear();
     expect(root.listSync(recursive: true).whereType<File>(), isEmpty);
+  });
+
+  testWidgets('all chats load first, unless the user goes on', (t) async {
+    final cache = FakeCache()
+      ..all = false
+      ..kept['2@lid'] = [
+        {'id': 'a', 'fromMe': false, 'kind': 'chat', 'text': 'a', 't': 1},
+      ];
+    final session = await link(cache: cache);
+    await start(t);
+    await session.readKept();
+    session.setStatus(LinkStatus.starting);
+    await t.pump();
+    expect(find.byType(LoadingPage), findsOneWidget);
+    expect(find.text('الواتساب بيفتح'), findsOneWidget);
+    session.receive('{"type":"ready"}');
+    push(session, [chat('1@lid', '201012345678', 'منى', 1700000000)]);
+    await t.pump();
+    List<Object?> got() => [
+      for (final a in asked)
+        if (a.startsWith('prepare ')) jsonDecode(a.substring(8)),
+    ];
+    expect(got(), [
+      {
+        'first': <Object>[],
+        'have': ['2@lid'],
+        'gentle': false,
+      },
+    ]);
+    session.receive(
+      '{"type":"prepare","stage":"read","total":295,"done":59,"missing":0}',
+    );
+    await t.pump();
+    expect(find.text('59 من 295 شات'), findsOneWidget);
+    expect(
+      t
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      .2,
+    );
+    // Told what it means before it is skipped.
+    await t.tap(find.text('تخطي'));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.textContaining('مش هتكون محمّلة كلها'), findsOneWidget);
+    await t.tap(find.text('كمّل تحميل'));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(LoadingPage), findsOneWidget);
+    await t.tap(find.text('تخطي'));
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('تخطي').last);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(LoadingPage), findsNothing);
+    expect((got().last as Map)['gentle'], true);
+    expect(find.text('بيحمّل باقي الشاتات: 59 من 295'), findsOneWidget);
+    // And back to it, until all are there.
+    await t.tap(find.text('اعرض'));
+    await t.pump();
+    expect(find.byType(LoadingPage), findsOneWidget);
+    expect((got().last as Map)['gentle'], false);
+    session.receive('{"type":"prepared","missing":3}');
+    await t.pumpAndSettle();
+    expect(find.byType(LoadingPage), findsNothing);
+    expect(find.byType(LoadingBar), findsNothing);
+    expect(cache.all, isTrue);
   });
 
   testWidgets('chats of rated customers are got before all others', (t) async {

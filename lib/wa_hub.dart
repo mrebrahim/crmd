@@ -44,6 +44,30 @@ class WaSession extends ChatSession {
   /// Whether the page is connected to WhatsApp just now.
   bool online = true;
 
+  /// Whether all its chats were got once. Until then the app shows how far
+  /// that is: [done] of [total], and [atPhone] while waiting for the phone.
+  bool prepared = true;
+  bool linkedBefore = false;
+  int total = 0;
+  int done = 0;
+  bool atPhone = false;
+
+  /// Something to wait for, with a page that can bring it.
+  bool get loadingAll =>
+      !prepared &&
+      switch (status) {
+        LinkStatus.starting => linkedBefore,
+        LinkStatus.syncing || LinkStatus.ready => true,
+        _ => false,
+      };
+
+  Future<void> readKept() async {
+    final cache = this.cache;
+    if (cache == null) return;
+    prepared = await cache.prepared();
+    linkedBefore = (await cache.ids()).isNotEmpty;
+  }
+
   /// Chats whose older messages the phone was asked for, and how that went.
   final asking = <String>{};
   final notes = <String, String>{};
@@ -91,8 +115,18 @@ class WaSession extends ChatSession {
         } else {
           notes.remove(chat);
         }
+      case 'prepare':
+        total = (m['total'] as num).toInt();
+        done = (m['done'] as num).toInt();
+        atPhone = m['stage'] == 'phone';
+      case 'prepared':
+        prepared = true;
+        cache?.markPrepared().ignore();
       case 'logout':
         status = LinkStatus.needsLink;
+        prepared = cache == null;
+        linkedBefore = false;
+        total = done = 0;
         chats.clear();
         history.clear();
         cache?.clear().ignore();
@@ -358,6 +392,14 @@ class WaSession extends ChatSession {
     return about['mime'] as String?;
   }
 
+  /// Has the page get all chats, these first. [gently] while the user works.
+  Future<void> prepare(List<String> first, {required bool gently}) async =>
+      _ask('prepare', {
+        'first': first,
+        'have': await cache?.ids() ?? <String>[],
+        'gentle': gently,
+      });
+
   /// Has the page get these chats before all others.
   Future<void> prefer(List<String> ids) async {
     final chats = [
@@ -493,6 +535,28 @@ class WhatsAppHub extends ChangeNotifier {
 
   final _preferred = <WaSession, Set<String>>{};
 
+  /// The user did not want to wait for all chats; they come meanwhile.
+  bool get skipped => _skipped;
+  bool _skipped = false;
+  void skip(bool value) {
+    _skipped = value;
+    for (final s in sessions) {
+      if (s.loadingAll && s.status == LinkStatus.ready) _prepare(s);
+    }
+    notifyListeners();
+  }
+
+  /// Those still getting all their chats.
+  List<WaSession> get loadingAll => [
+    for (final s in sessions)
+      if (s.loadingAll) s,
+  ];
+
+  void _prepare(WaSession s, [List<String> first = const []]) => s
+      .prepare(first, gently: _skipped)
+      .catchError((Object e) => debugPrint('Prepare: $e'))
+      .ignore();
+
   /// The customers being followed open at once, however long ago they wrote.
   void _prefer(WaSession s) {
     if (s.status != LinkStatus.ready) {
@@ -500,6 +564,7 @@ class WhatsAppHub extends ChangeNotifier {
       return;
     }
     if (!crm.loaded || s.chats.isEmpty) return;
+    final fresh = !_preferred.containsKey(s);
     final due = {for (final f in crm.followUps) f.contactId};
     final theirs =
         crm.contacts
@@ -524,6 +589,7 @@ class WhatsAppHub extends ChangeNotifier {
       for (final c in theirs.take(80))
         if (s.chatOf(c)?.id ?? c.waId case final id? when sent.add(id)) id,
     ];
+    if (fresh && !s.prepared) return _prepare(s, ids);
     if (ids.isEmpty) return;
     s.prefer(ids).catchError((Object e) => debugPrint('Prefer: $e'));
   }
@@ -549,6 +615,7 @@ class WhatsAppHub extends ChangeNotifier {
         final next = crm.accounts.where(_missing).firstOrNull;
         if (next == null) return;
         final session = WaSession(next.id, cache: ChatCache(next.id));
+        await session.readKept();
         add(session);
         await _boot(session);
       }

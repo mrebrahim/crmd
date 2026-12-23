@@ -196,7 +196,10 @@ class _ContactPageState extends State<ContactPage> {
                           ),
                         ),
                         icon: const Icon(Icons.flag_outlined),
-                        label: Text('قيّم: ${c.status.label}'),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('قيّم: ${c.status.label}'),
+                        ),
                       ),
                     ),
                   ],
