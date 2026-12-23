@@ -69,9 +69,10 @@ class WatchSettings extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SwitchListTile(
-              title: const Text('نبهني حتى والتطبيق مقفول'),
+              title: const Text('شغّال في الخلفية'),
               subtitle: const Text(
-                'بيفضل شغال في الخلفية وبياخد شوية من البطارية',
+                'بينبهك بالردود ويحمّل الجديد في الشاتات حتى والتطبيق مقفول. '
+                'بياخد شوية من البطارية',
               ),
               value: watch.on,
               onChanged: watch.turn,

@@ -1376,6 +1376,33 @@ void main() {
     await t.pumpAndSettle();
   });
 
+  testWidgets('what is new in a chat is got before it is opened', (t) async {
+    final cache = FakeCache()
+      ..kept['1@lid'] = [
+        {'id': 'a', 'fromMe': false, 'kind': 'chat', 'text': 'a', 't': 100},
+      ]
+      ..kept['2@lid'] = [
+        {'id': 'b', 'fromMe': false, 'kind': 'chat', 'text': 'b', 't': 200},
+      ];
+    final session = await link(cache: cache);
+    await start(t);
+    asked.clear();
+    push(session, [
+      chat('1@lid', '201012345678', 'منى', 150),
+      chat('2@lid', '201012345679', 'علي', 200),
+    ]);
+    await t.pump(const Duration(seconds: 6));
+    await t.pumpAndSettle();
+    final got = asked.where((a) => a.startsWith('prefer ')).toList();
+    expect(got, hasLength(1));
+    expect(got.single, contains('"1@lid","bare":false'));
+    expect(got.single, isNot(contains('2@lid')));
+    // Not again for the same news.
+    push(session, [chat('1@lid', '201012345678', 'منى', 150)]);
+    await t.pump(const Duration(seconds: 6));
+    expect(asked.where((a) => a.startsWith('prefer ')), hasLength(1));
+  });
+
   testWidgets('a voice note plays from the phone, one at a time', (t) async {
     final session = await openMona(t);
     final folder = Directory.systemTemp.createTempSync('voice');
@@ -1506,6 +1533,12 @@ void main() {
           .value,
       .2,
     );
+    // Or it goes on behind other apps.
+    expect(find.text('سيب التطبيق مفتوح لحد ما يخلص'), findsNothing);
+    await t.tap(find.text('كمّل في الخلفية'));
+    await t.pump();
+    expect(find.text('كمّل في الخلفية'), findsNothing);
+    expect(find.textContaining('تقدر تخرج من التطبيق'), findsOneWidget);
     // Told what it means before it is skipped.
     await t.tap(find.text('تخطي'));
     await t.pump(const Duration(seconds: 1));
@@ -1610,6 +1643,7 @@ void main() {
         {'chat': '2@lid', 'bare': false},
       ],
     ]);
+    await t.pump(const Duration(seconds: 6));
   });
 
   testWidgets('without a link the chat says so and leads to it', (t) async {

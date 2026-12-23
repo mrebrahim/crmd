@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../app.dart';
 import '../chats.dart';
 import '../wa_hub.dart';
 
@@ -131,9 +132,30 @@ class _LoadingPageState extends State<LoadingPage> {
                   ),
                 ),
               const Spacer(),
-              const Text(
-                'سيب التطبيق مفتوح لحد ما يخلص',
-                style: TextStyle(fontSize: 12),
+              ListenableBuilder(
+                listenable: Scope.repliesOf(context),
+                builder: (context, _) {
+                  final watch = Scope.repliesOf(context);
+                  return watch.on
+                      ? const Text(
+                          'تقدر تخرج من التطبيق، والتحميل هيكمّل في الخلفية',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12),
+                        )
+                      : Column(
+                          children: [
+                            FilledButton.tonal(
+                              onPressed: () => watch.turn(true),
+                              child: const Text('كمّل في الخلفية'),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'أو سيب التطبيق مفتوح لحد ما يخلص',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        );
+                },
               ),
               TextButton(onPressed: _skip, child: const Text('تخطي')),
             ],

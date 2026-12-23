@@ -154,6 +154,8 @@ class WaSession extends ChatSession {
         percent = null;
         lacking = false;
         chats.clear();
+        _behind.clear();
+        _upTo.clear();
         history.clear();
         (_relinking ? cache?.markPrepared(false) : cache?.clear())?.ignore();
         _relinking = false;
@@ -317,6 +319,8 @@ class WaSession extends ChatSession {
   void forget() {
     started = DateTime.now();
     marks.clear();
+    _catching?.cancel();
+    _catching = null;
     asking.clear();
     for (final r in _requests.values.toList()) {
       if (!r.isCompleted) r.completeError(const WaFailure('add: restarted'));
@@ -428,11 +432,49 @@ class WaSession extends ChatSession {
         'gentle': gently,
       });
 
-  /// Has the page get these chats before all others.
-  Future<void> prefer(List<String> ids) async {
+  final _behind = <String, Chat>{};
+  final _upTo = <String, DateTime>{};
+  Timer? _catching;
+
+  /// Gets what is new in chats that moved on, so that it is there before the
+  /// chat is opened, with the app on screen or not.
+  void catchUp(List<Chat> changed) {
+    if (cache == null || !prepared) return;
+    for (final c in changed) {
+      if (_upTo[c.id]?.isBefore(c.time) ?? true) _behind[c.id] = c;
+    }
+    if (_behind.isEmpty) return;
+    _catching ??= Timer(const Duration(seconds: 5), () async {
+      _catching = null;
+      final all = _behind.values.toList()
+        ..sort((a, b) => b.time.compareTo(a.time));
+      _behind.clear();
+      final late = <String>[];
+      for (final c in all.take(60)) {
+        _upTo[c.id] = c.time;
+        final last = history[c.id]?.lastOrNull?.time.millisecondsSinceEpoch;
+        final kept =
+            last ??
+            (((await cache!.read(c.id))?.lastOrNull?['t'] as num?)?.toInt() ??
+                    0) *
+                1000;
+        // The page's times are whole seconds, and a call or such is no message.
+        if (c.time.millisecondsSinceEpoch - kept > 1000) late.add(c.id);
+      }
+      if (late.isEmpty || status != LinkStatus.ready) return;
+      prefer(
+        late,
+        asking: false,
+      ).catchError((Object e) => debugPrint('Catch up: $e')).ignore();
+    });
+  }
+
+  /// Has the page get these chats before all others. Those there is nothing of
+  /// are asked of the phone too, unless not [asking] it.
+  Future<void> prefer(List<String> ids, {bool asking = true}) async {
     final chats = [
       for (final id in ids)
-        (id: id, bare: ((await cache?.read(id))?.length ?? 0) < 2),
+        (id: id, bare: asking && ((await cache?.read(id))?.length ?? 0) < 2),
     ];
     await _ask('prefer', {
       'chats': [
@@ -504,7 +546,10 @@ class WhatsAppHub extends ChangeNotifier {
 
   void add(WaSession session) {
     _sessions[session.accountId] = session;
-    session.onChats = (_) => _import(session);
+    session.onChats = (changed) {
+      _import(session);
+      session.catchUp(changed);
+    };
     session.boot = () => _boot(session);
     session.onSilent = () => _revive(session);
     session.addListener(notifyListeners);

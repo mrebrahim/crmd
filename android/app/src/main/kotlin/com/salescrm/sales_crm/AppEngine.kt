@@ -110,6 +110,11 @@ object AppEngine {
                         result.success(null)
                     }
 
+                    "hold" -> {
+                        hold(app, call.arguments == true)
+                        result.success(null)
+                    }
+
                     "allowBackground" -> {
                         askToStayAwake(app)
                         result.success(null)
@@ -125,6 +130,17 @@ object AppEngine {
 
     private fun withPermission(permission: String, then: (Boolean) -> Unit) {
         activity?.withPermission(permission, then) ?: then(false)
+    }
+
+    private var held: PowerManager.WakeLock? = null
+
+    /** Keeps the phone from falling asleep in the middle of the first load, for a while at most. */
+    private fun hold(app: Context, on: Boolean) {
+        val lock = held ?: app.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zbonak:load")
+            .apply { setReferenceCounted(false) }
+        held = lock
+        if (on) lock.acquire(20 * 60_000L) else if (lock.isHeld) lock.release()
     }
 
     /** Phones put apps to sleep to save the battery, and the alarm's work with them. */

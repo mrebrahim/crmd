@@ -142,6 +142,7 @@ class ReplyWatch extends ChangeNotifier {
     _save();
     notifyListeners();
     await _keep(value);
+    _hold();
     if (value) {
       await crm.reminders.askPermission();
       await Autopilot.allowBackground();
@@ -191,7 +192,21 @@ class ReplyWatch extends ChangeNotifier {
     _look();
   }
 
+  bool _held = false;
+
+  /// While all chats are got for the first time the phone stays awake for it.
+  void _hold() {
+    final hold = on && hub.loadingAll.isNotEmpty;
+    if (hold == _held || !hub.supported) return;
+    _held = hold;
+    _native
+        .invokeMethod<void>('hold', hold)
+        .catchError((Object e) => debugPrint('Watch: $e'))
+        .ignore();
+  }
+
   void _look() {
+    _hold();
     if (_queued || _disposed) return;
     _queued = true;
     // Many changes come at once.

@@ -388,7 +388,14 @@
     preparing = true;
     const got = new Set(have);
     const empty = new Set();
-    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Behind other apps a page's timers are slowed down to one a second or
+    // worse, so a mere breath does without one.
+    const pause = (ms) => new Promise((r) => {
+      if (ms > 50 || typeof MessageChannel === 'undefined') { setTimeout(r, ms); return; }
+      const c = new MessageChannel();
+      c.port1.onmessage = () => { c.port1.close(); r(); };
+      c.port2.postMessage(0);
+    });
     const free = async () => { while (sending || (gentle && Date.now() < quietUntil)) await pause(500); };
     const all = () => {
       const chats = WPP.whatsapp.ChatStore.getModelsArray().filter((c) => attempt(() => summary(c)))
