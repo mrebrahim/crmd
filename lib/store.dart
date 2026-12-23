@@ -20,6 +20,7 @@ class Crm extends ChangeNotifier {
   List<Account> accounts = [];
   List<Template> templates = [];
   List<Knowledge> knowledge = [];
+  List<Question> questions = [];
   List<MetaPage> metaPages = [];
   Map<String, Contact> _contacts = {};
   List<FollowUp> _followUps = [];
@@ -63,13 +64,14 @@ class Crm extends ChangeNotifier {
   Future<void> load() => _inTurn(_load);
 
   Future<void> _load() async {
-    final (a, c, f, t, p, k, calls) = await (
+    final (a, c, f, t, p, k, q, calls) = await (
       api.accounts(),
       api.contacts(),
       api.openFollowUps(),
       api.templates(),
       api.metaPages(),
       api.knowledge(),
+      api.questions(),
       api.callsSince(dayOf(DateTime.now())),
     ).wait;
     accounts = a.map(Account.fromMap).toList();
@@ -80,6 +82,7 @@ class Crm extends ChangeNotifier {
     templates = t.map(Template.fromMap).toList();
     metaPages = p.map(MetaPage.fromMap).toList();
     knowledge = k.map(Knowledge.fromMap).toList();
+    questions = q.map(Question.fromMap).toList();
     callsToday = calls;
     loaded = true;
     _changed();
@@ -555,6 +558,47 @@ class Crm extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Keeps what the assistant gathered, for the user to go through.
+  Future<void> addQuestions(List<Row> found) async {
+    if (found.isEmpty) return;
+    final rows = await api.insertAll('questions', [
+      for (final q in found)
+        {'question': q['question'], 'answer': q['answer'], 'approved': false},
+    ]);
+    questions = [...questions, ...rows.map(Question.fromMap)];
+    notifyListeners();
+  }
+
+  /// Approves it as well. Creates it when [old] is null.
+  Future<void> saveQuestion(
+    Question? old,
+    String question,
+    String answer,
+  ) async {
+    final values = {'question': question, 'answer': answer, 'approved': true};
+    final saved = Question.fromMap(
+      old == null
+          ? await api.insert('questions', values)
+          : await api.update('questions', old.id, values),
+    );
+    questions = old == null
+        ? [...questions, saved]
+        : [for (final q in questions) q.id == old.id ? saved : q];
+    notifyListeners();
+  }
+
+  Future<void> approveQuestions(List<Question> list) async {
+    await api.approveQuestions([for (final q in list) q.id]);
+    questions = (await api.questions()).map(Question.fromMap).toList();
+    notifyListeners();
+  }
+
+  Future<void> deleteQuestion(Question q) async {
+    await api.delete('questions', q.id);
+    questions = questions.where((x) => x.id != q.id).toList();
+    notifyListeners();
+  }
+
   /// The text in a file, which waits in the storage only while it is read.
   Future<String> readFile(String name, String mime, Uint8List bytes) async {
     final path = await api.upload(name, mime, bytes);
@@ -594,6 +638,7 @@ class Crm extends ChangeNotifier {
     templates = [];
     metaPages = [];
     knowledge = [];
+    questions = [];
     assistant.clear();
     _downloaded.clear();
     _contacts = {};

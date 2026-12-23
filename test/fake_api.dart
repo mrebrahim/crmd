@@ -12,6 +12,7 @@ class FakeApi implements Api {
     'templates': [],
     'meta_pages': [],
     'knowledge': [],
+    'questions': [],
     'broadcasts': [],
     'broadcast_targets': [],
   };
@@ -93,6 +94,16 @@ class FakeApi implements Api {
 
   @override
   Future<Row> assistant(Row body) => onAssistant!(body);
+
+  @override
+  Future<List<Row>> questions() async => [...tables['questions']!];
+
+  @override
+  Future<void> approveQuestions(List<String> ids) async {
+    for (final id in ids) {
+      _row('questions', id)['approved'] = true;
+    }
+  }
 
   @override
   Future<List<Row>> knowledge() async => [...tables['knowledge']!];

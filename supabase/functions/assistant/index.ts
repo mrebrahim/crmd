@@ -1,4 +1,4 @@
-// The only place that sees the user's Gemini key: the app sends it here once,
+// The only place that sees the user's ChatGPT or Gemini key: the app sends it here once,
 // and from then on only asks for replies and transcripts.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as ai from "./core.ts";
@@ -18,13 +18,35 @@ async function must<T>(
   return data;
 }
 
+/** Everything the user taught the assistant; ready messages count too. */
+async function known(user: string) {
+  const [notes, templates, questions] = await Promise.all([
+    must(
+      db.from("knowledge").select("title,body").eq("user_id", user)
+        .order("created_at"),
+    ),
+    must(
+      db.from("templates").select("title,body").eq("user_id", user)
+        .not("body", "is", null).order("created_at"),
+    ),
+    must(
+      db.from("questions").select("question,answer,approved")
+        .eq("user_id", user).order("created_at").order("id"),
+    ),
+  ]);
+  return {
+    notes: [...notes, ...templates] as ai.Note[],
+    questions: questions as (ai.Question & { approved: boolean })[],
+  };
+}
+
 async function run(user: string, body: any) {
   if (body.action === "connect") {
     const key = String(body.key ?? "");
-    if (!/^[\w.-]{20,200}$/.test(key)) throw new ai.AiError("key", "not a key");
+    if (!/^[\w.-]{20,300}$/.test(key)) throw new ai.AiError("key", "not a key");
     await ai.check(key);
     await must(db.from("ai_keys").upsert({ user_id: user, key }));
-    return { linked: true };
+    return { linked: true, provider: ai.providerOf(key) };
   }
   if (body.action === "disconnect") {
     await must(db.from("ai_keys").delete().eq("user_id", user));
@@ -33,7 +55,9 @@ async function run(user: string, body: any) {
   const row = await must(
     db.from("ai_keys").select("key").eq("user_id", user).maybeSingle(),
   );
-  if (body.action === "status") return { linked: !!row };
+  if (body.action === "status") {
+    return { linked: !!row, provider: row && ai.providerOf(row.key) };
+  }
   if (!row) throw new ai.AiError("nokey", "no key yet");
   switch (body.action) {
     case "hear":
@@ -48,22 +72,30 @@ async function run(user: string, body: any) {
       return { text: await ai.read(row.key, String(body.mime), bytes) };
     }
     case "suggest": {
-      const [notes, templates] = await Promise.all([
-        must(
-          db.from("knowledge").select("title,body").eq("user_id", user)
-            .order("created_at"),
-        ),
-        must(
-          db.from("templates").select("title,body").eq("user_id", user)
-            .not("body", "is", null).order("created_at"),
-        ),
-      ]);
+      const { notes, questions } = await known(user);
       return await ai.suggest(
         row.key,
-        [...notes, ...templates] as ai.Note[],
+        notes,
+        questions.filter((q) => q.approved),
         String(body.customer),
         body.chat,
       );
+    }
+    case "collect": {
+      const { questions } = await known(user);
+      const have = questions.map((q) => q.question);
+      return { questions: await ai.collect(row.key, body.chats, have) };
+    }
+    case "imagine": {
+      const { notes, questions } = await known(user);
+      return {
+        questions: await ai.imagine(
+          row.key,
+          notes,
+          questions.filter((q) => q.approved),
+          questions.map((q) => q.question),
+        ),
+      };
     }
   }
   throw new ai.AiError("other", "unknown action");

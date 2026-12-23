@@ -400,6 +400,84 @@ void main() {
     },
   );
 
+  testWidgets('questions come from answered chats and wait for approval', (
+    t,
+  ) async {
+    final session = await link();
+    push(session, [
+      {...chat('1@lid', '201012345671', 'منى', 1700000000), 'replied': true},
+      chat('2@lid', '201012345672', 'علي', 1700000000),
+    ]);
+    final requests = <Map<String, dynamic>>[];
+    final answer = session.run!;
+    session.run = (script) async {
+      if (!script.contains("'open'")) return answer(script);
+      asked.add(script);
+      final request = int.parse(RegExp(r'call\((\d+)').firstMatch(script)![1]!);
+      final value = [
+        {
+          'id': 'q',
+          'fromMe': false,
+          'kind': 'chat',
+          'text': 'رقمي 01012345678 بكام 5000؟',
+          't': 1,
+        },
+      ];
+      scheduleMicrotask(
+        () => session.receive(
+          jsonEncode({'type': 'reply', 'request': request, 'value': value}),
+        ),
+      );
+    };
+    api.onAssistant = (body) async {
+      requests.add(body);
+      return switch (body['action']) {
+        'collect' => {
+          'questions': [
+            {'question': 'بكام؟', 'answer': 'بـ 5000 يا فندم'},
+          ],
+        },
+        'imagine' => {
+          'questions': [
+            {'question': 'فيه تقسيط؟', 'answer': ''},
+          ],
+        },
+        _ => {'linked': true, 'provider': 'openai'},
+      };
+    };
+    await start(t);
+    await t.tap(find.byTooltip('الأكونتات'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('علّمه عن شغلك'));
+    await t.pumpAndSettle();
+    expect(find.text('مربوط بـ ChatGPT'), findsOneWidget);
+    await t.tap(find.text('اجمعها من شاتاتك'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('اجمع الأسئلة من الشاتات'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ابدأ'));
+    await t.pumpAndSettle();
+    final sent = requests.firstWhere((r) => r['action'] == 'collect')['chats'];
+    expect((sent as List).single.single['text'], 'رقمي (رقم) بكام 5000؟');
+    expect(find.text('محتاجة ردك (1)'), findsOneWidget);
+    expect(
+      api.tables['questions']!.where((q) => q['approved'] == true),
+      isEmpty,
+    );
+
+    await t.tap(find.text('اعتمد الكل'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('اعتمد'));
+    await t.pumpAndSettle();
+    expect(find.text('معتمدة (1)'), findsOneWidget);
+    await t.tap(find.text('فيه تقسيط؟'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'أيوه على 3 شهور');
+    await t.tap(find.text('اعتمد'));
+    await t.pumpAndSettle();
+    expect(find.text('معتمدة (2)'), findsOneWidget);
+  });
+
   testWidgets('the assistant hears voice notes and drafts, not sends', (
     t,
   ) async {

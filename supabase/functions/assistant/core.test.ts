@@ -6,7 +6,7 @@ let calls: { url: string; body: any }[] = [];
 function answer(data: any, status = 200) {
   calls = [];
   globalThis.fetch = (async (url: any, init: any) => {
-    calls.push({ url: String(url), body: init.body && JSON.parse(init.body) });
+    calls.push({ url: String(url), body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
     return new Response(JSON.stringify(data), { status });
   }) as any;
 }
@@ -17,16 +17,16 @@ const chat = [{ fromMe: false, text: "بكام؟", at: "2026-12-23 10:00" }];
 test("a reply uses the notes and says when they do not cover it", async () => {
   answer(says('{"reply":" الباقة بـ 5000 ","sure":true}'));
   assert.deepEqual(
-    await ai.suggest("K", [{ title: "الأسعار", body: "الباقة 5000" }], "منى", chat),
+    await ai.suggest("K", [{ title: "الأسعار", body: "الباقة 5000" }], [], "منى", chat),
     { reply: "الباقة بـ 5000", sure: true },
   );
   const sent = calls[0].body.contents[0].parts[0].text;
   assert.match(sent, /الباقة 5000[\s\S]*منى[\s\S]*CUSTOMER: بكام؟/);
   assert.ok(!calls[0].url.includes("K"), "the key is not in the address");
   answer(says("sorry"));
-  await assert.rejects(ai.suggest("K", [], "منى", chat), { code: "empty" });
+  await assert.rejects(ai.suggest("K", [], [], "منى", chat), { code: "empty" });
   await assert.rejects(
-    ai.suggest("K", [{ title: "x", body: "x".repeat(500000) }], "منى", chat),
+    ai.suggest("K", [{ title: "x", body: "x".repeat(500000) }], [], "منى", chat),
     { code: "big" },
   );
 });
@@ -60,4 +60,54 @@ test("what a refusal means", async () => {
   assert.equal(await code({}, 429), "busy");
   assert.equal(await code({}, 503), "again");
   assert.equal(await code({}, 400), "other");
+});
+
+const gpt = (text: string) => ({
+  status: "completed",
+  output: [
+    { type: "reasoning", summary: [] },
+    { type: "message", content: [{ type: "output_text", text }] },
+  ],
+});
+
+test("a ChatGPT key goes to OpenAI, with the approved answers", async () => {
+  answer(gpt('{"reply":"تمام","sure":true}'));
+  const asked = [{ question: "بكام؟", answer: "بـ 5000 يا فندم" }];
+  assert.deepEqual(await ai.suggest("sk-1", [], asked, "منى", chat), {
+    reply: "تمام",
+    sure: true,
+  });
+  const { url, body } = calls[0];
+  assert.equal(url, "https://api.openai.com/v1/responses");
+  assert.equal(body.store, false);
+  assert.match(body.input[0].content[0].text, /Q: بكام؟\nA: بـ 5000 يا فندم/);
+  const schema = body.text.format.schema;
+  assert.equal(schema.type, "object");
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(schema.properties.sure.type, "boolean");
+});
+
+test("ChatGPT hears voice notes and reads files", async () => {
+  answer({ text: " عايز أحجز " });
+  assert.equal(await ai.hear("sk-1", b64("OggS and the rest")), "عايز أحجز");
+  assert.equal(calls[0].url, "https://api.openai.com/v1/audio/transcriptions");
+  assert.equal(calls[0].body.get("file").name, "voice.ogg");
+  answer(gpt("السعر 100"));
+  const bytes = new Uint8Array([1]);
+  await ai.read("sk-1", "application/pdf", bytes);
+  assert.equal(calls[0].body.input[0].content[0].type, "input_file");
+  await ai.read("sk-1", "image/png", bytes);
+  assert.equal(calls[1].body.input[0].content[0].type, "input_image");
+  answer({ error: { code: "insufficient_quota" } }, 429);
+  await assert.rejects(ai.check("sk-1"), { code: "money" });
+});
+
+test("gathered questions are new ones, once each", async () => {
+  const q = (question: string, answer = "") => ({ question, answer });
+  answer(gpt(JSON.stringify({ questions: [q("فين مكانكم؟ ", "الدقي"), q("فين مكانكم؟"), q("بكام؟"), q("")] })));
+  assert.deepEqual(await ai.collect("sk-1", [chat], ["بكام؟"]), [
+    q("فين مكانكم؟", "الدقي"),
+  ]);
+  answer(says("no"));
+  await assert.rejects(ai.imagine("K", [], [], []), { code: "empty" });
 });

@@ -244,6 +244,22 @@ class Knowledge {
   final String body;
 }
 
+/// Something customers ask. The assistant uses it once it is approved.
+class Question {
+  Question.fromMap(Map<String, dynamic> m)
+    : id = m['id'] as String,
+      question = m['question'] as String,
+      answer = m['answer'] as String,
+      approved = m['approved'] == true;
+
+  final String id;
+  final String question;
+
+  /// Empty until somebody answers it.
+  final String answer;
+  final bool approved;
+}
+
 class FollowUp {
   FollowUp.fromMap(Map<String, dynamic> m)
     : id = m['id'] as String,

@@ -8,6 +8,7 @@ import '../app.dart';
 import '../chats.dart';
 import '../models.dart';
 import 'common.dart';
+import 'questions_page.dart';
 
 /// Says what went wrong, and leads to the key when that is what is missing.
 void assistantFailed(BuildContext context, Object error) {
@@ -37,6 +38,7 @@ class AssistantPage extends StatefulWidget {
 class _AssistantPageState extends State<AssistantPage> {
   final _key = TextEditingController();
   bool? _linked;
+  String? _provider;
   bool _busy = false;
 
   @override
@@ -56,6 +58,7 @@ class _AssistantPageState extends State<AssistantPage> {
     try {
       final answer = await Scope.read(context).api.assistant(body);
       _linked = answer['linked'] == true;
+      _provider = answer['provider'] as String?;
       _key.clear();
     } catch (e) {
       debugPrint('$e');
@@ -87,7 +90,9 @@ class _AssistantPageState extends State<AssistantPage> {
 
   @override
   Widget build(BuildContext context) {
-    final knowledge = Scope.watch(context).knowledge;
+    final crm = Scope.watch(context);
+    final knowledge = crm.knowledge;
+    final questions = crm.questions;
     return Scaffold(
       appBar: AppBar(title: const Text('المساعد الذكي')),
       body: ListView(
@@ -102,7 +107,11 @@ class _AssistantPageState extends State<AssistantPage> {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.check_circle),
-                title: const Text('الـ AI مربوط'),
+                title: Text(
+                  _provider == 'openai'
+                      ? 'مربوط بـ ChatGPT'
+                      : 'مربوط بـ Gemini',
+                ),
                 trailing: TextButton(
                   onPressed: _busy ? null : _disconnect,
                   child: const Text('افصل'),
@@ -110,16 +119,30 @@ class _AssistantPageState extends State<AssistantPage> {
               ),
             )
           else ...[
-            OutlinedButton.icon(
-              onPressed: () => attempt(
-                context,
-                () => launchUrl(
-                  Uri.https('aistudio.google.com', '/apikey'),
-                  mode: LaunchMode.externalApplication,
-                ),
-              ),
-              icon: const Icon(Icons.open_in_new),
-              label: const Text('اعمل مفتاح من جوجل'),
+            const Text('اعمل مفتاح من واحد منهم والصقه هنا:'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (final (i, (label, uri)) in [
+                  ('ChatGPT', Uri.https('platform.openai.com', '/api-keys')),
+                  ('Gemini', Uri.https('aistudio.google.com', '/apikey')),
+                ].indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => attempt(
+                        context,
+                        () => launchUrl(
+                          uri,
+                          mode: LaunchMode.externalApplication,
+                        ),
+                      ),
+                      icon: const Icon(Icons.open_in_new),
+                      label: Text(label),
+                    ),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 8),
             TextField(
@@ -129,7 +152,7 @@ class _AssistantPageState extends State<AssistantPage> {
               autocorrect: false,
               textDirection: TextDirection.ltr,
               decoration: InputDecoration(
-                labelText: 'مفتاح Gemini',
+                labelText: 'المفتاح (API key)',
                 suffixIcon: IconButton(
                   tooltip: 'الصق',
                   icon: const Icon(Icons.content_paste),
@@ -147,9 +170,32 @@ class _AssistantPageState extends State<AssistantPage> {
           ],
           const SizedBox(height: 8),
           const Text(
-            'الشات اللي تطلب رد عليه بيروح لجوجل. في الخطة المجانية جوجل ممكن '
-            'تستخدم الكلام ده في تطوير منتجاتها، وفي المدفوعة لأ.',
+            'ChatGPT محتاج رصيد مشحون في platform.openai.com، غير اشتراك '
+            'ChatGPT Plus. Gemini ليه خطة مجانية، بس جوجل ممكن تستخدم الكلام '
+            'فيها لتطوير منتجاتها.\n'
+            'الشات اللي تطلب رد عليه بيروح للشركة اللي رابط مفتاحها.',
             style: TextStyle(fontSize: 12),
+          ),
+          const SectionTitle('أسئلة العملاء'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.question_answer_outlined),
+              title: Text(switch (questions.where((q) => q.approved).length) {
+                0 => 'اجمعها من شاتاتك',
+                final n => 'معتمد: $n',
+              }),
+              subtitle: Text(switch (questions
+                  .where((q) => !q.approved)
+                  .length) {
+                0 => 'الأسئلة اللي بتتكرر وردودك عليها',
+                final n => 'مستني مراجعتك: $n',
+              }),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const QuestionsPage()),
+              ),
+            ),
           ),
           const SectionTitle('اللي يعرفه عن شغلك'),
           if (knowledge.isEmpty)

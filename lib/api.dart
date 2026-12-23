@@ -14,6 +14,8 @@ abstract class Api {
   Future<List<Row>> contacts();
   Future<List<Row>> templates();
   Future<List<Row>> knowledge();
+  Future<List<Row>> questions();
+  Future<void> approveQuestions(List<String> ids);
   Future<List<Row>> openFollowUps();
   Future<List<Row>> activities(String contactId);
   Future<int> callsSince(DateTime since);
@@ -73,6 +75,26 @@ class SupabaseApi implements Api {
   @override
   Future<List<Row>> knowledge() =>
       _db.from('knowledge').select().order('created_at', ascending: true);
+
+  @override
+  Future<List<Row>> questions() => _pages(
+    () => _db
+        .from('questions')
+        .select()
+        .order('created_at', ascending: true)
+        .order('id', ascending: true),
+  );
+
+  @override
+  Future<void> approveQuestions(List<String> ids) async {
+    // They travel in the address, which has a limit.
+    for (var i = 0; i < ids.length; i += 100) {
+      await _db
+          .from('questions')
+          .update({'approved': true})
+          .inFilter('id', ids.skip(i).take(100).toList());
+    }
+  }
 
   @override
   Future<List<Row>> contacts() => _pages(
