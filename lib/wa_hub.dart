@@ -180,10 +180,7 @@ class WaSession extends ChatSession {
   Future<void> open(String chatId, {int count = 40}) => _open(chatId, count);
 
   Future<void> _open(String chatId, int count, {bool quick = false}) async {
-    if (!quick) {
-      await restore(chatId);
-      notes.remove(chatId);
-    }
+    if (!quick) await restore(chatId);
     final list = await _ask('open', {
       'chat': chatId,
       'count': count,

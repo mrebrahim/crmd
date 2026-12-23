@@ -7,6 +7,7 @@ import '../text_utils.dart';
 import 'brand.dart';
 import 'common.dart';
 import 'result_sheet.dart';
+import 'watch_card.dart';
 
 class TodayTab extends StatelessWidget {
   const TodayTab({super.key, required this.onInbox});
@@ -58,6 +59,7 @@ class TodayTab extends StatelessWidget {
             ],
           ),
         ),
+        const WatchOffer(),
         if (crm.inboxCount > 0)
           Padding(
             padding: const EdgeInsets.only(top: 12),

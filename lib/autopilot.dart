@@ -48,6 +48,7 @@ class Autopilot {
   Future<void> listen({
     required bool Function() signedIn,
     required void Function() onOpened,
+    required void Function() onLook,
   }) async {
     if (!hub.supported) return;
     Future<void> woken() async {
@@ -61,6 +62,7 @@ class Autopilot {
     _native.setMethodCallHandler((call) async {
       if (call.method == 'auto') unawaited(woken());
       if (call.method == 'opened') onOpened();
+      if (call.method == 'look') onLook();
     });
     if (await _native.invokeMethod<bool>('autoPending') ?? false) await woken();
   }

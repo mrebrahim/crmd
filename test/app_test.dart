@@ -18,6 +18,7 @@ import 'package:sales_crm/models.dart';
 import 'package:sales_crm/chat_cache.dart';
 import 'package:sales_crm/recorder.dart';
 import 'package:sales_crm/reminders.dart';
+import 'package:sales_crm/reply_watch.dart';
 import 'package:sales_crm/store.dart';
 import 'package:sales_crm/ui/chat_view.dart';
 import 'package:sales_crm/ui/common.dart';
@@ -52,10 +53,24 @@ class FakeReminders extends Reminders {
   Future<void> askPermission() async {}
   @override
   Future<void> sync(List<FollowUp> f, Map<String, Contact> c) async {}
+  final replies = <String>[];
+  @override
+  Future<void> reply(Contact c, String title, String body) async =>
+      replies.add('$title: $body');
+  @override
+  Future<void> replySeen(String contactId) async => replies.add('seen');
   final told = <String>[];
   @override
   Future<void> tell(Contact c, String title, String body) async =>
       told.add('$title: $body');
+}
+
+class FakeMemory extends WatchMemory {
+  Map<String, dynamic>? kept;
+  @override
+  Future<Map<String, dynamic>?> read() async => kept;
+  @override
+  Future<void> write(Map<String, dynamic> all) async => kept = all;
 }
 
 class FakeCache implements ChatCache {
@@ -115,6 +130,8 @@ void main() {
   late FakeLauncher launcher;
   late WhatsAppHub hub;
   late MetaHub meta;
+  late ReplyWatch replies;
+  late FakeMemory memory;
   late List<String> asked;
 
   setUpAll(() => initializeDateFormatting('ar'));
@@ -125,6 +142,8 @@ void main() {
     launcher = FakeLauncher();
     hub = WhatsAppHub(crm, supported: false);
     meta = MetaHub(crm);
+    memory = FakeMemory();
+    replies = ReplyWatch(crm, hub, meta, memory: memory);
     asked = [];
   });
 
@@ -152,6 +171,7 @@ void main() {
         crm: crm,
         hub: hub,
         meta: meta,
+        replies: replies,
         launcher: launcher,
         onSignOut: () async {},
         gate: (home) => home,
@@ -1466,6 +1486,14 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     expect(find.textContaining('بطلب رسايل الشات ده'), findsOneWidget);
     expect(find.text('0/40 e0'), findsOneWidget);
+
+    // Never "no messages" while nobody knows: not when it is opened again in
+    // the middle, nor when the page starts over.
+    session.notes.clear();
+    session.receive('{"type":"online","online":true}');
+    await t.pump();
+    expect(find.text('لسه مفيش رسايل'), findsNothing);
+    expect(find.text('بجيب الشات'), findsOneWidget);
     session.receive(
       '{"type":"history","chat":"1@lid","asking":false,"note":"0/40 e0"}',
     );
@@ -1837,5 +1865,77 @@ void main() {
     await kept.remove(path);
     expect(await kept.read(path), isNull);
     await kept.remove(path);
+  });
+
+  testWidgets('a reply of a customer being followed is told once', (t) async {
+    final session = await link();
+    final told = (crm.reminders as FakeReminders).replies;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    push(session, [
+      chat('1@lid', '201012345678', 'منى', now - 900),
+      chat('2@lid', '201112345678', 'كريم', now - 900),
+    ]);
+    await t.pump();
+    final mona = crm.contacts.firstWhere((c) => c.name == 'منى');
+    await crm.saveContact(mona.id, {'status': 'negotiation'});
+    await replies.start(signedIn: () => true);
+    await t.pump();
+    // What was there before is no news.
+    expect(told, isEmpty);
+
+    // Closed: told right away. Kareem was not rated yet.
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    push(session, [
+      chat('1@lid', '201012345678', 'منى', now + 10),
+      chat('2@lid', '201112345678', 'كريم', now + 10),
+    ]);
+    await t.pump();
+    expect(told, ['رد جديد من منى: Negotiation · بكام الكورس؟']);
+    session.receive('{"type":"online","online":true}');
+    await t.pump();
+    expect(told, hasLength(1));
+    push(session, [
+      {...chat('1@lid', '201012345678', 'منى', now + 10), 'unread': 0},
+    ]);
+    await t.pump();
+    expect(told.last, 'seen');
+
+    // Not after the user's own message, nor for a chat read on screen.
+    push(session, [
+      {
+        ...chat('1@lid', '201012345678', 'منى', now + 20),
+        'last': {'fromMe': true, 'kind': 'chat', 'text': 'أهلا'},
+      },
+    ]);
+    await t.pump();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    push(session, [chat('1@lid', '201012345678', 'منى', now + 30)]);
+    await t.pump(const Duration(seconds: 1));
+    push(session, [
+      {...chat('1@lid', '201012345678', 'منى', now + 30), 'unread': 0},
+    ]);
+    await t.pump(const Duration(seconds: 3));
+    expect(told, hasLength(2));
+    push(session, [chat('1@lid', '201012345678', 'منى', now + 40)]);
+    await t.pump(const Duration(seconds: 4));
+    expect(told, hasLength(3));
+
+    // It is remembered when the app starts again.
+    replies.dispose();
+    replies = ReplyWatch(crm, hub, meta, memory: memory);
+    await replies.start(signedIn: () => true);
+    await t.pump(const Duration(seconds: 4));
+    expect(told, hasLength(3));
+
+    // Offered once, and changed in the settings.
+    await start(t);
+    await t.tap(find.text('شغّل الإشعارات'));
+    await t.pumpAndSettle();
+    expect(find.text('شغّل الإشعارات'), findsNothing);
+    expect(memory.kept!['on'], isTrue);
+    await t.tap(find.byTooltip('الإعدادات'));
+    await t.pumpAndSettle();
+    await reach(t, 'Negotiation');
+    expect(memory.kept!['statuses'], ['qualified', 'meeting']);
   });
 }

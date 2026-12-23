@@ -67,6 +67,39 @@ class Reminders {
     }
   }
 
+  static int _replyId(String contactId) =>
+      Object.hash(contactId, 'reply') & 0x7fffffff;
+
+  /// A customer wrote back. One notification for each, with the newest.
+  Future<void> reply(Contact contact, String title, String body) async {
+    if (!_supported) return;
+    try {
+      await _plugin.show(
+        id: _replyId(contact.id),
+        title: title,
+        body: body,
+        payload: contact.id,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'replies',
+            'ردود العملاء',
+            channelDescription: 'لما عميل بتتابعه يرد عليك',
+            importance: Importance.max,
+            priority: Priority.high,
+            category: AndroidNotificationCategory.message,
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Reminders: $e');
+    }
+  }
+
+  /// The chat was read, so there is nothing left to tell.
+  Future<void> replySeen(String contactId) async {
+    if (_supported) await _plugin.cancel(id: _replyId(contactId));
+  }
+
   Future<void> askPermission() async {
     if (!_supported) return;
     await _plugin

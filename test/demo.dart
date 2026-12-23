@@ -11,6 +11,7 @@ import 'package:sales_crm/channels.dart';
 import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/reminders.dart';
+import 'package:sales_crm/reply_watch.dart';
 import 'package:sales_crm/store.dart';
 import 'package:sales_crm/ui/import_page.dart';
 import 'package:sales_crm/ui/login.dart';
@@ -225,11 +226,13 @@ Future<void> main() async {
     keep: const [],
     add: [(name: 'الأسعار.pdf', mime: 'application/pdf', bytes: Uint8List(9))],
   );
+  final replies = ReplyWatch(crm, hub, meta);
   runApp(
     App(
       crm: crm,
       hub: hub,
       meta: meta,
+      replies: replies,
       launcher: Launcher(),
       onSignOut: () async {},
       gate: (home) => show.containsKey('login')

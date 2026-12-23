@@ -89,6 +89,11 @@ object AppEngine {
                         result.success(null)
                     }
 
+                    "watch" -> {
+                        WatchService.keep(app, call.arguments == true)
+                        result.success(null)
+                    }
+
                     "allowBackground" -> {
                         askToStayAwake(app)
                         result.success(null)

@@ -110,7 +110,13 @@ class _ChatViewState extends State<ChatView> {
         case final MetaSession s when tick % 3 == 0:
           await s.refresh(link.chatId);
         case final WaSession s when s.status == LinkStatus.ready:
-          await s.refresh(link.chatId);
+          // An empty chat is not taken for an answer.
+          final empty = s.messages(link.chatId)?.isEmpty ?? true;
+          if (empty && tick % 5 == 0 && !s.asking.contains(link.chatId)) {
+            await s.open(link.chatId, count: _count);
+          } else {
+            await s.refresh(link.chatId);
+          }
       }
     } catch (e) {
       debugPrint('$e');
@@ -519,40 +525,46 @@ class _ChatViewState extends State<ChatView> {
   }
 
   /// The chat is known but none of its messages came.
-  Widget _nothing(WaSession session, String chatId) {
-    final asking = session.asking.contains(chatId);
-    final note = session.notes[chatId];
-    if (note == 'loading') return _Fetching(session);
+  Widget _nothing(WaSession session, ChatLink link) {
+    final asking = session.asking.contains(link.chatId);
+    final note = session.notes[link.chatId];
+    if (note == 'no chat' && link.chat == null) {
+      return const Center(
+        child: EmptyState(Icons.chat_outlined, 'لسه مفيش رسايل'),
+      );
+    }
+    // Until the page says how it went, nobody knows that there are none.
+    if (session.status != LinkStatus.ready ||
+        note == null ||
+        note == 'loading') {
+      return _Fetching(session);
+    }
     return Center(
       child: EmptyState(
         Icons.chat_outlined,
-        note == null
-            ? 'لسه مفيش رسايل'
-            : asking
+        asking
             ? 'بطلب رسايل الشات ده من موبايلك. افتح الواتساب على الموبايل '
                   'واستنى دقيقة.'
             : 'واتساب مبعتش رسايل الشات ده للجهاز المربوط.',
-        action: note == null
-            ? null
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (asking)
-                    const CircularProgressIndicator()
-                  else
-                    FilledButton(
-                      onPressed: _loading ? null : _load,
-                      child: const Text('اطلبها تاني'),
-                    ),
-                  const SizedBox(height: 16),
-                  // Tells from a screenshot what the page answered.
-                  Text(
-                    note,
-                    textDirection: TextDirection.ltr,
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ],
+        action: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (asking)
+              const CircularProgressIndicator()
+            else
+              FilledButton(
+                onPressed: _loading ? null : _load,
+                child: const Text('اطلبها تاني'),
               ),
+            const SizedBox(height: 16),
+            // Tells from a screenshot what the page answered.
+            Text(
+              note,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(fontSize: 11),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -595,7 +607,7 @@ class _ChatViewState extends State<ChatView> {
         Expanded(
           child: shown.isEmpty
               ? session is WaSession
-                    ? _nothing(session, link.chatId)
+                    ? _nothing(session, link)
                     : const Center(
                         child: EmptyState(
                           Icons.chat_outlined,

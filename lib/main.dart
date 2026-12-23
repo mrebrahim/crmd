@@ -9,6 +9,7 @@ import 'channels.dart';
 import 'config.dart';
 import 'meta_hub.dart';
 import 'reminders.dart';
+import 'reply_watch.dart';
 import 'store.dart';
 import 'ui/login.dart';
 import 'wa_hub.dart';
@@ -19,18 +20,24 @@ Future<void> main() async {
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   final crm = Crm(SupabaseApi(), Reminders());
   final hub = WhatsAppHub(crm);
+  final meta = MetaHub(crm);
+  final replies = ReplyWatch(crm, hub, meta);
+  bool signedIn() => Supabase.instance.client.auth.currentSession != null;
   // Works without any page of the app on screen.
   Autopilot(crm, hub)
       .listen(
-        signedIn: () => Supabase.instance.client.auth.currentSession != null,
+        signedIn: signedIn,
+        onLook: () => replies.look().ignore(),
         onOpened: () => crm.reminders.opened().ignore(),
       )
       .catchError((Object e) => debugPrint('Auto: $e'));
+  replies.start(signedIn: signedIn).ignore();
   runApp(
     App(
       crm: crm,
       hub: hub,
-      meta: MetaHub(crm),
+      meta: meta,
+      replies: replies,
       launcher: Launcher(),
       onSignOut: () async {
         crm.clear();

@@ -25,6 +25,7 @@ class Chat {
       replied =
           m['replied'] == true ||
           (m['last'] as Map<String, dynamic>?)?['fromMe'] == true,
+      waiting = (m['last'] as Map<String, dynamic>?)?['fromMe'] != true,
       preview = switch (m['last']) {
         final Map<String, dynamic> l =>
           '${l['fromMe'] == true ? 'انت: ' : ''}'
@@ -43,6 +44,9 @@ class Chat {
 
   /// Whether a message of ours was seen in it.
   final bool replied;
+
+  /// Whether the last word in it, as far as known, is the customer's.
+  final bool waiting;
   final String? preview;
 }
 

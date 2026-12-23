@@ -8,7 +8,7 @@
 
 **بيانات العملاء:** أسماء العملاء وأرقامهم وملاحظات ومواعيد المتابعة، والرسايل الجاهزة. لوجو المشترك وملفات الرسايل الجاهزة بتفضل على موبايله هو، ومش بتتخزن عندنا. لما العميل يراسل صفحة المشترك على فيسبوك أو انستجرام، التطبيق بيعرض اسمه ورسايله للمشترك عشان يرد، وبنحفظ الاسم ورقم تعريف الشات. كل مشترك بيشوف بياناته هو بس.
 
-**الواتساب:** الربط بيشتغل من على موبايل المشترك نفسه من خلال واتساب ويب. بنحفظ من الشات اسم العميل ورقمه، والأسئلة والأجوبة اللي المشترك يعتمدها. وآخر رسايل الشاتات اللي بتتفتح بتتحفظ على الموبايل نفسه بس عشان تفتح بسرعة، وبتتمسح لما الواتساب يتفك أو المشترك يخرج. ده ربط غير رسمي ومش تابع لواتساب.
+**الواتساب:** الربط بيشتغل من على موبايل المشترك نفسه من خلال واتساب ويب. بنحفظ من الشات اسم العميل ورقمه، والأسئلة والأجوبة اللي المشترك يعتمدها. ولو المشترك شغّل إشعارات الردود، الربط بيفضل شغال في الخلفية على موبايله، ومش بنحفظ عندنا حاجة زيادة. وآخر رسايل الشاتات اللي بتتفتح بتتحفظ على الموبايل نفسه بس عشان تفتح بسرعة، وبتتمسح لما الواتساب يتفك أو المشترك يخرج. ده ربط غير رسمي ومش تابع لواتساب.
 
 **الاستخدام:** تشغيل التطبيق بس. مش بنبيع البيانات ولا بنديها لحد يستخدمها في إعلانات.
 
@@ -30,7 +30,7 @@ Zbonak (زبونك) is an app for businesses and sales teams in any trade that k
 
 **Customer data:** customers' names, phone numbers, notes and follow-up dates, and ready-made messages. The subscriber's logo and the files of ready-made messages stay on their own phone and are not stored with us. When a customer messages a subscriber's Facebook Page or Instagram account, the app shows their name and messages to that subscriber so they can reply, and we store the name and the chat's identifier. Each subscriber sees only their own data.
 
-**WhatsApp:** the link runs on the subscriber's own phone through WhatsApp Web. From a chat we store the customer's name and number, and the questions and answers the subscriber approves. The last messages of opened chats are kept only on the phone itself so that they open quickly, and are erased on unlinking or signing out. This link is unofficial and not affiliated with WhatsApp.
+**WhatsApp:** the link runs on the subscriber's own phone through WhatsApp Web. From a chat we store the customer's name and number, and the questions and answers the subscriber approves. If the subscriber turns on reply notifications, the app keeps this link running in the background on their phone; nothing more is stored with us. The last messages of opened chats are kept only on the phone itself so that they open quickly, and are erased on unlinking or signing out. This link is unofficial and not affiliated with WhatsApp.
 
 **Purpose:** running the app only. We do not sell data or give it to anyone for advertising.
 

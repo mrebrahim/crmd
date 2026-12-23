@@ -10,6 +10,7 @@ import 'meta_page.dart';
 import 'onboarding.dart';
 import 'plan_page.dart';
 import 'quote_pages.dart';
+import 'watch_card.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
@@ -142,6 +143,8 @@ class AccountsPage extends StatelessWidget {
                   : openPlans(context),
             ),
           ),
+          const SectionTitle('إشعار لما العميل يرد'),
+          const WatchSettings(),
           const SectionTitle('عروض الأسعار'),
           Card(
             clipBehavior: Clip.antiAlias,

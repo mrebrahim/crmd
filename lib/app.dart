@@ -4,6 +4,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'broadcaster.dart';
 import 'channels.dart';
 import 'meta_hub.dart';
+import 'reply_watch.dart';
 import 'store.dart';
 import 'ui/brand.dart';
 import 'ui/contact_page.dart';
@@ -16,6 +17,7 @@ class Scope extends InheritedNotifier<Crm> {
     required Crm crm,
     required this.hub,
     required this.meta,
+    required this.replies,
     required this.broadcaster,
     required this.launcher,
     required this.signOut,
@@ -24,6 +26,7 @@ class Scope extends InheritedNotifier<Crm> {
 
   final WhatsAppHub hub;
   final MetaHub meta;
+  final ReplyWatch replies;
   final Broadcaster broadcaster;
   final Launcher launcher;
   final Future<void> Function() signOut;
@@ -38,6 +41,7 @@ class Scope extends InheritedNotifier<Crm> {
   static Crm read(BuildContext context) => _of(context).notifier!;
   static WhatsAppHub hubOf(BuildContext context) => _of(context).hub;
   static MetaHub metaOf(BuildContext context) => _of(context).meta;
+  static ReplyWatch repliesOf(BuildContext context) => _of(context).replies;
   static Broadcaster broadcasterOf(BuildContext context) =>
       _of(context).broadcaster;
   static Launcher launcherOf(BuildContext context) => _of(context).launcher;
@@ -51,6 +55,7 @@ class App extends StatefulWidget {
     required this.crm,
     required this.hub,
     required this.meta,
+    required this.replies,
     required this.launcher,
     required this.onSignOut,
     required this.gate,
@@ -59,6 +64,7 @@ class App extends StatefulWidget {
   final Crm crm;
   final WhatsAppHub hub;
   final MetaHub meta;
+  final ReplyWatch replies;
   final Launcher launcher;
   final Future<void> Function() onSignOut;
 
@@ -178,6 +184,7 @@ class _AppState extends State<App> {
     crm: widget.crm,
     hub: widget.hub,
     meta: widget.meta,
+    replies: widget.replies,
     broadcaster: _broadcaster,
     launcher: widget.launcher,
     signOut: widget.onSignOut,
