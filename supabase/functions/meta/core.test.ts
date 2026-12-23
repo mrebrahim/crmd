@@ -71,6 +71,18 @@ test("a Page that refuses is asked in other ways, then left alone", async () => 
   meta.remembered.clear();
 });
 
+test("a Page's own token links just that Page", async () => {
+  const no = { error: { code: 100, message: "nonexisting field (accounts)" } };
+  answer(no, no, { id: "1", name: "Bond", category: "Agency" });
+  assert.deepEqual(await meta.pagesOf("PAGE"), [
+    { page_id: "1", name: "Bond", instagram: null, token: "PAGE" },
+  ]);
+  answer(no, no, no);
+  await assert.rejects(meta.pagesOf("PERSON"), { code: "other" });
+  answer({ error: { code: 190, message: "expired" } });
+  await assert.rejects(meta.pagesOf("OLD"), { code: "token" });
+});
+
 test("messages keep their files", async () => {
   answer({ data: [{ messages: { data: [
     { id: "m1", created_time: now, from: { id: "9" }, message: "", attachments: { data: [{ mime_type: "application/pdf", name: "a.pdf", file_url: "https://f" }] } },

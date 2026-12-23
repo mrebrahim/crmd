@@ -55,7 +55,7 @@ export async function graph(
   if (!response.ok || data.error) {
     const e = data.error ?? {};
     const code = codeOf(e);
-    if (code === "again" || code === "other") {
+    if (["again", "other", "permission"].includes(code)) {
       // The token is not in the path, and names are not in the error.
       console.warn(JSON.stringify({
         path: path.split("/").pop(),
@@ -71,19 +71,46 @@ export async function graph(
   return data;
 }
 
+/** The Pages behind a token: a user's reaches several, a Page's only itself. */
 export async function pagesOf(token: string): Promise<Page[]> {
-  const { data } = await graph(token, "me/accounts", {
-    fields: "id,name,access_token,instagram_business_account{username}",
-    limit: "100",
-  });
-  return (data ?? [])
+  let accounts: Json;
+  try {
+    accounts = await graph(token, "me/accounts", {
+      fields: "id,name,access_token,instagram_business_account{username}",
+      limit: "100",
+    });
+  } catch (e) {
+    if (!(e instanceof MetaError) || ["token", "busy"].includes(e.code)) throw e;
+    const page = await pageItself(token);
+    if (!page) throw e;
+    return [page];
+  }
+  return (accounts.data ?? [])
     .filter((p: Json) => p.access_token)
-    .map((p: Json) => ({
-      page_id: p.id,
-      name: p.name,
-      instagram: p.instagram_business_account?.username ?? null,
-      token: p.access_token,
-    }));
+    .map((p: Json) => toPage(p, p.access_token));
+}
+
+const toPage = (p: Json, token: string): Page => ({
+  page_id: p.id,
+  name: p.name,
+  instagram: p.instagram_business_account?.username ?? null,
+  token,
+});
+
+async function pageItself(token: string): Promise<Page | null> {
+  // Only Pages have a category, so a person's token fails here. Without the
+  // Instagram permissions the first question fails too.
+  for (const more of [",instagram_business_account{username}", ""]) {
+    try {
+      const page = await graph(token, "me", {
+        fields: `id,name,category${more}`,
+      });
+      return toPage(page, token);
+    } catch (e) {
+      if (!(e instanceof MetaError)) throw e;
+    }
+  }
+  return null;
 }
 
 const seconds = (t: string) => Math.floor(Date.parse(t) / 1000);
