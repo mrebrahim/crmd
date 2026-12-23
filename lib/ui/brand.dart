@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Cobalt for the app itself; coral only for what is worth money.
 abstract final class Brand {
-  static const name = 'Sales CRM';
+  static const name = 'زبونك';
   static const cobalt = Color(0xFF2447D8);
   static const night = Color(0xFF131E5C);
   static const coral = Color(0xFFFF6A3D);
@@ -57,7 +57,8 @@ class BrandMark extends StatelessWidget {
       color: Colors.white.withValues(alpha: .16),
       borderRadius: BorderRadius.circular(16),
     ),
-    child: const Icon(Icons.mark_chat_read_rounded, size: 28),
+    padding: const EdgeInsets.all(9),
+    child: Image.asset('assets/brand/mark.png', excludeFromSemantics: true),
   );
 }
 

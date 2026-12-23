@@ -83,7 +83,19 @@ class _LoginPageState extends State<LoginPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const BrandMark(),
+                        const Row(
+                          children: [
+                            BrandMark(),
+                            SizedBox(width: 12),
+                            Text(
+                              Brand.name,
+                              style: TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 16),
                         Text(
                           'كل عملاءك في مكان واحد',

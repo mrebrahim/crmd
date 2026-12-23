@@ -1,6 +1,6 @@
 {
-    "name": "sales_crm",
-    "short_name": "sales_crm",
+    "name": "زبونك",
+    "short_name": "زبونك",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

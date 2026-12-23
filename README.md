@@ -1,4 +1,6 @@
-# Sales CRM
+# زبونك (Zbonak)
+
+`brand/` holds the logo; `node brand/build.js` draws every size of it.
 
 تطبيق أندرويد (Flutter + Supabase) للسيلز في أي مجال: عملاء، مكالمات، رسايل، ومواعيد متابعة بإشعارات.
 

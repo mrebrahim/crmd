@@ -63,7 +63,7 @@ class QrServer {
 
 const _page = '''
 <!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width"><title>Sales CRM</title>
+<meta name="viewport" content="width=device-width"><title>زبونك</title>
 <style>body{font:22px sans-serif;text-align:center;background:#fff;color:#111;margin:32px}
 img{width:min(70vh,85vw);image-rendering:pixelated;padding:24px}</style>
 <p id="t"></p><img id="q" hidden>

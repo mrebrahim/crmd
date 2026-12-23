@@ -2,7 +2,7 @@
 
 آخر تحديث: 23 ديسمبر 2026
 
-Sales CRM تطبيق لأصحاب الشغل وفرق المبيعات في أي مجال، بيجمع عملاءهم ومحادثاتهم في مكان واحد. اللي بيستخدم التطبيق بنسميه هنا "المشترك"، واللي بيكلم المشترك بنسميه "العميل".
+زبونك تطبيق لأصحاب الشغل وفرق المبيعات في أي مجال، بيجمع عملاءهم ومحادثاتهم في مكان واحد. اللي بيستخدم التطبيق بنسميه هنا "المشترك"، واللي بيكلم المشترك بنسميه "العميل".
 
 **بيانات المشترك:** الإيميل، واسم النشاط ومجاله، وحالة الاشتراك. لو دفع بانستاباي بنحفظ اسم المحوّل والرقم المرجعي. الدفع بالكارت بيتم عند Stripe، وبيانات الكارت مش بتوصلنا.
 
@@ -24,7 +24,7 @@ Sales CRM تطبيق لأصحاب الشغل وفرق المبيعات في أي
 
 Last updated: 23 December 2026
 
-Sales CRM is an app for businesses and sales teams in any trade that keeps their customers and conversations in one place. Below, the "subscriber" is whoever uses the app, and a "customer" is whoever writes to the subscriber.
+Zbonak (زبونك) is an app for businesses and sales teams in any trade that keeps their customers and conversations in one place. Below, the "subscriber" is whoever uses the app, and a "customer" is whoever writes to the subscriber.
 
 **Subscriber data:** email, business name and trade, and subscription status. For InstaPay payments we store the sender's name and the transfer's reference. Card payments are handled by Stripe; card details never reach us.
 
