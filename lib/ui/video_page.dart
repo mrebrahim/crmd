@@ -28,7 +28,7 @@ class _VideoPageState extends State<VideoPage> {
 
   Future<void> _start() async {
     try {
-      await _video.initialize();
+      await _video.initialize().timeout(const Duration(seconds: 20));
       if (!mounted) return;
       setState(() {});
       await _video.play();

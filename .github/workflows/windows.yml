@@ -38,7 +38,7 @@ jobs:
       - name: The real page in a real web view
         run: flutter test integration_test/page_test.dart -d windows
 
-      - name: The whole app, and WhatsApp's kinds of sound and video
+      - name: The whole app
         run: flutter test integration_test/app_test.dart -d windows
 
       - name: Build
@@ -74,6 +74,21 @@ jobs:
           path: build/setup/*.exe
           compression-level: 0
 
+  # Apart from the installer: it needs a pretend sound card from others.
+  sound:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: LABSN/sound-ci-helpers@55846af113d30a2e6aa99be178b41a59ea92c759
+      - name: Flutter 3.50.4
+        shell: pwsh
+        run: |
+          git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git C:\flutter
+          "C:\flutter\bin" >> $env:GITHUB_PATH
+      - name: WhatsApp's kinds of sound and video
+        run: flutter test integration_test/play_test.dart -d windows
+
   # The phone's app is made elsewhere; this only makes sure that it still can be.
   android:
     runs-on: ubuntu-latest
@@ -83,7 +98,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
       - name: Flutter 3.50.4
         run: |
           git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git ~/flutter

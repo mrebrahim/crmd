@@ -1242,11 +1242,14 @@ class _VoiceState extends State<_Voice> {
     }
     setState(() => _busy = true);
     VideoPlayerController? made;
+    var here = false;
     try {
       final file = await ChatView.files.get(widget.session, widget.message);
       if (!mounted) return;
+      here = true;
       made = VideoPlayerController.file(file);
-      await made.initialize();
+      // The player says nothing when it cannot, as without any speakers.
+      await made.initialize().timeout(const Duration(seconds: 20));
       if (!mounted) return made.dispose().ignore();
       _sound = made..addListener(_show);
       // The user may have gone on to another one meanwhile.
@@ -1254,7 +1257,14 @@ class _VoiceState extends State<_Voice> {
     } catch (e) {
       debugPrint('Voice: $e');
       if (_sound == null) made?.dispose().ignore();
-      if (mounted) toast(context, _notHere('الفويس', e));
+      if (mounted) {
+        toast(
+          context,
+          here && onDesktop
+              ? 'الفويس نزل بس مش بيشتغل. اتأكد إن فيه سماعة متوصلة وجرب تاني'
+              : _notHere('الفويس', e),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
