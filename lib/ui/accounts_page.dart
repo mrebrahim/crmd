@@ -144,7 +144,7 @@ class AccountsPage extends StatelessWidget {
                   : openPlans(context),
             ),
           ),
-          const SectionTitle('إشعار لما العميل يرد'),
+          if (!onDesktop) const SectionTitle('إشعار لما العميل يرد'),
           if (!onDesktop) const WatchSettings(),
           const SectionTitle('عروض الأسعار'),
           Card(
