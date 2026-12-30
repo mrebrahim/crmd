@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'chats.dart';
+import 'platform/device.dart';
 
 /// The logo and the files of ready-made messages. They stay on the phone; the
 /// server only knows their paths.
@@ -43,6 +44,6 @@ class DeviceFiles {
 }
 
 class FileElsewhere extends ChatFailure {
-  const FileElsewhere(String name)
-    : super('"$name" مش على الموبايل ده. ارفعه تاني من الرسايل الجاهزة');
+  FileElsewhere(String name)
+    : super('"$name" مش على $deviceName ده. ارفعه تاني من الرسايل الجاهزة');
 }

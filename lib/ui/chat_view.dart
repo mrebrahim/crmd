@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:math';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pasteboard/pasteboard.dart';
 import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,7 +13,9 @@ import '../assistant.dart';
 import '../models.dart';
 import '../chat_media.dart';
 import '../chats.dart';
+import '../desk.dart';
 import '../meta_hub.dart';
+import '../platform/device.dart';
 import '../recorder.dart';
 import '../store.dart';
 import '../text_utils.dart';
@@ -39,6 +44,7 @@ class ChatView extends StatefulWidget {
 class _ChatViewState extends State<ChatView> {
   final _text = TextEditingController();
   late final Crm _crm = Scope.read(context);
+  late final Desk _desk = Scope.deskOf(context);
   late final WhatsAppHub _hub = Scope.hubOf(context);
   late final MetaHub _meta = Scope.metaOf(context);
   late final Listenable _hubs = Listenable.merge([_hub, _meta]);
@@ -68,6 +74,7 @@ class _ChatViewState extends State<ChatView> {
     super.initState();
     // Now, as a text may still be leaving when this is gone.
     _crm;
+    if (onDesktop) _text.text = _desk.drafts.remove(widget.contact.id) ?? '';
     _hubs.addListener(_refresh);
     // Meta does not call by itself, and WhatsApp's page may miss one.
     _poll = Timer.periodic(const Duration(seconds: 4), (t) => _ask(t.tick));
@@ -86,6 +93,9 @@ class _ChatViewState extends State<ChatView> {
       o.gone?.cancel();
     }
     _hubs.removeListener(_refresh);
+    if (onDesktop && _text.text.trim().isNotEmpty) {
+      _desk.drafts[widget.contact.id] = _text.text;
+    }
     _text.dispose();
     super.dispose();
   }
@@ -192,7 +202,17 @@ class _ChatViewState extends State<ChatView> {
     setState(() => _outgoing.add(out));
     _queue = _queue.then((_) async {
       final ok = await _deliver(link, (s, id) => s.send(id, text), text);
-      if (!mounted) return;
+      if (!mounted) {
+        // Another customer is open by now; it waits in this one's box.
+        if (!ok && onDesktop) {
+          _desk.drafts.update(
+            widget.contact.id,
+            (typed) => '$text\n$typed',
+            ifAbsent: () => text,
+          );
+        }
+        return;
+      }
       if (ok) {
         // Its message is there by now, or about to be.
         out.gone = Timer(const Duration(seconds: 10), () => _forget(out));
@@ -226,7 +246,7 @@ class _ChatViewState extends State<ChatView> {
     try {
       if (!await _recorder.start(opus: session is WaSession)) {
         if (mounted) {
-          toast(context, 'اسمح للتطبيق يستخدم المايك من إعدادات الموبايل');
+          toast(context, 'اسمح للتطبيق يستخدم المايك من إعدادات $deviceName');
         }
         return;
       }
@@ -338,15 +358,58 @@ class _ChatViewState extends State<ChatView> {
   }
 
   Future<void> _sendFiles() async {
-    final List<Attachment> files;
     try {
-      files = await pickAttachments(context);
+      final files = await pickAttachments(context);
+      await _offer(files);
     } catch (e) {
       debugPrint('$e');
       if (mounted) toast(context, 'مقدرتش أفتح الملف');
-      return;
     }
-    if (files.isEmpty || !mounted) return;
+  }
+
+  Future<void> _dropped(List<DropItem> items) async {
+    try {
+      final files = await readAttachments(context, [
+        for (final f in items)
+          if (f is! DropItemDirectory)
+            (name: f.name, size: f.length, read: f.readAsBytes),
+      ]);
+      await _offer(files);
+    } catch (e) {
+      debugPrint('$e');
+      if (mounted) toast(context, 'مقدرتش أفتح الملف');
+    }
+  }
+
+  /// A picture or files that were copied elsewhere. Text goes into the box by
+  /// itself.
+  Future<void> _paste() async {
+    try {
+      final copied = [
+        for (final p in await Pasteboard.files()) DropItemFile(p),
+      ];
+      if (!mounted) return;
+      if (copied.isNotEmpty) {
+        return await _offer(
+          await readAttachments(context, [
+            for (final f in copied)
+              (name: f.name, size: f.length, read: f.readAsBytes),
+          ]),
+        );
+      }
+      if (await Clipboard.hasStrings()) return;
+      final picture = await Pasteboard.image;
+      if (picture == null || picture.isEmpty) return;
+      await _offer([(name: 'صورة.png', mime: 'image/png', bytes: picture)]);
+    } catch (e) {
+      debugPrint('Paste: $e');
+    }
+  }
+
+  /// Nothing leaves before the user sees to whom, and what.
+  Future<void> _offer(List<Attachment> files) async {
+    final session = _link?.session;
+    if (files.isEmpty || !mounted || session == null) return;
     final names = files.map((f) => f.name).join('\n');
     if (!await confirm(
       context,
@@ -355,6 +418,7 @@ class _ChatViewState extends State<ChatView> {
     )) {
       return;
     }
+    if (!mounted) return;
     await _send((s, chatId) async {
       for (final f in files) {
         await s.sendFile(chatId, name: f.name, mime: f.mime, bytes: f.bytes);
@@ -494,6 +558,37 @@ class _ChatViewState extends State<ChatView> {
     );
   }
 
+  /// Files are being held over the chat.
+  bool _over = false;
+
+  /// On a keyboard Enter sends, and with Shift it is a new line.
+  Widget _typing(ChatSession session, Widget box) => !onDesktop
+      ? box
+      : Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: (_, event) {
+            if (event is! KeyDownEvent) return KeyEventResult.ignored;
+            final keys = HardwareKeyboard.instance;
+            if ({
+              LogicalKeyboardKey.enter,
+              LogicalKeyboardKey.numpadEnter,
+            }.contains(event.logicalKey)) {
+              if (keys.isShiftPressed || _text.value.isComposingRangeValid) {
+                return KeyEventResult.ignored;
+              }
+              _able(session, _sendText)?.call();
+              return KeyEventResult.handled;
+            }
+            if (event.logicalKey == LogicalKeyboardKey.keyV &&
+                (keys.isControlPressed || keys.isMetaPressed)) {
+              _able(session, _paste)?.call();
+            }
+            return KeyEventResult.ignored;
+          },
+          child: box,
+        );
+
   Widget _recordingBar() => Row(
     children: [
       IconButton(
@@ -537,7 +632,19 @@ class _ChatViewState extends State<ChatView> {
       MetaSession() => 'رسالة على ${type.label}',
       _ => 'اكتب رسالة',
     };
-    final chat = _chat(link, hint);
+    var chat = _chat(link, hint);
+    if (onDesktop) {
+      chat = DropTarget(
+        enable: ModalRoute.of(context)?.isCurrent ?? true,
+        onDragEntered: (_) => setState(() => _over = true),
+        onDragExited: (_) => setState(() => _over = false),
+        onDragDone: (d) => _able(session, () => _dropped(d.files))?.call(),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [chat, if (_over) const _DropHint()],
+        ),
+      );
+    }
     final links = _links;
     if (links.length < 2) return chat;
     return Column(
@@ -829,7 +936,11 @@ class _ChatViewState extends State<ChatView> {
                               'عرض سعر',
                               _sendQuote,
                             ),
-                            (Icons.folder_open, 'ملف من الموبايل', _sendFiles),
+                            (
+                              Icons.folder_open,
+                              'ملف من $deviceName',
+                              _sendFiles,
+                            ),
                           ])
                             PopupMenuItem(
                               value: action,
@@ -841,33 +952,38 @@ class _ChatViewState extends State<ChatView> {
                         ],
                       ),
                       Expanded(
-                        child: TextField(
-                          controller: _text,
-                          minLines: 1,
-                          maxLines: 5,
-                          decoration: InputDecoration(
-                            hintText: _thinking ? 'الـ AI بيكتب رد' : hint,
-                            isDense: true,
-                            suffixIcon: ValueListenableBuilder(
-                              valueListenable: _text,
-                              builder: (context, value, icon) =>
-                                  value.text.isEmpty ? icon! : const SizedBox(),
-                              child: IconButton(
-                                tooltip: 'اقترح رد',
-                                icon: _thinking
-                                    ? const SizedBox.square(
-                                        dimension: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.auto_awesome),
-                                onPressed:
-                                    !_sending &&
-                                        !_thinking &&
-                                        messages.isNotEmpty
-                                    ? _suggest
-                                    : null,
+                        child: _typing(
+                          session,
+                          TextField(
+                            controller: _text,
+                            minLines: 1,
+                            maxLines: 5,
+                            decoration: InputDecoration(
+                              hintText: _thinking ? 'الـ AI بيكتب رد' : hint,
+                              isDense: true,
+                              suffixIcon: ValueListenableBuilder(
+                                valueListenable: _text,
+                                builder: (context, value, icon) =>
+                                    value.text.isEmpty
+                                    ? icon!
+                                    : const SizedBox(),
+                                child: IconButton(
+                                  tooltip: 'اقترح رد',
+                                  icon: _thinking
+                                      ? const SizedBox.square(
+                                          dimension: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.auto_awesome),
+                                  onPressed:
+                                      !_sending &&
+                                          !_thinking &&
+                                          messages.isNotEmpty
+                                      ? _suggest
+                                      : null,
+                                ),
                               ),
                             ),
                           ),
@@ -899,6 +1015,30 @@ class _ChatViewState extends State<ChatView> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DropHint extends StatelessWidget {
+  const _DropHint();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IgnorePointer(
+      child: Container(
+        margin: const EdgeInsets.all(12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: colors.primaryContainer.withValues(alpha: .92),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.primary, width: 2),
+        ),
+        child: const Text(
+          'سيب الملف هنا',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+        ),
+      ),
     );
   }
 }
@@ -946,7 +1086,7 @@ class _Bubble extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * .8,
+          maxWidth: min(MediaQuery.sizeOf(context).width * .8, 480),
         ),
         decoration: BoxDecoration(
           color: m.fromMe ? colors.primaryContainer : colors.surface,
@@ -1207,10 +1347,15 @@ class _AttachmentState extends State<_Attachment> {
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
       if (video) {
         Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => VideoPage(file)))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => VideoPage(file),
+                fullscreenDialog: onDesktop,
+              ),
+            )
             .ignore();
       } else if (!await ChatMedia.openOutside(file, mime: m.mime) && mounted) {
-        toast(context, 'مفيش تطبيق على الموبايل يفتح الملف ده');
+        toast(context, 'مفيش برنامج هنا يفتح الملف ده');
       }
     } catch (e) {
       debugPrint('Media: $e');
@@ -1267,16 +1412,34 @@ class _Picture extends StatefulWidget {
 }
 
 class _PictureState extends State<_Picture> {
-  Uint8List? _bytes;
+  /// The latest ones, so that scrolling back asks WhatsApp for nothing again.
+  static final _had = <String, Uint8List>{};
+  static Future<void> _line = Future.value();
+
+  late Uint8List? _bytes = _had[widget.message.id];
   bool _busy = false;
 
-  Future<void> _load() async {
+  @override
+  void initState() {
+    super.initState();
+    // On a computer pictures show by themselves, one after the other. One that
+    // does not come keeps its button.
+    if (!onDesktop || _bytes != null || widget.session is! WaSession) return;
+    _line = _line.then((_) async {
+      if (mounted && _bytes == null && !_busy) await _load(asked: false);
+    });
+  }
+
+  Future<void> _load({bool asked = true}) async {
     setState(() => _busy = true);
     try {
-      _bytes = await widget.session.media(widget.message);
+      final bytes = await widget.session.media(widget.message);
+      _bytes = bytes;
+      _had[widget.message.id] = bytes;
+      if (_had.length > 40) _had.remove(_had.keys.first);
     } catch (e) {
       debugPrint('$e');
-      if (mounted) toast(context, 'مقدرتش أفتح الصورة');
+      if (mounted && asked) toast(context, 'مقدرتش أفتح الصورة');
     }
     if (mounted) setState(() => _busy = false);
   }

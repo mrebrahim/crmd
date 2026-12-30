@@ -52,7 +52,7 @@ class LaunchFailure implements Exception {
 class Launcher {
   Future<void> open(Uri uri) async {
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      throw const LaunchFailure('مفيش تطبيق يفتح ده على الموبايل');
+      throw const LaunchFailure('مفيش برنامج يفتح ده هنا');
     }
   }
 

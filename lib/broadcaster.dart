@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'chats.dart';
 import 'models.dart';
+import 'platform/device.dart';
 import 'store.dart';
 import 'text_utils.dart';
 import 'wa_hub.dart';
@@ -40,6 +41,11 @@ class Broadcaster extends ChangeNotifier {
   /// Why it stopped by itself.
   String? note;
   Timer? _timer;
+
+  /// When this device last sent one, and whether it has yet to ask if another
+  /// one is at it.
+  DateTime? _lastHere;
+  bool _unsure = false;
   bool _busy = false;
 
   /// Only customers with a chat already, who did not ask for quiet.
@@ -98,6 +104,7 @@ class Broadcaster extends ChangeNotifier {
   void start() {
     if (current == null || running) return;
     running = true;
+    _unsure = onDesktop;
     note = null;
     hub.keepAwake(true);
     notifyListeners();
@@ -132,7 +139,9 @@ class Broadcaster extends ChangeNotifier {
         .nonNulls
         .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
     final due = last?.add(Duration(seconds: current!.everySeconds));
-    final wait = due?.difference(DateTime.now()) ?? Duration.zero;
+    final wait = _unsure
+        ? Duration.zero
+        : due?.difference(DateTime.now()) ?? Duration.zero;
     _timer?.cancel();
     _timer = Timer(wait.isNegative ? Duration.zero : wait, _step);
   }
@@ -151,7 +160,35 @@ class Broadcaster extends ChangeNotifier {
     _next();
   }
 
+  /// A phone may be sending the same message. Nothing tells it to stop, so it
+  /// is this computer that keeps out of its way.
+  Future<bool> _elsewhere() async {
+    await load();
+    _unsure = false;
+    final since = DateTime.now().subtract(
+      Duration(seconds: max(300, (current?.everySeconds ?? 0) * 2)),
+    );
+    final mine = _lastHere;
+    return current?.targets
+            .map((t) => t.at)
+            .nonNulls
+            .any(
+              (t) => t.isAfter(since) && (mine == null || t.isAfter(mine)),
+            ) ??
+        false;
+  }
+
   Future<void> _one() async {
+    if (_unsure) {
+      if (await _elsewhere()) {
+        return pause(
+          'الرسالة دي لسه بتتبعت من جهاز تاني. كمّلها من هناك، أو وقفها هناك '
+          'واستنى 5 دقايق',
+        );
+      }
+      // Its turn comes at the usual pace.
+      return current == null ? pause() : null;
+    }
     final b = current!;
     final target = b.targets
         .where((t) => t.state == TargetState.waiting)
@@ -183,13 +220,23 @@ class Broadcaster extends ChangeNotifier {
     if (!running) return;
     // Counted as failed until it is known to be out: better one customer
     // missed than one who gets it twice.
-    await _mark(target, TargetState.failed);
+    final at = DateTime.now();
+    if (!await crm.api.claimTarget(target.id, at)) {
+      // Two devices at it would send at twice the pace that was chosen.
+      await load();
+      return pause('الرسالة دي شغالة من جهاز تاني. سيبها تكمل من هناك');
+    }
+    target
+      ..state = TargetState.failed
+      ..at = at;
+    notifyListeners();
     await link.session.send(
       link.chatId,
       fillIn(b.body, contact, target.code),
       confirmed: true,
     );
     await _mark(target, TargetState.sent);
+    _lastHere = DateTime.now();
     await crm.log(
       contact.id,
       ActivityType.whatsapp,

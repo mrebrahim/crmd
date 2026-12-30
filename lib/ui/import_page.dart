@@ -9,6 +9,7 @@ import '../app.dart';
 import '../chats.dart';
 import '../leads.dart';
 import '../models.dart';
+import '../platform/device.dart';
 import '../text_utils.dart';
 import 'assistant_page.dart';
 import 'common.dart';
@@ -57,8 +58,9 @@ class Picker {
   }
 
   /// A picture taken just before Android closed the app to free memory.
-  Future<List<Picked>> lost() async =>
-      _read((await ImagePicker().retrieveLostData()).files ?? []);
+  Future<List<Picked>> lost() async => !onAndroid
+      ? const []
+      : _read((await ImagePicker().retrieveLostData()).files ?? []);
 }
 
 /// Turns a picture, an Excel file or a CSV file into customers, after the user
@@ -303,16 +305,17 @@ class _ImportPageState extends State<ImportPage> {
     padding: const EdgeInsets.all(16),
     children: [
       for (final (icon, title, text, pick, needsAi) in [
-        (
-          Icons.photo_camera_outlined,
-          'صوّر دلوقتي',
-          'ورقة مكتوبة بالإيد، كشف مطبوع، أو كارت',
-          widget.picker.camera,
-          true,
-        ),
+        if (!onDesktop)
+          (
+            Icons.photo_camera_outlined,
+            'صوّر دلوقتي',
+            'ورقة مكتوبة بالإيد، كشف مطبوع، أو كارت',
+            widget.picker.camera,
+            true,
+          ),
         (
           Icons.photo_library_outlined,
-          'صور من الموبايل',
+          'صور من $deviceName',
           'سكرين شوت أو صور متصورة، لحد 10 مرة واحدة',
           widget.picker.gallery,
           true,
@@ -321,8 +324,8 @@ class _ImportPageState extends State<ImportPage> {
           Icons.table_chart_outlined,
           'ملف Excel أو CSV',
           ai
-              ? 'بيتقرا على موبايلك من غير AI. وينفع PDF كمان'
-              : 'بيتقرا على موبايلك من غير AI',
+              ? 'بيتقرا على $deviceName من غير AI. وينفع PDF كمان'
+              : 'بيتقرا على $deviceName من غير AI',
           widget.picker.file,
           false,
         ),

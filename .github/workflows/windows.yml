@@ -38,9 +38,12 @@ jobs:
       - name: The real page in a real web view
         run: flutter test integration_test/page_test.dart -d windows
 
+      - name: The whole app, and WhatsApp's kinds of sound and video
+        run: flutter test integration_test/app_test.dart -d windows
+
       - name: Build
         run: |
-          flutter build windows --release -t lib/trial.dart
+          flutter build windows --release
           # What a clean Windows does not have.
           foreach ($f in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
             Copy-Item "$env:SystemRoot\System32\$f" build\windows\x64\runner\Release\
@@ -70,3 +73,19 @@ jobs:
           name: zabonak-setup
           path: build/setup/*.exe
           compression-level: 0
+
+  # The phone's app is made elsewhere; this only makes sure that it still can be.
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Flutter 3.50.4
+        run: |
+          git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git ~/flutter
+          echo ~/flutter/bin >> "$GITHUB_PATH"
+      - run: flutter build apk --release

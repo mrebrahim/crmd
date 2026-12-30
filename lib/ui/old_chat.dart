@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +6,7 @@ import '../app.dart';
 import '../channels.dart';
 import '../chat_export.dart';
 import '../models.dart';
+import '../platform/device.dart';
 import '../text_utils.dart';
 import '../wa_hub.dart';
 import 'common.dart';
@@ -26,45 +28,80 @@ Future<void> showOldChatSteps(BuildContext context, Contact c) =>
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
-            for (final (i, step) in const [
+            if (onDesktop) const Text('من موبايلك:'),
+            for (final (i, step) in [
               'افتح شات العميل في الواتساب',
               'دوس على التلات نقط ⋮ فوق، وبعدها "المزيد"، وبعدها '
                   '"تصدير الدردشة" (Export chat)',
               'اختار "بدون وسائط" (Without media)',
-              'من القايمة اللي هتظهر اختار "زبونك"',
+              if (!onDesktop)
+                'من القايمة اللي هتظهر اختار "زبونك"'
+              else
+                'ابعت الملف للكمبيوتر ده، بالإيميل مثلاً، واختاره من هنا',
             ].indexed)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Text('${i + 1}. $step'),
               ),
             const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () async {
-                _wanted = c.id;
-                final app = Scope.read(context).account(c.accountId)?.whatsApp;
-                final launcher = Scope.launcherOf(context);
-                final ok = !Channel.whatsapp.availableFor(c)
-                    ? await attempt(
-                        context,
-                        () => launcher.open(Uri.parse('https://wa.me/')),
-                      )
-                    : await attempt(
-                        context,
-                        () => launcher.message(
-                          c,
-                          Channel.whatsapp,
-                          '',
-                          app ?? WhatsAppApp.any,
-                        ),
-                      );
-                if (ok && context.mounted) Navigator.pop(context);
-              },
-              child: const Text('افتح الواتساب'),
-            ),
+            if (onDesktop)
+              FilledButton(
+                onPressed: () => _fromFile(context, c),
+                child: const Text('اختار الملف'),
+              )
+            else
+              FilledButton(
+                onPressed: () async {
+                  _wanted = c.id;
+                  final app = Scope.read(context)
+                      .account(c.accountId)
+                      ?.whatsApp;
+                  final launcher = Scope.launcherOf(context);
+                  final ok = !Channel.whatsapp.availableFor(c)
+                      ? await attempt(
+                          context,
+                          () => launcher.open(Uri.parse('https://wa.me/')),
+                        )
+                      : await attempt(
+                          context,
+                          () => launcher.message(
+                            c,
+                            Channel.whatsapp,
+                            '',
+                            app ?? WhatsAppApp.any,
+                          ),
+                        );
+                  if (ok && context.mounted) Navigator.pop(context);
+                },
+                child: const Text('افتح الواتساب'),
+              ),
           ],
         ),
       ),
     );
+
+Future<void> _fromFile(BuildContext context, Contact c) async {
+  final SharedChat? chat;
+  try {
+    final f = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['txt', 'zip'],
+    );
+    if (f == null) return;
+    chat = sharedFile(f.name, await f.readAsBytes());
+  } catch (e) {
+    debugPrint('Old chat: $e');
+    if (context.mounted) toast(context, 'مقدرتش أفتح الملف');
+    return;
+  }
+  if (!context.mounted) return;
+  if (chat == null) return toast(context, 'مفيش شات في الملف ده');
+  _wanted = c.id;
+  final navigator = Navigator.of(context)..pop();
+  navigator
+      .push(MaterialPageRoute<void>(builder: (_) => OldChatPage(chat!)))
+      .ignore();
+}
 
 /// A chat that was shared from WhatsApp: whose it is, and into their chat.
 class OldChatPage extends StatefulWidget {
@@ -133,6 +170,7 @@ class _OldChatPageState extends State<OldChatPage> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
+    if (onDesktop) return openContact(context, contact.id);
     navigator.pushReplacement(
       MaterialPageRoute<void>(builder: (_) => ContactPage(id: contact.id)),
     );
@@ -248,10 +286,10 @@ class _OldChatPageState extends State<OldChatPage> {
           child: const Text('ضيفه للشات'),
         ),
         const SizedBox(height: 8),
-        const Text(
-          'بيتحفظ على موبايلك بس.',
+        Text(
+          onDesktop ? 'بيتحفظ على الكمبيوتر ده بس.' : 'بيتحفظ على موبايلك بس.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12),
+          style: const TextStyle(fontSize: 12),
         ),
       ],
     );

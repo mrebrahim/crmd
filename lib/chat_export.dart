@@ -1,6 +1,10 @@
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'platform/device.dart';
 import 'text_utils.dart';
 
 /// A file that WhatsApp's "Export chat" made, as it was shared with the app.
@@ -13,7 +17,7 @@ class SharedChats extends ValueNotifier<List<SharedChat>> {
   static const _native = MethodChannel('sales_crm/native');
 
   Future<void> look() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!onAndroid) return;
     try {
       final all = await _native.invokeListMethod<Object?>('takeShared');
       if (all == null || all.isEmpty) return;
@@ -33,6 +37,24 @@ class SharedChats extends ValueNotifier<List<SharedChat>> {
     if (all.isNotEmpty) value = const [];
     return all;
   }
+}
+
+/// The same from a file on a computer: the text itself, or the zip it came in.
+SharedChat? sharedFile(String name, Uint8List bytes) {
+  var text = bytes;
+  var called = name;
+  if (name.toLowerCase().endsWith('.zip')) {
+    final inside = ZipDecoder()
+        .decodeBytes(bytes)
+        .files
+        .where((f) => f.isFile && f.name.toLowerCase().endsWith('.txt'))
+        .firstOrNull;
+    // A chat of many years is a few MB.
+    if (inside == null || inside.size > 50 * 1024 * 1024) return null;
+    text = inside.readBytes() ?? Uint8List(0);
+    called = '${name.substring(0, name.length - 4)}.txt';
+  }
+  return (name: called, text: utf8.decode(text, allowMalformed: true));
 }
 
 typedef ExportLine = ({String sender, DateTime time, String text});

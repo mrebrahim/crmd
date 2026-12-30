@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../models.dart';
+import '../platform/device.dart';
 import 'ai_key_page.dart';
 import 'assistant_page.dart';
 import 'brand.dart';
@@ -144,7 +145,7 @@ class AccountsPage extends StatelessWidget {
             ),
           ),
           const SectionTitle('إشعار لما العميل يرد'),
-          const WatchSettings(),
+          if (!onDesktop) const WatchSettings(),
           const SectionTitle('عروض الأسعار'),
           Card(
             clipBehavior: Clip.antiAlias,

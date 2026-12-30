@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:mime/mime.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'chats.dart';
+import 'platform/device.dart';
 import 'wa_hub.dart';
 
 /// Videos and documents from the chats, kept for a while in the phone's cache
@@ -82,11 +84,18 @@ class ChatMedia {
     }
   }
 
-  /// In whatever app the phone has for it. Whether there is one.
-  static Future<bool> openOutside(File file, {String? mime}) async =>
-      await _native.invokeMethod<bool>('openFile', {
-        'path': file.path,
-        'mime': mime ?? lookupMimeType(file.path),
-      }) ??
-      false;
+  /// In whatever app the device has for it. Whether there is one.
+  static Future<bool> openOutside(File file, {String? mime}) async {
+    if (onDesktop) {
+      // Something that could be a program is shown in its folder instead.
+      if (!safeToOpen(file.path)) return launchUrl(Uri.file(file.parent.path));
+      await markForeign(file);
+      return launchUrl(Uri.file(file.path));
+    }
+    return await _native.invokeMethod<bool>('openFile', {
+          'path': file.path,
+          'mime': mime ?? lookupMimeType(file.path),
+        }) ??
+        false;
+  }
 }

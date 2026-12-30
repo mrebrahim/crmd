@@ -43,6 +43,9 @@ abstract class Api {
   /// The unfinished broadcast, with its targets.
   Future<Row?> openBroadcast();
   Future<int> broadcastsSince(DateTime since);
+
+  /// Takes a customer's turn in a broadcast. False when another device did.
+  Future<bool> claimTarget(String id, DateTime at);
   Future<void> markReplied(List<String> contactIds);
 
   Future<List<Row>> metaPages();
@@ -216,6 +219,16 @@ class SupabaseApi implements Api {
       .isFilter('ended_at', null)
       .order('id', referencedTable: 'broadcast_targets', ascending: true)
       .maybeSingle();
+
+  @override
+  Future<bool> claimTarget(String id, DateTime at) async =>
+      (await _db
+              .from('broadcast_targets')
+              .update({'state': 'failed', 'at': at.toUtc().toIso8601String()})
+              .eq('id', id)
+              .eq('state', 'waiting')
+              .select('id'))
+          .isNotEmpty;
 
   @override
   Future<int> broadcastsSince(DateTime since) => _db

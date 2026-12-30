@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -5,6 +6,7 @@ import '../app.dart';
 import '../channels.dart';
 import '../chats.dart';
 import '../models.dart';
+import '../platform/device.dart';
 import '../text_utils.dart';
 import '../meta_hub.dart';
 import '../store.dart';
@@ -64,22 +66,34 @@ Future<bool> confirm(BuildContext context, String question, String yes) async =>
     ) ??
     false;
 
-Future<T?> showSheet<T>(BuildContext context, Widget child) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
+Future<T?> showSheet<T>(BuildContext context, Widget child) => onDesktop
+    ? showDialog<T>(
+        context: context,
+        builder: (context) => Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: child,
+            ),
+          ),
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          child: child,
+      )
+    : showModalBottomSheet<T>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (context) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            child: child,
+          ),
         ),
-      ),
-    );
+      );
 
 Future<DateTime?> pickDateTime(BuildContext context, [DateTime? from]) async {
   final now = DateTime.now();
@@ -106,8 +120,20 @@ Future<DateTime?> pickDateTime(BuildContext context, [DateTime? from]) async {
   return picked;
 }
 
+/// What [callContact] does here.
+String get callLabel => onDesktop ? 'انسخ الرقم' : 'اتصل';
+IconData get callIcon => onDesktop ? Icons.copy : Icons.call;
+
 /// Dials, records the call, and asks how it went for when the user is back.
+/// A computer calls nobody: it only hands over the number.
 Future<void> callContact(BuildContext context, Contact contact) async {
+  if (onDesktop) {
+    await Clipboard.setData(ClipboardData(text: '+${contact.phone}'));
+    if (context.mounted) {
+      toast(context, 'الرقم اتنسخ. كلمه من موبايلك وبعدها دوس "قيّم"');
+    }
+    return;
+  }
   final crm = Scope.read(context);
   final launcher = Scope.launcherOf(context);
   if (!await attempt(context, () => launcher.call(contact))) return;
@@ -151,10 +177,17 @@ Future<void> messageContact(
   );
 }
 
-void openContact(BuildContext context, String id) => Navigator.push(
-  context,
-  MaterialPageRoute<void>(builder: (_) => ContactPage(id: id)),
-);
+void openContact(BuildContext context, String id) {
+  if (onDesktop) {
+    final desk = Scope.deskOf(context);
+    Navigator.popUntil(context, (r) => r.isFirst);
+    return desk.open(id);
+  }
+  Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => ContactPage(id: id)),
+  );
+}
 
 class StatusBadge extends StatelessWidget {
   const StatusBadge(this.status, {super.key});

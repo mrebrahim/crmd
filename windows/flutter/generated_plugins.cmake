@@ -4,11 +4,15 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   app_links
+  desktop_drop
   file_selector_windows
   fullscreen_window
+  media_kit_libs_windows_video
+  pasteboard
   printing
   record_windows
   url_launcher_windows
+  media_kit_video
   webview_win_floating
 )
 

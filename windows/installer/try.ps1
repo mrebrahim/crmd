@@ -1,32 +1,33 @@
-# On the build machine: is what the user downloads a program that opens, shows
-# the linking code, and finds its own storage again after closing and updating?
+# On the build machine: is what the user downloads a program that opens on the
+# sign-in page, once at a time, and goes over an older copy?
 $ErrorActionPreference = 'Stop'
 $setup = (Get-ChildItem build\setup\*.exe)[0].FullName
 $exe = "$env:LOCALAPPDATA\Programs\Zabonak\Zabonak.exe"
-$log = "$env:LOCALAPPDATA\Zabonak\Zabonak\trial.log"
+$log = "$env:LOCALAPPDATA\Zabonak\Zabonak\zabonak.log"
 New-Item -ItemType Directory -Force build\seen | Out-Null
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 function Install {
   $p = Start-Process $setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
   if ($p.ExitCode) { throw "Setup ended with $($p.ExitCode)" }
 }
 
+function Shown { if (Test-Path $log) { @(Select-String -SimpleMatch 'shown signedIn=False' $log).Count } else { 0 } }
+
 function Open([int]$time) {
   $p = Start-Process $exe -PassThru
-  $want = "opened=$time linked=False"
-  foreach ($i in 1..90) {
+  foreach ($i in 1..60) {
     Start-Sleep 1
     if ($p.HasExited) { throw "It closed by itself: $($p.ExitCode)" }
-    if ((Test-Path $log) -and (Select-String -Quiet -SimpleMatch $want $log)) { break }
+    if ((Shown) -ge $time) { break }
   }
-  Start-Sleep 4
-  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  Start-Sleep 5
+  if ($p.HasExited) { throw "It closed by itself: $($p.ExitCode)" }
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
   $shot.Save("$PWD\build\seen\$time.png")
-  if (Test-Path $log) { Copy-Item $log build\seen\ ; Get-Content $log }
-  if (-not (Test-Path $log) -or -not (Select-String -Quiet -SimpleMatch $want $log)) { throw "Never saw: $want" }
+  if ((Shown) -ne $time) { throw "Opened $(Shown) times, not $time" }
 
   # A second copy gives way to the first.
   $second = Start-Process $exe -PassThru
@@ -42,4 +43,11 @@ Open 1
 Open 2
 Install
 Open 3
-Write-Host 'Installed, opened, closed and updated; the storage was there each time.'
+Get-Content $log
+
+# Nobody but us sees this machine's screen: small, for the log.
+$big = [System.Drawing.Image]::FromFile("$PWD\build\seen\3.png")
+$small = New-Object System.Drawing.Bitmap $big, 800, ([int](800 * $big.Height / $big.Width))
+$small.Save("$PWD\build\seen\small.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+Write-Host "SCREEN $([Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\build\seen\small.jpg")))"
+Write-Host 'Installed, opened, closed and updated.'

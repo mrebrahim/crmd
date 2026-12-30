@@ -260,8 +260,8 @@ class FollowUpCard extends StatelessWidget {
                   if (contact.phone != null)
                     TextButton.icon(
                       onPressed: () => callContact(context, contact),
-                      icon: const Icon(Icons.call),
-                      label: const Text('اتصل'),
+                      icon: Icon(callIcon),
+                      label: Text(callLabel),
                     ),
                   TextButton.icon(
                     onPressed: () => messageContact(context, contact),

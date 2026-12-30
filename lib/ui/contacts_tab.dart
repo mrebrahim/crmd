@@ -188,6 +188,7 @@ class _ContactsTabState extends State<ContactsTab> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
           child: TextField(
             controller: _search,
+            focusNode: Scope.deskOf(context).search,
             onChanged: _type,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
@@ -338,6 +339,9 @@ class _ContactCard extends StatelessWidget {
     final channel = Channel.of(contact).firstOrNull;
     return Card(
       clipBehavior: Clip.antiAlias,
+      color: Scope.deskOf(context).contact == contact.id
+          ? Theme.of(context).colorScheme.primaryContainer
+          : null,
       child: ListTile(
         leading: channel == null
             ? null
@@ -398,8 +402,8 @@ class _ContactCard extends StatelessWidget {
         trailing: contact.phone == null
             ? null
             : IconButton(
-                tooltip: 'اتصل',
-                icon: const Icon(Icons.call),
+                tooltip: callLabel,
+                icon: Icon(callIcon),
                 onPressed: () => callContact(context, contact),
               ),
       ),

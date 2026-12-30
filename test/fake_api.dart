@@ -115,6 +115,15 @@ class FakeApi implements Api {
   }
 
   @override
+  Future<bool> claimTarget(String id, DateTime at) async {
+    await _net();
+    final row = _row('broadcast_targets', id);
+    if ((row['state'] ?? 'waiting') != 'waiting') return false;
+    row.addAll({'state': 'failed', 'at': at.toUtc().toIso8601String()});
+    return true;
+  }
+
+  @override
   Future<int> broadcastsSince(DateTime since) async =>
       tables['broadcast_targets']!
           .where((t) => {'sent', 'failed'}.contains(t['state']))

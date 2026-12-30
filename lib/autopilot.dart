@@ -7,6 +7,7 @@ import 'broadcaster.dart' show nameSlot;
 import 'chats.dart';
 import 'device_files.dart';
 import 'models.dart';
+import 'platform/device.dart';
 import 'store.dart';
 import 'wa_hub.dart';
 
@@ -51,7 +52,7 @@ class Autopilot {
     required void Function() onLook,
     required void Function() onShared,
   }) async {
-    if (!hub.supported) return;
+    if (!hub.supported || onDesktop) return;
     Future<void> woken() async {
       try {
         if (signedIn()) await wake();
@@ -71,7 +72,7 @@ class Autopilot {
 
   /// Asks the phone not to put the app to sleep. Shows its own question, once.
   static Future<void> allowBackground() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!onAndroid) return;
     try {
       await _native.invokeMethod<void>('allowBackground');
     } catch (e) {
@@ -86,7 +87,7 @@ class Autopilot {
       for (final f in crm.followUps)
         if (f.send == SendState.waiting && !_past(f)) f.dueAt,
     ];
-    if (hub.supported) {
+    if (hub.supported && !onDesktop) {
       _native
           .invokeMethod<void>('schedule', [
             for (final t in times) t.millisecondsSinceEpoch,
@@ -195,6 +196,8 @@ class Autopilot {
       }
       final found = hub.chatWith(c);
       if (found == null && hub.sessions.isNotEmpty) {
+        // The phone may know a chat that did not come here.
+        if (onDesktop) return;
         return crm.autoFailed(f, 'العميل ملوش رقم واتساب');
       }
       if (found != null &&
@@ -223,6 +226,8 @@ class Autopilot {
           [for (final x in t.files) (x, await crm.templateFile(x))],
       ];
     } on FileElsewhere catch (e) {
+      // The files are on the phone, which sends it itself.
+      if (onDesktop) return;
       return crm.autoFailed(f, e.message);
     }
     while (f.dueAt.isAfter(DateTime.now())) {

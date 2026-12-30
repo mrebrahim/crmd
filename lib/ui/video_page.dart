@@ -48,7 +48,7 @@ class _VideoPageState extends State<VideoPage> {
     await _video.pause().catchError((Object _) {});
     final ok = await ChatMedia.openOutside(widget.file);
     if (!ok && mounted) {
-      toast(context, 'مفيش تطبيق على الموبايل يفتح الفيديو ده');
+      toast(context, 'مفيش برنامج هنا يفتح الفيديو ده');
     }
   }
 

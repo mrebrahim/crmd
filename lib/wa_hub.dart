@@ -8,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'chat_cache.dart';
 import 'chats.dart';
 import 'models.dart';
+import 'platform/device.dart';
 import 'platform/page_host.dart';
 import 'store.dart';
 import 'wa_page.dart';
@@ -607,7 +608,8 @@ class WhatsAppHub extends ChangeNotifier {
 
   /// Keeps the screen on, without which the pages stop working.
   void keepAwake(bool on) {
-    if (supported) _native.invokeMethod<void>('keepAwake', on).ignore();
+    if (!supported || onDesktop) return;
+    _native.invokeMethod<void>('keepAwake', on).ignore();
   }
 
   void add(WaSession session) {

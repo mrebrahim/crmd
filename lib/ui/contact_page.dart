@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../channels.dart';
+import '../chats.dart';
 import '../models.dart';
+import '../platform/device.dart';
 import '../text_utils.dart';
 import '../meta_hub.dart';
 import 'chat_view.dart';
@@ -15,8 +17,14 @@ import '../wa_hub.dart';
 import 'old_chat.dart';
 
 class ContactPage extends StatefulWidget {
-  const ContactPage({super.key, required this.id});
+  const ContactPage({super.key, required this.id, this.onClose, this.back});
   final String id;
+
+  /// Set where this is a part of the window and not a page over it.
+  final VoidCallback? onClose;
+
+  /// Goes back to the list, where the window has no room for both.
+  final VoidCallback? back;
 
   @override
   State<ContactPage> createState() => _ContactPageState();
@@ -78,9 +86,9 @@ class _ContactPageState extends State<ContactPage> {
       return;
     }
     if (!mounted) return;
-    final navigator = Navigator.of(context);
+    final leave = widget.onClose ?? Navigator.of(context).pop;
     if (await attempt(context, () => Scope.read(context).deleteContact(c.id))) {
-      navigator.pop();
+      leave();
     }
   }
 
@@ -101,7 +109,11 @@ class _ContactPageState extends State<ContactPage> {
       initialIndex: hasChat ? 0 : 1,
       child: Scaffold(
         appBar: AppBar(
-          titleSpacing: 0,
+          automaticallyImplyLeading: widget.onClose == null,
+          leading: widget.back == null
+              ? null
+              : BackButton(onPressed: widget.back),
+          titleSpacing: widget.onClose == null || widget.back != null ? 0 : 20,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -171,87 +183,107 @@ class _ContactPageState extends State<ContactPage> {
             ),
           ],
         ),
-        body: Column(
-          children: [
-            // Gives the chat the room while the keyboard is up.
-            if (!typing)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => c.phone == null
-                            ? _edit(c)
-                            : callContact(context, c),
-                        icon: const Icon(Icons.call),
-                        label: Text(c.phone == null ? 'ضيف الرقم' : 'اتصل'),
-                      ),
+        body: LayoutBuilder(
+          builder: (context, box) {
+            final head = typing ? const <Widget>[] : _head(c, link, hasChat);
+            final chat = ChatView(key: _chat, contact: c);
+            if (onDesktop && box.maxWidth >= 760) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: chat),
+                  const VerticalDivider(width: 1),
+                  SizedBox(
+                    width: 350,
+                    child: Column(
+                      children: [
+                        ...head,
+                        Expanded(child: _details(c)),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.tonalIcon(
-                        onPressed: () => showSheet<void>(
-                          context,
-                          ResultSheet(
-                            contact: c,
-                            kind: FollowUpKind.message,
-                            type: hasChat
-                                ? link?.session.typeOf(link.chatId) ??
-                                      ActivityType.note
-                                : ActivityType.note,
-                          ),
-                        ),
-                        icon: const Icon(Icons.flag_outlined),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text('قيّم: ${c.status.label}'),
-                        ),
-                      ),
-                    ),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                ...head,
+                const TabBar(
+                  tabs: [
+                    Tab(text: 'الشات'),
+                    Tab(text: 'المتابعة'),
                   ],
                 ),
-              ),
-            if (!typing && c.hasChat)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Wrap(
-                    spacing: 6,
-                    children: ChannelBadge.of(context, c),
-                  ),
-                ),
-              ),
-            if (!typing && c.nameless)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: OutlinedButton.icon(
-                  onPressed: () =>
-                      showSheet<void>(context, _NameSheet(contact: c)),
-                  icon: const Icon(Icons.person_add_alt),
-                  label: const Text('الاسم مش باين. سجله'),
-                ),
-              ),
-            const TabBar(
-              tabs: [
-                Tab(text: 'الشات'),
-                Tab(text: 'المتابعة'),
+                Expanded(child: TabBarView(children: [chat, _details(c)])),
               ],
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  ChatView(contact: c),
-                  _details(c),
-                ],
-              ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
   }
+
+  final _chat = GlobalKey();
+
+  /// What is done most often, above the rest. A phone hides it while the
+  /// keyboard is up, to give the chat the room.
+  List<Widget> _head(Contact c, ChatLink? link, bool hasChat) => [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: () =>
+                  c.phone == null ? _edit(c) : callContact(context, c),
+              icon: Icon(c.phone == null ? Icons.add : callIcon),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(c.phone == null ? 'ضيف الرقم' : callLabel),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton.tonalIcon(
+              onPressed: () => showSheet<void>(
+                context,
+                ResultSheet(
+                  contact: c,
+                  kind: FollowUpKind.message,
+                  type: hasChat
+                      ? link?.session.typeOf(link.chatId) ?? ActivityType.note
+                      : ActivityType.note,
+                ),
+              ),
+              icon: const Icon(Icons.flag_outlined),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('قيّم: ${c.status.label}'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    if (c.hasChat)
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Wrap(spacing: 6, children: ChannelBadge.of(context, c)),
+        ),
+      ),
+    if (c.nameless)
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: OutlinedButton.icon(
+          onPressed: () => showSheet<void>(context, _NameSheet(contact: c)),
+          icon: const Icon(Icons.person_add_alt),
+          label: const Text('الاسم مش باين. سجله'),
+        ),
+      ),
+  ];
 
   void _edit(Contact c) => Navigator.push(
     context,
@@ -259,7 +291,7 @@ class _ContactPageState extends State<ContactPage> {
   );
 
   Future<void> _setIgnored(Contact c) async {
-    final navigator = Navigator.of(context);
+    final leave = widget.onClose ?? Navigator.of(context).pop;
     final ignore = c.status != Status.ignored;
     final ok = await attempt(
       context,
@@ -267,7 +299,7 @@ class _ContactPageState extends State<ContactPage> {
         'status': (ignore ? Status.ignored : Status.inbox).name,
       }),
     );
-    if (ok && ignore) navigator.pop();
+    if (ok && ignore) leave();
   }
 
   Widget _details(Contact c) {

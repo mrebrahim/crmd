@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../app.dart';
 import '../qr_server.dart';
 import '../chats.dart';
+import '../platform/page_host.dart';
 import '../wa_hub.dart';
 import 'accounts_page.dart';
 import 'common.dart';
@@ -199,6 +201,16 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
         ),
       );
     }
+    // A computer's screen is not the phone that links it, so the code itself is
+    // all there is to show.
+    final wide = PageHost.current?.narrow == false;
+    if (wide && !_showPage) {
+      return LinkCode(
+        session,
+        onReload: () => hub.reload(session),
+        onPage: () => setState(() => _showPage = true),
+      );
+    }
     return Column(
       children: [
         Row(
@@ -212,12 +224,13 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
                     : setState(() => _showPage = false),
               ),
             const Spacer(),
-            IconButton(
-              tooltip: session.fullPage ? 'عرض الموبايل' : 'عرض الصفحة كاملة',
-              isSelected: session.fullPage,
-              icon: const Icon(Icons.desktop_windows_outlined),
-              onPressed: () => hub.toggleFullPage(session),
-            ),
+            if (!wide)
+              IconButton(
+                tooltip: session.fullPage ? 'عرض الموبايل' : 'عرض الصفحة كاملة',
+                isSelected: session.fullPage,
+                icon: const Icon(Icons.desktop_windows_outlined),
+                onPressed: () => hub.toggleFullPage(session),
+              ),
             IconButton(
               tooltip: 'حمّل تاني',
               icon: const Icon(Icons.refresh),
@@ -228,7 +241,7 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
         Expanded(
           child: _Page(key: ObjectKey(web), web: web),
         ),
-        if (session.status == LinkStatus.needsLink)
+        if (!wide && session.status == LinkStatus.needsLink)
           LinkHint(key: ObjectKey(session), session: session),
       ],
     );
@@ -276,9 +289,94 @@ class _PageState extends State<_Page> {
   }
 
   @override
-  Widget build(BuildContext context) => _here
+  Widget build(BuildContext context) =>
+      // On Windows the page is above all that Flutter draws, a question too.
+      _here && (ModalRoute.of(context)?.isCurrent ?? true)
       ? WebViewWidget(controller: widget.web)
       : const Center(child: CircularProgressIndicator());
+}
+
+/// The linking code, large, with what to do with it.
+class LinkCode extends StatelessWidget {
+  const LinkCode(
+    this.session, {
+    super.key,
+    required this.onReload,
+    required this.onPage,
+  });
+  final WaSession session;
+  final VoidCallback onReload, onPage;
+
+  @override
+  Widget build(BuildContext context) {
+    final qr = session.page.qr;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Wrap(
+          spacing: 56,
+          runSpacing: 32,
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 360,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  Text(
+                    'اربط الواتساب',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const Text('1. افتح الواتساب على موبايلك.'),
+                  const Text('2. ادخل على "الأجهزة المرتبطة".'),
+                  const Text('3. دوس "ربط جهاز" وصوّر الكود اللي هنا.'),
+                  const Text('الشاتات بتفضل على الكمبيوتر ده.'),
+                  Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: onReload,
+                        child: const Text('هات كود جديد'),
+                      ),
+                      TextButton(
+                        onPressed: onPage,
+                        child: const Text('افتح صفحة واتساب ويب'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              width: 340,
+              height: 340,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                // The phone reads it off white only.
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+              child: qr == null
+                  ? const CircularProgressIndicator()
+                  : Image.memory(
+                      base64Decode(qr.split(',').last),
+                      width: 300,
+                      height: 300,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      semanticLabel: 'كود الربط',
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// How to link, on the same phone, without a second screen for the QR code.

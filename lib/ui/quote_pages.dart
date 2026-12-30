@@ -7,6 +7,7 @@ import 'package:printing/printing.dart';
 
 import '../app.dart';
 import '../models.dart';
+import '../platform/device.dart';
 import '../quote_pdf.dart';
 import '../quotes.dart';
 import '../text_utils.dart';
@@ -716,7 +717,7 @@ class _QuotePageState extends State<_QuotePage> {
     final crm = Scope.read(context);
     final logo = await crm.logo();
     if (logo == null && crm.company!.logo != null && mounted) {
-      toast(context, 'اللوجو مش على الموبايل ده. ارفعه من بيانات الشركة');
+      toast(context, 'اللوجو مش على $deviceName ده. ارفعه من بيانات الشركة');
     }
     return quotePdf(_quote, crm.company!, logo);
   }

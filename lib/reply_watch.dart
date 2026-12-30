@@ -10,6 +10,7 @@ import 'autopilot.dart';
 import 'chats.dart';
 import 'meta_hub.dart';
 import 'models.dart';
+import 'platform/device.dart';
 import 'store.dart';
 import 'wa_hub.dart';
 
@@ -175,7 +176,7 @@ class ReplyWatch extends ChangeNotifier {
   }
 
   Future<void> _keep(bool value) async {
-    if (!hub.supported) return;
+    if (!hub.supported || onDesktop) return;
     try {
       await _native.invokeMethod<void>('watch', value);
     } catch (e) {
@@ -197,7 +198,7 @@ class ReplyWatch extends ChangeNotifier {
   /// While all chats are got for the first time the phone stays awake for it.
   void _hold() {
     final hold = on && hub.loadingAll.isNotEmpty;
-    if (hold == _held || !hub.supported) return;
+    if (hold == _held || !hub.supported || onDesktop) return;
     _held = hold;
     _native
         .invokeMethod<void>('hold', hold)

@@ -15,14 +15,33 @@ typedef Attachment = ({String name, String mime, Uint8List bytes});
 
 /// Lets the user pick files; the ones that are too big are left out, and said.
 Future<List<Attachment>> pickAttachments(BuildContext context) async {
+  final files = [
+    for (final f in await FilePicker.pickFiles())
+      (name: f.name, size: f.length, read: f.readAsBytes),
+  ];
+  return context.mounted ? readAttachments(context, files) : const [];
+}
+
+/// Reads files from wherever they come, and says which are too big.
+Future<List<Attachment>> readAttachments(
+  BuildContext context,
+  List<
+    ({
+      String name,
+      Future<int?> Function() size,
+      Future<Uint8List> Function() read,
+    })
+  >
+  files,
+) async {
   final picked = <Attachment>[];
   var tooBig = false;
-  for (final f in await FilePicker.pickFiles()) {
-    if ((await f.length() ?? 0) > maxFileBytes) {
+  for (final f in files) {
+    if ((await f.size() ?? 0) > maxFileBytes) {
       tooBig = true;
       continue;
     }
-    final bytes = await f.readAsBytes();
+    final bytes = await f.read();
     if (bytes.length > maxFileBytes) {
       tooBig = true;
       continue;

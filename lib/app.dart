@@ -1,10 +1,13 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'broadcaster.dart';
 import 'channels.dart';
+import 'desk.dart';
 import 'finder.dart';
 import 'chat_export.dart';
 import 'meta_hub.dart';
+import 'platform/device.dart';
 import 'platform/page_host.dart';
 import 'reply_watch.dart';
 import 'store.dart';
@@ -24,6 +27,7 @@ class Scope extends InheritedNotifier<Crm> {
     required this.broadcaster,
     required this.finder,
     required this.launcher,
+    required this.desk,
     required this.signOut,
     required super.child,
   }) : super(notifier: crm);
@@ -34,6 +38,7 @@ class Scope extends InheritedNotifier<Crm> {
   final Broadcaster broadcaster;
   final Finder finder;
   final Launcher launcher;
+  final Desk desk;
   final Future<void> Function() signOut;
 
   /// Rebuilds the caller whenever the data changes.
@@ -51,6 +56,7 @@ class Scope extends InheritedNotifier<Crm> {
       _of(context).broadcaster;
   static Finder finderOf(BuildContext context) => _of(context).finder;
   static Launcher launcherOf(BuildContext context) => _of(context).launcher;
+  static Desk deskOf(BuildContext context) => _of(context).desk;
   static Future<void> Function() signOutOf(BuildContext context) =>
       _of(context).signOut;
 }
@@ -94,6 +100,7 @@ class _AppState extends State<App> {
     widget.meta,
     memory: widget.finds,
   );
+  final _desk = Desk();
   String? _tapped;
 
   @override
@@ -114,6 +121,7 @@ class _AppState extends State<App> {
     widget.crm.removeListener(_openShared);
     widget.shared?.removeListener(_openShared);
     _finder.dispose();
+    _desk.dispose();
     super.dispose();
   }
 
@@ -138,11 +146,36 @@ class _AppState extends State<App> {
     _tapped = null;
     if (widget.crm.contact(id) == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (onDesktop) {
+        _navigator.currentState?.popUntil((r) => r.isFirst);
+        return _desk.open(id);
+      }
       _navigator.currentState?.push(
         MaterialPageRoute<void>(builder: (_) => ContactPage(id: id)),
       );
     });
   }
+
+  void _find() {
+    if (!widget.crm.loaded) return;
+    _navigator.currentState?.popUntil((r) => r.isFirst);
+    _desk.find();
+  }
+
+  /// The home itself stays; only what was opened from it closes.
+  void _escape() => _navigator.currentState?.maybePop().ignore();
+
+  Widget _keys(Widget child) => !onDesktop
+      ? child
+      : CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+                _find,
+            const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _find,
+            const SingleActivator(LogicalKeyboardKey.escape): _escape,
+          },
+          child: child,
+        );
 
   ThemeData _theme(Brightness brightness) {
     final colors = ColorScheme.fromSeed(
@@ -162,6 +195,9 @@ class _AppState extends State<App> {
     return ThemeData(
       colorScheme: colors,
       fontFamily: 'Cairo',
+      // As far apart as on a phone, also where a mouse is expected.
+      visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       scaffoldBackgroundColor: colors.surfaceContainerLow,
       appBarTheme: AppBarTheme(
         backgroundColor: colors.surfaceContainerLow,
@@ -208,6 +244,13 @@ class _AppState extends State<App> {
           borderSide: BorderSide(color: colors.outlineVariant),
         ),
       ),
+      pageTransitionsTheme: onDesktop
+          ? PageTransitionsTheme(
+              builders: {
+                for (final p in TargetPlatform.values) p: const _Readable(),
+              },
+            )
+          : null,
       snackBarTheme: const SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
       ),
@@ -223,8 +266,12 @@ class _AppState extends State<App> {
     broadcaster: _broadcaster,
     finder: _finder,
     launcher: widget.launcher,
+    desk: _desk,
     signOut: () async {
       _finder.forget();
+      _desk
+        ..drafts.clear()
+        ..open(null);
       await widget.onSignOut();
     },
     child: MaterialApp(
@@ -258,11 +305,38 @@ class _AppState extends State<App> {
           ),
           ColoredBox(
             color: Theme.of(context).scaffoldBackgroundColor,
-            child: child,
+            child: _keys(child!),
           ),
         ],
       ),
       home: widget.gate(const HomePage()),
     ),
+  );
+}
+
+/// Pages that were drawn for a phone do not stretch over a whole window.
+class _Readable extends PageTransitionsBuilder {
+  const _Readable();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => FadeTransition(
+    opacity: animation,
+    child: route.isFirst || route.fullscreenDialog
+        ? child
+        : ColoredBox(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 860),
+                child: child,
+              ),
+            ),
+          ),
   );
 }

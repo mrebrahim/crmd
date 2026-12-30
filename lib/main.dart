@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:video_player_media_kit/video_player_media_kit.dart';
 
 import 'api.dart';
 import 'app.dart';
@@ -9,14 +13,44 @@ import 'channels.dart';
 import 'chat_export.dart';
 import 'config.dart';
 import 'meta_hub.dart';
+import 'platform/device.dart';
 import 'reminders.dart';
 import 'reply_watch.dart';
 import 'store.dart';
 import 'ui/login.dart';
 import 'wa_hub.dart';
 
+/// When the program was opened, for finding out why it did not. Nothing of the
+/// user or a customer is ever in it.
+Future<File?> _note(String what, [File? to]) async {
+  if (!onDesktop) return null;
+  try {
+    final file =
+        to ??
+        File('${(await getApplicationCacheDirectory()).path}/zabonak.log');
+    await file.parent.create(recursive: true);
+    if (what == 'start' &&
+        await file.exists() &&
+        await file.length() > 100 * 1024) {
+      await file.delete();
+    }
+    await file.writeAsString(
+      '${DateTime.now().toIso8601String()} $what\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+    return file;
+  } catch (e) {
+    debugPrint('Log: $e');
+    return null;
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Windows itself does not play what WhatsApp records. Phones do.
+  VideoPlayerMediaKit.ensureInitialized(windows: true);
+  final from = await _note('start');
   await initializeDateFormatting('ar');
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   final crm = Crm(SupabaseApi(), Reminders());
@@ -34,6 +68,9 @@ Future<void> main() async {
         onOpened: () => crm.reminders.opened().ignore(),
       )
       .catchError((Object e) => debugPrint('Auto: $e'));
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => _note('shown signedIn=${signedIn()}', from).ignore(),
+  );
   replies.start(signedIn: signedIn).ignore();
   shared.look().ignore();
   runApp(

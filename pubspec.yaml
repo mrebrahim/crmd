@@ -1,7 +1,7 @@
 name: sales_crm
 description: "Mobile sales CRM: call, message, follow up."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 1.21.0+33
+version: 1.22.0+34
 
 environment:
   sdk: ^3.14.4
@@ -29,6 +29,10 @@ dependencies:
   video_player: ^2.14.1
   webview_win_floating: ^3.0.4
   webview_flutter_platform_interface: ^2.15.1
+  video_player_media_kit: ^2.0.0
+  media_kit_libs_windows_video: ^1.0.11
+  desktop_drop: ^0.8.0
+  pasteboard: ^0.6.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

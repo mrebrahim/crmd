@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../platform/device.dart';
 import '../reply_watch.dart';
 
 /// Offers, once, to keep listening for replies while the app is closed.
@@ -15,7 +16,8 @@ class WatchOffer extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([watch, hub, meta]),
       builder: (context, _) {
-        if (watch.on ||
+        if (onDesktop ||
+            watch.on ||
             watch.asked ||
             (hub.sessions.isEmpty && meta.sessions.isEmpty)) {
           return const SizedBox.shrink();

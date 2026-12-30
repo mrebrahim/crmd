@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../channels.dart';
 import '../models.dart';
+import '../platform/device.dart';
 import '../text_utils.dart';
 import 'common.dart';
 import 'result_sheet.dart';
@@ -120,7 +121,8 @@ class _MessageSheetState extends State<MessageSheet> {
               ),
           ],
         ),
-        if (channel == Channel.whatsapp) ...[
+        // A computer has one WhatsApp at most.
+        if (channel == Channel.whatsapp && !onDesktop) ...[
           const SectionTitle('تتبعت من'),
           Wrap(
             spacing: 8,
