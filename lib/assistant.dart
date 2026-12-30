@@ -145,7 +145,10 @@ class Assistant extends ChangeNotifier {
       'customer': customer,
       'chat': _written(last),
     });
-    return (reply: answer['reply'] as String, sure: answer['sure'] == true);
+    // A server that does not know these stricter rules answered as if somebody
+    // was going to read it first.
+    final sure = answer['sure'] == true && (!alone || answer['alone'] == true);
+    return (reply: answer['reply'] as String, sure: sure);
   }
 
   /// Who of [people] fits what is asked for, by their place in the list.

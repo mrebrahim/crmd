@@ -83,7 +83,9 @@ class _AssistantPageState extends State<AssistantPage> {
             'دوس ✨ جوه الشات: بيسمع الفويسات ويقرا الرسايل ويكتبلك رد. '
             'إنت اللي بتراجعه وتبعته.',
           ),
-          if (Scope.autoOf(context) case final auto?) _AutoCard(auto),
+          if (Scope.autoOf(context) case final auto?
+              when auto.on || _state?['alone'] == true)
+            _AutoCard(auto),
           const SizedBox(height: 12),
           if (_state case {
             'used': final int used,

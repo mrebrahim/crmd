@@ -828,6 +828,7 @@ void main() {
     late List<Map<String, dynamic>> said;
     late Map<String, dynamic> answer;
     late int suggested;
+    late bool knows;
     int at([int ago = 60]) =>
         DateTime.now().millisecondsSinceEpoch ~/ 1000 - ago;
 
@@ -845,6 +846,7 @@ void main() {
       ];
       answer = {'reply': 'الكورس بـ 5,000 جنيه', 'sure': true};
       suggested = 0;
+      knows = true;
       final other = session.run!;
       session.run = (script) async {
         if (!script.contains("'open'")) return other(script);
@@ -857,8 +859,9 @@ void main() {
       };
       api.onAssistant = (body) async {
         suggested++;
+        if (body['action'] == 'status') return {'alone': knows};
         expect(body['alone'], isTrue);
-        return answer;
+        return {...answer, 'alone': knows};
       };
       await crm.saveKnowledge(null, 'الأسعار', 'الكورس بـ ٥٠٠٠ جنيه');
       auto = AutoReply(
@@ -918,6 +921,14 @@ void main() {
       expect(auto.left.single.why, contains('مش متأكد'));
       await auto.look();
       expect(suggested, 1);
+    });
+
+    test('sends nothing when the server has only the looser rules', () async {
+      await begin();
+      knows = false;
+      await auto.look();
+      expect(sent(), isEmpty);
+      expect(auto.left, hasLength(1));
     });
 
     test('never sends a number nobody wrote', () async {

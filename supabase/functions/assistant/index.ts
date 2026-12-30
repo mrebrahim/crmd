@@ -92,7 +92,8 @@ async function settings(user: string, body: any) {
     return { ...rest, ...(key && { provider: ai.providerOf(key) }) };
   };
   const now = await state() as Record<string, unknown>;
-  if (body.action === "status") return now;
+  // "alone" tells the app that this server knows the rules for that.
+  if (body.action === "status") return { ...now, alone: true };
   if (!now.admin) throw new ai.AiError("other", "not an admin");
   let change: Record<string, unknown>;
   if (body.action === "limit") {
@@ -157,15 +158,17 @@ async function answer(user: string, key: ai.Key, body: any) {
     }
     case "suggest": {
       const { about, notes, questions } = await known(user);
-      return await ai.suggest(
+      const alone = body.alone === true;
+      const draft = await ai.suggest(
         key,
         about,
         notes,
         questions.filter((q) => q.approved),
         String(body.customer),
         body.chat,
-        body.alone === true,
+        alone,
       );
+      return alone ? { ...draft, alone } : draft;
     }
     case "coach": {
       const { about, notes, questions } = await known(user);
