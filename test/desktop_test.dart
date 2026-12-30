@@ -380,7 +380,7 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await link();
     await pumpEventQueue();
-    final here = Broadcaster(crm, hub);
+    final here = Broadcaster(crm, hub, MetaHub(crm));
     await here.create(to: crm.contacts, body: 'x', everySeconds: 30, daily: 50);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     here.pause();
@@ -388,7 +388,7 @@ void main() {
     expect(sent(), 1);
 
     // As if this were another computer that opened the same message.
-    final there = Broadcaster(crm, hub);
+    final there = Broadcaster(crm, hub, MetaHub(crm));
     await there.load();
     there.start();
     await Future<void>.delayed(const Duration(milliseconds: 100));

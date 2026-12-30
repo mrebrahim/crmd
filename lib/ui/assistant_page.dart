@@ -4,9 +4,11 @@ import 'package:mime/mime.dart';
 
 import '../app.dart';
 import '../assistant.dart';
+import '../auto_reply.dart';
 import '../chats.dart';
 import '../models.dart';
 import 'ai_key_page.dart';
+import 'contact_page.dart';
 import 'common.dart';
 import 'plan_page.dart';
 import 'questions_page.dart';
@@ -81,6 +83,7 @@ class _AssistantPageState extends State<AssistantPage> {
             'دوس ✨ جوه الشات: بيسمع الفويسات ويقرا الرسايل ويكتبلك رد. '
             'إنت اللي بتراجعه وتبعته.',
           ),
+          if (Scope.autoOf(context) case final auto?) _AutoCard(auto),
           const SizedBox(height: 12),
           if (_state case {
             'used': final int used,
@@ -152,6 +155,89 @@ class _AssistantPageState extends State<AssistantPage> {
       ),
     );
   }
+}
+
+/// The switch for answering by itself, and whom it left to the user.
+class _AutoCard extends StatelessWidget {
+  const _AutoCard(this.auto);
+  final AutoReply auto;
+
+  Future<void> _turn(BuildContext context, bool on) async {
+    if (!on) {
+      await attempt(context, () => auto.turn(false));
+      return;
+    }
+    if (!aiIncluded(context)) return;
+    if (!auto.taught) {
+      return toast(
+        context,
+        'علّمه الأول: ضيف معلومات عن شغلك، أو اعتمد أسئلة العملاء',
+      );
+    }
+    if (!await confirm(
+      context,
+      'الـ AI هيرد على عملاءك لوحده، من غير ما تراجع الرد. الكلام ده على '
+          'الواتساب وماسنجر وانستجرام المربوطين هنا، وعلى الرسايل اللي هتيجي من '
+          'دلوقتي بس.\n\n'
+          'بيرد من المعلومات والأسئلة اللي اعتمدتها، ولو مش متأكد بيسيبهالك. '
+          'ولو إنت رديت على عميل، بيسيبه ربع ساعة.\n\n'
+          'شات كل عميل بيرد عليه بيتبعت لشركة الـ AI (جوجل أو OpenAI). وشغّله على '
+          'جهاز واحد بس، عشان العميل مايجيلوش ردين.',
+      'شغّل الرد',
+    )) {
+      return;
+    }
+    if (context.mounted) await attempt(context, () => auto.turn(true));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: auto,
+    builder: (context, _) {
+      final crm = Scope.read(context);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionTitle('الرد لوحده'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: SwitchListTile(
+              title: const Text('يرد على العملاء لوحده'),
+              subtitle: Text(
+                !auto.on
+                    ? 'مقفول'
+                    : auto.problem ??
+                          'شغال طول ما البرنامج مفتوح. رد ${auto.today} مرة '
+                              'النهارده',
+              ),
+              value: auto.on,
+              onChanged: (on) => _turn(context, on),
+            ),
+          ),
+          if (auto.left.isNotEmpty) const SectionTitle('سابهم لك ترد عليهم'),
+          for (final l in auto.left)
+            if (crm.contact(l.contactId) case final c?)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(c.name),
+                subtitle: Text(l.why),
+                trailing: IconButton(
+                  tooltip: 'خلصته',
+                  icon: const Icon(Icons.check),
+                  onPressed: () => auto.seen(c.id).ignore(),
+                ),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => ContactPage(id: c.id),
+                  ),
+                ),
+              ),
+          const SizedBox(height: 12),
+        ],
+      );
+    },
+  );
 }
 
 class _KnowledgeForm extends StatefulWidget {

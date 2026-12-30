@@ -32,6 +32,16 @@ test("a reply uses the notes and says when they do not cover it", async () => {
   );
 });
 
+test("it is held tighter when nobody reads the reply first", async () => {
+  const system = () => JSON.stringify(calls[calls.length - 1].body);
+  answer(says('{"reply":"x","sure":true}'));
+  await ai.suggest(new ai.Key("K"), about, [], [], "منى", chat);
+  assert.ok(!system().includes("nobody reads the reply"));
+  answer(says('{"reply":"x","sure":true}'));
+  await ai.suggest(new ai.Key("K"), about, [], [], "منى", chat, true);
+  assert.ok(system().includes("nobody reads the reply"));
+});
+
 test("voice notes are told apart by their bytes", async () => {
   answer(says("عايز أحجز"));
   assert.equal(await ai.hear(new ai.Key("K"), b64("OggS and the rest")), "عايز أحجز");

@@ -11,6 +11,8 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sales_crm/device_files.dart';
 import 'package:sales_crm/app.dart';
+import 'package:sales_crm/assistant.dart';
+import 'package:sales_crm/auto_reply.dart';
 import 'package:sales_crm/autopilot.dart';
 import 'package:sales_crm/broadcaster.dart';
 import 'package:sales_crm/channels.dart';
@@ -25,6 +27,7 @@ import 'package:sales_crm/recorder.dart';
 import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/reply_watch.dart';
 import 'package:sales_crm/store.dart';
+import 'package:sales_crm/ui/assistant_page.dart';
 import 'package:sales_crm/ui/chat_view.dart';
 import 'package:sales_crm/ui/common.dart';
 import 'package:sales_crm/ui/import_page.dart';
@@ -496,6 +499,53 @@ void main() {
     return session;
   }
 
+  /// A Page whose Messenger has [chats]; what is asked of it is recorded.
+  List<Map<String, dynamic>> page(List<Map<String, dynamic>> chats) {
+    final requests = <Map<String, dynamic>>[];
+    api.onMeta = (body) async {
+      requests.add(body);
+      return switch (body['action']) {
+        'connect' => () {
+          api.tables['meta_pages']!.add({
+            'page_id': '1',
+            'name': 'بوند',
+            'instagram': 'bond',
+            'account_id': null,
+            'active': false,
+          });
+          return {'pages': 1};
+        }(),
+        'chats' => {'chats': chats, 'problems': <Object>[]},
+        'messages' => {
+          'messages': [
+            {
+              'id': 'm1',
+              'fromMe': false,
+              'kind': 'chat',
+              'text': 'بكام؟',
+              't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            },
+          ],
+        },
+        'send' when '${body['text']}'.contains('متأخر') => throw ChatFailure(
+          metaProblem('window', null),
+          elsewhere: true,
+        ),
+        _ => <String, dynamic>{},
+      };
+    };
+    return requests;
+  }
+
+  Map<String, dynamic> metaChat(String id, String name, {String? username}) => {
+    'id': id,
+    'name': name,
+    'username': username,
+    't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    'unread': 0,
+    'last': {'fromMe': false, 'kind': 'chat', 'text': 'بكام؟'},
+  };
+
   void push(WaSession s, List<Map<String, dynamic>> chats) =>
       s.receive(jsonEncode({'type': 'chats', 'chats': chats}));
 
@@ -643,7 +693,7 @@ void main() {
         chat('2@lid', '201012345672', 'علي', 1700000000),
       ]);
       await pumpEventQueue();
-      final b = Broadcaster(crm, hub);
+      final b = Broadcaster(crm, hub, meta);
       final answer = session.run!;
       session.run = (script) async {
         if (!script.contains("'open'")) return answer(script);
@@ -680,6 +730,242 @@ void main() {
       expect(asksToStop('وقف عندي الجهاز'), isFalse);
     },
   );
+
+  test(
+    'a broadcast goes out on the chosen app, and on Meta for a day',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final session = await link();
+      push(session, [chat('1@lid', '201012345671', 'علي', 1700000000)]);
+      final requests = page([
+        metaChat('messenger:9', 'منى'),
+        metaChat('instagram:5', 'سارة', username: 'sara'),
+        {...metaChat('messenger:7', 'قديم'), 't': 1700000000},
+      ]);
+      await meta.connect('TOKEN');
+      await crm.setPageActive(crm.metaPages.single, true);
+      await pumpEventQueue();
+      final b = Broadcaster(crm, hub, meta);
+      Contact who(String name) =>
+          crm.contacts.firstWhere((c) => c.name == name);
+      expect(b.channelOf(who('علي')), Channel.whatsapp);
+      expect(b.channelOf(who('منى')), Channel.messenger);
+      expect(b.channelOf(who('سارة')), Channel.instagram);
+      expect(b.canReach(who('منى')), isTrue);
+      expect(b.canReach(who('قديم')), isFalse);
+      // Known from both, she still gets one message.
+      await crm.saveContact(who('منى').id, {'phone': '201012345671'});
+      expect(b.channelOf(who('منى')), Channel.whatsapp);
+      await crm.saveContact(who('منى').id, {'phone': null});
+      await b.create(
+        to: [who('سارة')],
+        body: 'عرض',
+        everySeconds: 30,
+        daily: 5,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      b.pause();
+      final sent = requests.where((r) => r['action'] == 'send');
+      expect(sent.single['chat'], 'instagram:5');
+      expect(asked.where((a) => a.startsWith('send')), isEmpty);
+      meta.pause();
+    },
+  );
+
+  group('answering by itself', () {
+    late AutoReply auto;
+    late WaSession session;
+    late List<Map<String, dynamic>> said;
+    late Map<String, dynamic> answer;
+    late int suggested;
+    int at([int ago = 60]) =>
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 - ago;
+
+    Future<void> begin() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      session = await link();
+      said = [
+        {
+          'id': 'q1',
+          'fromMe': false,
+          'kind': 'chat',
+          'text': 'بكام؟',
+          't': at(),
+        },
+      ];
+      answer = {'reply': 'الكورس بـ 5,000 جنيه', 'sure': true};
+      suggested = 0;
+      final other = session.run!;
+      session.run = (script) async {
+        if (!script.contains("'open'")) return other(script);
+        final n = int.parse(RegExp(r'call\((\d+)').firstMatch(script)![1]!);
+        scheduleMicrotask(
+          () => session.receive(
+            jsonEncode({'type': 'reply', 'request': n, 'value': said}),
+          ),
+        );
+      };
+      api.onAssistant = (body) async {
+        suggested++;
+        expect(body['alone'], isTrue);
+        return answer;
+      };
+      await crm.saveKnowledge(null, 'الأسعار', 'الكورس بـ ٥٠٠٠ جنيه');
+      auto = AutoReply(
+        crm,
+        hub,
+        meta,
+        memory: memory,
+        every: const Duration(days: 1),
+      );
+      addTearDown(auto.dispose);
+      await auto.turn(true);
+      // As if it was on since before the customer wrote.
+      memory.kept!['since'] = at(1000);
+      await auto.start();
+      push(session, [chat('1@lid', '201012345671', 'منى', at())]);
+      await pumpEventQueue();
+    }
+
+    List<String> sent() => asked.where((a) => a.startsWith('send')).toList();
+
+    test('answers once from what it was taught', () async {
+      await begin();
+      await auto.look();
+      expect(sent().single, contains('5,000'));
+      expect(auto.today, 1);
+      await auto.look();
+      expect(sent(), hasLength(1));
+      // Nor after the program was closed and opened.
+      final later = AutoReply(crm, hub, meta, memory: memory);
+      addTearDown(later.dispose);
+      await later.start();
+      expect(later.on, isTrue);
+      await later.look();
+      expect(sent(), hasLength(1));
+    });
+
+    test('is off until it is turned on, and skips what came before', () async {
+      await begin();
+      final fresh = AutoReply(crm, hub, meta, memory: FakeMemory());
+      addTearDown(fresh.dispose);
+      await fresh.start();
+      expect(fresh.on, isFalse);
+      await fresh.look();
+      await fresh.turn(true);
+      await fresh.look();
+      expect(sent(), isEmpty);
+      await auto.turn(false);
+      await auto.look();
+      expect(sent(), isEmpty);
+    });
+
+    test('leaves to the user what it is not sure of', () async {
+      await begin();
+      answer = {'reply': 'هتأكد وأرد عليك', 'sure': false};
+      await auto.look();
+      expect(sent(), isEmpty);
+      expect(auto.left.single.why, contains('مش متأكد'));
+      await auto.look();
+      expect(suggested, 1);
+    });
+
+    test('never sends a number nobody wrote', () async {
+      await begin();
+      answer = {'reply': 'ليك بـ 4500 بس', 'sure': true};
+      await auto.look();
+      expect(sent(), isEmpty);
+      expect(auto.left.single.why, contains('رقم'));
+    });
+
+    test('keeps out while a person answers, and when told to stop', () async {
+      await begin();
+      said.insert(0, {
+        'id': 'm',
+        'fromMe': true,
+        'kind': 'chat',
+        'text': 'أهلا بيكي',
+        't': at(120),
+      });
+      await auto.look();
+      expect(suggested, 0);
+      said = [
+        {'id': 's', 'fromMe': false, 'kind': 'chat', 'text': 'وقف', 't': at()},
+      ];
+      final other = AutoReply(crm, hub, meta, memory: memory);
+      addTearDown(other.dispose);
+      await other.start();
+      await other.look();
+      expect(suggested, 0);
+      expect(other.left.single.why, contains('وقف'));
+      expect(sent(), isEmpty);
+    });
+
+    test('a reply that may not have arrived is never repeated', () async {
+      await begin();
+      final run = session.run!;
+      session.run = (script) async {
+        if (script.contains("'send'")) throw StateError('gone');
+        return run(script);
+      };
+      await auto.look();
+      expect(auto.left.single.why, contains('مش متأكد إن الرد اتبعت'));
+      session.run = run;
+      await auto.look();
+      expect(sent(), isEmpty);
+    });
+
+    testWidgets('the switch says what it does and shows who is left', (
+      t,
+    ) async {
+      await t.runAsync(begin);
+      await t.runAsync(() => auto.turn(false));
+      await t.pumpWidget(
+        App(
+          crm: crm,
+          hub: hub,
+          meta: meta,
+          replies: replies,
+          launcher: launcher,
+          auto: auto,
+          onSignOut: () async {},
+          gate: (_) => const AssistantPage(),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('مقفول'), findsOneWidget);
+      await t.tap(find.byType(Switch));
+      await t.pumpAndSettle();
+      expect(auto.on, isFalse);
+      expect(find.textContaining('من غير ما تراجع الرد'), findsOneWidget);
+      await t.tap(find.text('شغّل الرد'));
+      await t.pumpAndSettle();
+      expect(auto.on, isTrue);
+      auto.left = [
+        (
+          contactId: crm.contacts.single.id,
+          why: 'مش متأكد',
+          at: DateTime.now(),
+        ),
+      ];
+      await t.pump();
+      await t.runAsync(() => auto.turn(false));
+      await t.pumpAndSettle();
+      expect(find.text('منى'), findsOneWidget);
+      await t.tap(find.byTooltip('خلصته'));
+      await t.pumpAndSettle();
+      expect(find.text('منى'), findsNothing);
+    });
+
+    test('stops and says why when the assistant is not to be had', () async {
+      await begin();
+      api.onAssistant = (_) async =>
+          throw ChatFailure(assistantProblem('limit'), code: 'limit');
+      await auto.look();
+      expect(auto.problem, contains('حد الـ AI'));
+      expect(sent(), isEmpty);
+    });
+  });
 
   testWidgets('questions come from answered chats and wait for approval', (
     t,
@@ -879,53 +1165,6 @@ void main() {
     expect(files.files, isEmpty);
     expect(crm.templates, isEmpty);
   });
-
-  /// A Page whose Messenger has [chats]; what is asked of it is recorded.
-  List<Map<String, dynamic>> page(List<Map<String, dynamic>> chats) {
-    final requests = <Map<String, dynamic>>[];
-    api.onMeta = (body) async {
-      requests.add(body);
-      return switch (body['action']) {
-        'connect' => () {
-          api.tables['meta_pages']!.add({
-            'page_id': '1',
-            'name': 'بوند',
-            'instagram': 'bond',
-            'account_id': null,
-            'active': false,
-          });
-          return {'pages': 1};
-        }(),
-        'chats' => {'chats': chats, 'problems': <Object>[]},
-        'messages' => {
-          'messages': [
-            {
-              'id': 'm1',
-              'fromMe': false,
-              'kind': 'chat',
-              'text': 'بكام؟',
-              't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-            },
-          ],
-        },
-        'send' when '${body['text']}'.contains('متأخر') => throw ChatFailure(
-          metaProblem('window', null),
-          elsewhere: true,
-        ),
-        _ => <String, dynamic>{},
-      };
-    };
-    return requests;
-  }
-
-  Map<String, dynamic> metaChat(String id, String name, {String? username}) => {
-    'id': id,
-    'name': name,
-    'username': username,
-    't': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-    'unread': 0,
-    'last': {'fromMe': false, 'kind': 'chat', 'text': 'بكام؟'},
-  };
 
   testWidgets('linking a Page brings its customers, who can be answered', (
     t,

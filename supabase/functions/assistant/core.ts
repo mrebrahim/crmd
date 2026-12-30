@@ -396,6 +396,15 @@ How it should read:
   only said thanks or goodbye.
 - No greeting, name or phrase that was already used in the chat.`;
 
+/** Added when the program answers by itself. */
+const ALONE = `
+
+This time nobody reads the reply before the customer does. So set "sure" to true
+only when <knowledge> or <questions> fully covers it, or the customer only
+greeted or thanked. Set it to false for a complaint, anger, a refund, a
+discount or haggling, a payment, an order or appointment to confirm or change,
+or anything that needs somebody to do or check something. Never promise anything.`;
+
 /** What the assistant knows, laid out the same way each time so it is cached. */
 function known(about: Business, notes: Note[], questions: Question[]): string {
   const knowledge = notes.map((n) => `## ${n.title}\n${n.body}`).join("\n\n");
@@ -420,10 +429,11 @@ export async function suggest(
   questions: Question[],
   customer: string,
   chat: Line[],
+  alone = false,
 ): Promise<{ reply: string; sure: boolean }> {
   const answer = parse(
     await generate(key, {
-      system: RULES,
+      system: alone ? RULES + ALONE : RULES,
       text: `${known(about, notes, questions)}\n\nCustomer's name: ${customer}\n\n` +
         `<chat>\n${lines(chat)}\n</chat>`,
       schema: {

@@ -123,11 +123,13 @@ class Assistant extends ChangeNotifier {
     return _heard[m.id]!;
   }
 
+  /// With [alone] nobody reads the reply before the customer does.
   Future<Suggestion> suggest(
     String customer,
     ChatSession session,
-    List<Message> messages,
-  ) async {
+    List<Message> messages, {
+    bool alone = false,
+  }) async {
     final last = _newest(messages, _lines);
     final newest = last.reversed;
     await Future.wait([
@@ -139,6 +141,7 @@ class Assistant extends ChangeNotifier {
     ]);
     final answer = await api.assistant({
       'action': 'suggest',
+      if (alone) 'alone': true,
       'customer': customer,
       'chat': _written(last),
     });

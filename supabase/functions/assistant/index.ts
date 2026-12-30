@@ -164,6 +164,7 @@ async function answer(user: string, key: ai.Key, body: any) {
         questions.filter((q) => q.approved),
         String(body.customer),
         body.chat,
+        body.alone === true,
       );
     }
     case "coach": {

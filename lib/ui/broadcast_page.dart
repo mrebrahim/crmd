@@ -2,11 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../broadcaster.dart';
+import '../channels.dart';
 import '../models.dart';
 import 'common.dart';
 import 'templates.dart';
 
-/// One message to many WhatsApp customers: choosing them, then following it.
+/// One message to many customers: choosing them, then following it.
 class BroadcastPage extends StatefulWidget {
   const BroadcastPage({super.key});
 
@@ -20,6 +21,9 @@ class _BroadcastPageState extends State<BroadcastPage> {
   late final Broadcaster _broadcaster = Scope.broadcasterOf(context);
   final _body = TextEditingController();
   final _statuses = <Status>{};
+
+  /// Everybody, when null.
+  Channel? _channel;
   final _left = <String>{};
   int _every = 60;
   int _daily = 50;
@@ -79,8 +83,8 @@ class _BroadcastPageState extends State<BroadcastPage> {
       context,
       'هتتبعت لـ ${to.length} عميل، أولهم هتوصله كده:\n\n'
           '${fillIn(body, to.first, '12345')}\n\n'
-          'واتساب بتمنع الإرسال الجماعي من الأرقام العادية، والفاصل بيقلل خطر '
-          'قفل الرقم بس مش بيمنعه.',
+          '${to.any((c) => _broadcaster.channelOf(c) == Channel.whatsapp) ? 'واتساب بتمنع الإرسال الجماعي من الأرقام العادية، والفاصل '
+                    'بيقلل خطر قفل الرقم بس مش بيمنعه.' : 'اللي يفوت على آخر رسالة منه يوم قبل ما ييجي دوره مش هتتبعتله.'}',
       'ابدأ',
     )) {
       return;
@@ -140,9 +144,16 @@ class _BroadcastPageState extends State<BroadcastPage> {
   }
 
   Widget _form() {
-    final reachable = Scope.read(context).contacts
-        .where(_broadcaster.canReach)
-        .toList();
+    final everybody = [
+      for (final c in Scope.read(context).contacts)
+        if (_broadcaster.canReach(c)) (c, _broadcaster.channelOf(c)),
+    ];
+    final channels = {for (final (_, ch) in everybody) ch};
+    final channel = channels.contains(_channel) ? _channel : null;
+    final reachable = [
+      for (final (c, ch) in everybody)
+        if (channel == null || ch == channel) c,
+    ];
     final listed = reachable
         .where((c) => _statuses.contains(c.status))
         .toList();
@@ -151,6 +162,30 @@ class _BroadcastPageState extends State<BroadcastPage> {
       padding: const EdgeInsets.all(16),
       children: [
         const SectionTitle('تبعت لمين؟'),
+        if (channels.length > 1) ...[
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: Text('الكل ${everybody.length}'),
+                selected: channel == null,
+                onSelected: (_) => setState(() => _channel = null),
+              ),
+              for (final ch in Channel.values)
+                if (channels.contains(ch))
+                  ChoiceChip(
+                    avatar: Icon(ch.type.icon, size: 18, color: ch.color),
+                    label: Text(
+                      '${ch.type.label} '
+                      '${everybody.where((e) => e.$2 == ch).length}',
+                    ),
+                    selected: channel == ch,
+                    onSelected: (_) => setState(() => _channel = ch),
+                  ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
         Wrap(
           spacing: 8,
           children: [
@@ -169,7 +204,8 @@ class _BroadcastPageState extends State<BroadcastPage> {
           ],
         ),
         const Text(
-          'العدد هنا للي ليهم شات واتساب معاك بس. اللي قال "وقف" مش بيظهر.',
+          'العدد هنا للي ليهم شات معاك بس. اللي قال "وقف" مش بيظهر. '
+          'وماسنجر وانستجرام للي كلمك في آخر يوم بس، عشان فيسبوك مانعة غير كده.',
           style: TextStyle(fontSize: 12),
         ),
         if (listed.isNotEmpty)
@@ -194,7 +230,10 @@ class _BroadcastPageState extends State<BroadcastPage> {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   title: Text(c.name),
-                  subtitle: Text(c.status.label),
+                  subtitle: Text(
+                    '${c.status.label} · '
+                    '${_broadcaster.channelOf(c).type.label}',
+                  ),
                   value: !_left.contains(c.id),
                   onChanged: (on) => setState(
                     () => on! ? _left.remove(c.id) : _left.add(c.id),

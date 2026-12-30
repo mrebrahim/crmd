@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'api.dart';
 import 'app.dart';
+import 'auto_reply.dart';
 import 'autopilot.dart';
 import 'channels.dart';
 import 'chat_export.dart';
@@ -76,6 +77,8 @@ Future<void> main() async {
   );
   replies.start(signedIn: signedIn).ignore();
   shared.look().ignore();
+  final auto = onDesktop ? AutoReply(crm, hub, meta) : null;
+  auto?.start().ignore();
   runApp(
     App(
       crm: crm,
@@ -85,7 +88,10 @@ Future<void> main() async {
       shared: shared,
       launcher: Launcher(),
       guide: guide,
+      auto: auto,
       onSignOut: () async {
+        // Never the next user's customers.
+        await auto?.turn(false);
         crm.clear();
         await Supabase.instance.client.auth.signOut();
       },

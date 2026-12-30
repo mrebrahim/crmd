@@ -16,8 +16,11 @@ import 'wa_hub.dart';
 
 /// What the watch remembers on this phone.
 class WatchMemory {
+  WatchMemory([this.name = 'reply_watch']);
+  final String name;
+
   Future<File> get _file async =>
-      File('${(await getApplicationSupportDirectory()).path}/reply_watch.json');
+      File('${(await getApplicationSupportDirectory()).path}/$name.json');
 
   Future<Map<String, dynamic>?> read() async {
     final file = await _file;

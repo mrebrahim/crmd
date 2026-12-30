@@ -3,7 +3,9 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
+import 'channels.dart';
 import 'chats.dart';
+import 'meta_hub.dart';
 import 'models.dart';
 import 'platform/device.dart';
 import 'store.dart';
@@ -27,12 +29,13 @@ String fillIn(String body, Contact contact, String code) =>
 
 /// Sends one message to many customers, one at a time, while the app is open.
 class Broadcaster extends ChangeNotifier {
-  Broadcaster(this.crm, this.hub) {
+  Broadcaster(this.crm, this.hub, this.meta) {
     crm.addListener(_follow);
   }
 
   final Crm crm;
   final WhatsAppHub hub;
+  final MetaHub meta;
 
   Broadcast? current;
   bool loaded = false;
@@ -52,7 +55,34 @@ class Broadcaster extends ChangeNotifier {
   bool canReach(Contact c) =>
       c.status != Status.ignored &&
       !c.noBroadcast &&
-      hub.chatWith(c)?.chat != null;
+      switch (_link(c)) {
+        null || (session: _, chatId: _, chat: null) => false,
+        (session: MetaSession(), chatId: _, :final chat?) =>
+          DateTime.now().difference(chat.time) < window,
+        _ => true,
+      };
+
+  /// Meta lets a message like this out for a day after the customer's last
+  /// one. A little less, as it takes its time to leave.
+  static const window = Duration(hours: 23);
+
+  /// The one way a customer gets it, so nobody gets it on two apps. A customer
+  /// known from WhatsApp gets it there, also while WhatsApp is not open.
+  ChatLink? _link(Contact c) {
+    final whatsApp = hub.chatWith(c);
+    return c.waId != null || whatsApp?.chat != null
+        ? whatsApp
+        : meta.chatWith(c) ?? whatsApp;
+  }
+
+  /// Which app that is.
+  Channel channelOf(Contact c) => switch (_link(c)) {
+    (session: final MetaSession s, :final chatId, chat: _) =>
+      s.typeOf(chatId) == ActivityType.instagram
+          ? Channel.instagram
+          : Channel.messenger,
+    _ => Channel.whatsapp,
+  };
 
   void _follow() {
     if (crm.loaded || !loaded) return;
@@ -206,9 +236,13 @@ class Broadcaster extends ChangeNotifier {
       return pause('وصلت لحد النهارده (${b.daily}). افتح بكرة ودوس كمّل');
     }
     final contact = crm.contact(target.contactId);
-    final link = contact == null ? null : hub.chatWith(contact);
+    final link = contact == null ? null : _link(contact);
     if (link != null && link.session.status != LinkStatus.ready) {
-      return pause('الواتساب مش جاهز. استنى يفتح ودوس كمّل');
+      return pause(
+        link.session is MetaSession
+            ? 'فيسبوك مش بيرد دلوقتي. استنى شوية ودوس كمّل'
+            : 'الواتساب مش جاهز. استنى يفتح ودوس كمّل',
+      );
     }
     if (contact == null || link == null || !canReach(contact)) {
       return _mark(target, TargetState.skipped);
@@ -218,6 +252,12 @@ class Broadcaster extends ChangeNotifier {
     if (said.any((m) => !m.fromMe && asksToStop(m.text ?? ''))) {
       await crm.saveContact(contact.id, {'no_broadcast': true});
       return _mark(target, TargetState.skipped);
+    }
+    if (link.session is MetaSession) {
+      final wrote = said.where((m) => !m.fromMe).lastOrNull?.time;
+      if (wrote == null || DateTime.now().difference(wrote) > window) {
+        return _mark(target, TargetState.skipped);
+      }
     }
     if (!running) return;
     // Counted as failed until it is known to be out: better one customer
@@ -241,7 +281,7 @@ class Broadcaster extends ChangeNotifier {
     _lastHere = DateTime.now();
     await crm.log(
       contact.id,
-      ActivityType.whatsapp,
+      link.session.typeOf(link.chatId),
       body: 'رسالة جماعية · كود ${target.code}',
     );
   }

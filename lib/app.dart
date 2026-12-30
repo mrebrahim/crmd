@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'auto_reply.dart';
 import 'broadcaster.dart';
 import 'channels.dart';
 import 'desk.dart';
@@ -30,6 +31,7 @@ class Scope extends InheritedNotifier<Crm> {
     required this.launcher,
     required this.desk,
     required this.guide,
+    required this.auto,
     required this.signOut,
     required super.child,
   }) : super(notifier: crm);
@@ -42,6 +44,7 @@ class Scope extends InheritedNotifier<Crm> {
   final Launcher launcher;
   final Desk desk;
   final Guide? guide;
+  final AutoReply? auto;
   final Future<void> Function() signOut;
 
   /// Rebuilds the caller whenever the data changes.
@@ -60,6 +63,7 @@ class Scope extends InheritedNotifier<Crm> {
   static Finder finderOf(BuildContext context) => _of(context).finder;
   static Launcher launcherOf(BuildContext context) => _of(context).launcher;
   static Guide? guideOf(BuildContext context) => _of(context).guide;
+  static AutoReply? autoOf(BuildContext context) => _of(context).auto;
   static Desk deskOf(BuildContext context) => _of(context).desk;
   static Future<void> Function() signOutOf(BuildContext context) =>
       _of(context).signOut;
@@ -78,6 +82,7 @@ class App extends StatefulWidget {
     this.shared,
     this.finds,
     this.guide,
+    this.auto,
     this.desk,
   });
 
@@ -92,6 +97,9 @@ class App extends StatefulWidget {
   /// Knows whether the program was explained yet; without it nothing is.
   final Guide? guide;
 
+  /// Answers customers by itself; only a computer has it.
+  final AutoReply? auto;
+
   /// The tour moves the window from outside through this.
   final Desk? desk;
   final Future<void> Function() onSignOut;
@@ -105,7 +113,7 @@ class App extends StatefulWidget {
 
 class _AppState extends State<App> {
   final _navigator = GlobalKey<NavigatorState>();
-  late final _broadcaster = Broadcaster(widget.crm, widget.hub);
+  late final _broadcaster = Broadcaster(widget.crm, widget.hub, widget.meta);
   late final _finder = Finder(
     widget.crm,
     widget.hub,
@@ -280,6 +288,7 @@ class _AppState extends State<App> {
     launcher: widget.launcher,
     desk: _desk,
     guide: widget.guide,
+    auto: widget.auto,
     signOut: () async {
       _finder.forget();
       _desk
