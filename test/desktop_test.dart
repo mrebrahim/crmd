@@ -286,6 +286,9 @@ void main() {
       expect(find.byType(WelcomePage), findsOneWidget);
       await picture(t, 'welcome-${size.width.toInt()}');
 
+      expect(find.text('اتفرج على الفيديو (دقيقة)'), findsOneWidget);
+      await t.ensureVisible(find.text('وريني البرنامج'));
+      await t.pumpAndSettle();
       await t.tap(find.text('وريني البرنامج'));
       await t.pump();
       await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));

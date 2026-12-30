@@ -19,6 +19,7 @@ import 'onboarding.dart';
 import 'templates.dart';
 import 'today_tab.dart';
 import 'tour.dart';
+import 'video_page.dart';
 import 'welcome.dart';
 import 'whatsapp_tab.dart';
 
@@ -191,9 +192,17 @@ class _HomePageState extends State<HomePage> {
                 ? null
                 : Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: TextButton(
-                      onPressed: () => openTour(context),
-                      child: const Text('إزاي بيشتغل؟'),
+                    child: Column(
+                      children: [
+                        TextButton(
+                          onPressed: () => openTour(context),
+                          child: const Text('إزاي بيشتغل؟'),
+                        ),
+                        TextButton(
+                          onPressed: () => openFilm(context),
+                          child: const Text('الفيديو'),
+                        ),
+                      ],
                     ),
                   ),
             destinations: [

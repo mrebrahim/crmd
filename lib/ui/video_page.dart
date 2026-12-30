@@ -2,22 +2,40 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import '../chat_media.dart';
 import 'common.dart';
 
-/// A customer's video, on the whole screen.
+/// What the program does, in a minute. On the site, so that a better one needs
+/// no update.
+final film = Uri.https('apps.n8nar.com', '/films/zabonak.mp4');
+
+Future<void> openFilm(BuildContext context) => Navigator.push(
+  context,
+  MaterialPageRoute<void>(
+    fullscreenDialog: true,
+    builder: (_) => VideoPage.at(film),
+  ),
+);
+
+/// A video on the whole screen: a customer's, or one of ours from the site.
 class VideoPage extends StatefulWidget {
-  const VideoPage(this.file, {super.key});
-  final File file;
+  const VideoPage(File this.file, {super.key}) : address = null;
+  const VideoPage.at(Uri this.address, {super.key}) : file = null;
+  final File? file;
+  final Uri? address;
 
   @override
   State<VideoPage> createState() => _VideoPageState();
 }
 
 class _VideoPageState extends State<VideoPage> {
-  late final _video = VideoPlayerController.file(widget.file);
+  late final _video = switch (widget.file) {
+    final file? => VideoPlayerController.file(file),
+    null => VideoPlayerController.networkUrl(widget.address!),
+  };
   bool _failed = false;
 
   @override
@@ -46,7 +64,10 @@ class _VideoPageState extends State<VideoPage> {
 
   Future<void> _outside() async {
     await _video.pause().catchError((Object _) {});
-    final ok = await ChatMedia.openOutside(widget.file);
+    final file = widget.file;
+    final ok = file == null
+        ? await launchUrl(widget.address!, mode: LaunchMode.externalApplication)
+        : await ChatMedia.openOutside(file);
     if (!ok && mounted) {
       toast(context, 'مفيش برنامج هنا يفتح الفيديو ده');
     }
@@ -85,9 +106,11 @@ class _VideoPageState extends State<VideoPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'الفيديو ده مش بيشتغل هنا',
-                    style: TextStyle(color: Colors.white),
+                  Text(
+                    widget.file == null
+                        ? 'الفيديو محتاج نت. اتأكد منه وجرب تاني'
+                        : 'الفيديو ده مش بيشتغل هنا',
+                    style: const TextStyle(color: Colors.white),
                   ),
                   const SizedBox(height: 12),
                   FilledButton(

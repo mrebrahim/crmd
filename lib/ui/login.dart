@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../platform/device.dart';
 import 'brand.dart';
 import 'tour.dart';
+import 'video_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -163,6 +164,11 @@ class _LoginPageState extends State<LoginPage> {
                       onPressed: () => openTour(context),
                       icon: const Icon(Icons.play_circle_outline),
                       label: const Text('شوف البرنامج بيعمل إيه الأول'),
+                    ),
+                  if (onDesktop)
+                    TextButton(
+                      onPressed: () => openFilm(context),
+                      child: const Text('اتفرج على الفيديو (دقيقة)'),
                     ),
                 ],
               ),

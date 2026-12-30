@@ -4,6 +4,7 @@ import '../app.dart';
 import 'brand.dart';
 import 'common.dart';
 import 'tour.dart';
+import 'video_page.dart';
 
 /// The first thing after signing in: what this is, before it asks for anything.
 class WelcomePage extends StatelessWidget {
@@ -31,6 +32,7 @@ class WelcomePage extends StatelessWidget {
           ],
         ),
       ),
+      const FilmCard(),
       const _Point(
         Icons.people_outline,
         'كل اللي بيكلمك بيتسجل عميل لوحده',
@@ -60,6 +62,47 @@ class WelcomePage extends StatelessWidget {
         ),
       ),
     ]),
+  );
+}
+
+/// Plays the film that explains the program.
+class FilmCard extends StatelessWidget {
+  const FilmCard({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'اتفرج على الفيديو، دقيقة واحدة',
+    excludeSemantics: true,
+    child: Material(
+      clipBehavior: Clip.antiAlias,
+      borderRadius: BorderRadius.circular(14),
+      child: Ink.image(
+        image: const AssetImage('assets/brand/film.jpg'),
+        fit: BoxFit.cover,
+        height: 220,
+        child: InkWell(
+          onTap: () => openFilm(context),
+          child: const ColoredBox(
+            color: Color(0x660B1B4D),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 4,
+              children: [
+                Icon(Icons.play_circle, size: 64, color: Colors.white),
+                Text(
+                  'اتفرج على الفيديو (دقيقة)',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 
