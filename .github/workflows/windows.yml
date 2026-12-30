@@ -88,6 +88,9 @@ jobs:
           "C:\flutter\bin" >> $env:GITHUB_PATH
       - name: WhatsApp's kinds of sound and video
         run: flutter test integration_test/play_test.dart -d windows
+      - name: Why
+        if: failure()
+        run: flutter test integration_test/why_test.dart -d windows
 
   # The phone's app is made elsewhere; this only makes sure that it still can be.
   android:
