@@ -112,6 +112,7 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
   Future<void> _relink(WhatsAppHub hub, WaSession session) async {
     final sure = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (context) => AlertDialog(
         title: const Text('تربط الواتساب من جديد؟'),
         content: const Text(

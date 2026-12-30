@@ -1462,6 +1462,7 @@ class _PictureState extends State<_Picture> {
       : GestureDetector(
           onTap: () => showDialog<void>(
             context: context,
+            useRootNavigator: false,
             builder: (_) =>
                 Dialog(child: InteractiveViewer(child: Image.memory(_bytes!))),
           ),

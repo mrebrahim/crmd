@@ -311,6 +311,21 @@ void main() {
       await t.pumpAndSettle();
       expect(find.textContaining('برافو'), findsOneWidget);
       for (var i = 5; i <= 8; i++) {
+        if (i == 6) {
+          // The appointment fits beside the chat too.
+          await t.ensureVisible(find.text('حدد معاد').last);
+          await t.pumpAndSettle();
+          await t.tap(find.text('حدد معاد').last);
+          await t.pumpAndSettle();
+          await t.tap(find.text('بكرة').last);
+          await t.pumpAndSettle();
+          await t.ensureVisible(find.text('حفظ').last);
+          await t.pumpAndSettle();
+          await t.tap(find.text('حفظ').last);
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull);
+          expect(find.textContaining('برافو'), findsOneWidget);
+        }
         await picture(t, 'tour-${i - 1}-${size.width.toInt()}');
         await t.tap(find.text('التالي'));
         await t.pumpAndSettle();
@@ -326,6 +341,7 @@ void main() {
       // None of it reached the user's own.
       expect(crm.contacts, isEmpty);
       expect(api.tables['activities'], isEmpty);
+      expect(api.tables['followups'], isEmpty);
       expect(asked, isEmpty);
     }, variant: windows);
   }

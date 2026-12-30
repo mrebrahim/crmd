@@ -50,6 +50,7 @@ Future<bool> attempt(
 Future<bool> confirm(BuildContext context, String question, String yes) async =>
     await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (context) => AlertDialog(
         content: Text(question),
         actions: [
@@ -66,9 +67,12 @@ Future<bool> confirm(BuildContext context, String question, String yes) async =>
     ) ??
     false;
 
+// `useRootNavigator: false` wherever something opens on top: the tour is the
+// app inside the app, and what is saved in it must stay in it.
 Future<T?> showSheet<T>(BuildContext context, Widget child) => onDesktop
     ? showDialog<T>(
         context: context,
+        useRootNavigator: false,
         builder: (context) => Dialog(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
@@ -102,6 +106,7 @@ Future<DateTime?> pickDateTime(BuildContext context, [DateTime? from]) async {
       : now.add(const Duration(hours: 1));
   final day = await showDatePicker(
     context: context,
+    useRootNavigator: false,
     initialDate: start,
     firstDate: dayOf(now),
     lastDate: DateTime(now.year + 2),
@@ -109,6 +114,7 @@ Future<DateTime?> pickDateTime(BuildContext context, [DateTime? from]) async {
   if (day == null || !context.mounted) return null;
   final time = await showTimePicker(
     context: context,
+    useRootNavigator: false,
     initialTime: TimeOfDay.fromDateTime(start),
   );
   if (time == null) return null;

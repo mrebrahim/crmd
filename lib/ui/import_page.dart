@@ -235,6 +235,7 @@ class _ImportPageState extends State<ImportPage> {
 
   void _show(Uint8List picture) => showDialog<void>(
     context: context,
+    useRootNavigator: false,
     builder: (context) => Dialog.fullscreen(
       child: Scaffold(
         appBar: AppBar(title: const Text('الصورة')),

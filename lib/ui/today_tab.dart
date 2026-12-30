@@ -257,18 +257,25 @@ class FollowUpCard extends StatelessWidget {
                 ),
               Row(
                 children: [
-                  if (contact.phone != null)
-                    TextButton.icon(
-                      onPressed: () => callContact(context, contact),
-                      icon: Icon(callIcon),
-                      label: Text(callLabel),
+                  // Beside a chat there is little room.
+                  Expanded(
+                    child: Wrap(
+                      children: [
+                        if (contact.phone != null)
+                          TextButton.icon(
+                            onPressed: () => callContact(context, contact),
+                            icon: Icon(callIcon),
+                            label: Text(callLabel),
+                          ),
+                        TextButton.icon(
+                          onPressed: () => messageContact(context, contact),
+                          icon: const Icon(Icons.chat_outlined),
+                          label: const Text('رسالة'),
+                        ),
+                      ],
                     ),
-                  TextButton.icon(
-                    onPressed: () => messageContact(context, contact),
-                    icon: const Icon(Icons.chat_outlined),
-                    label: const Text('رسالة'),
                   ),
-                  const Spacer(),
+
                   IconButton(
                     tooltip: 'أجل المعاد',
                     icon: const Icon(Icons.schedule),

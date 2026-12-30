@@ -50,6 +50,7 @@ class _LoadingPageState extends State<LoadingPage> {
   Future<void> _skip() async {
     final sure = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (context) => AlertDialog(
         title: const Text('تتخطى التحميل؟'),
         content: const Text(
