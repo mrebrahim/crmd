@@ -1385,7 +1385,7 @@ void main() {
     expect(steps, ['fetch', 'piece', 'piece', 'drop']);
     expect(find.byType(VideoPlayer), findsOneWidget);
     final file = folder.listSync(recursive: true).whereType<File>().single;
-    expect(file.path, endsWith('/video.mp4'));
+    expect(file.uri.pathSegments.last, 'video.mp4');
     expect(file.readAsBytesSync(), film);
     await t.tap(find.byTooltip('وقف'));
     await t.pump();
