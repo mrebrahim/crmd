@@ -18,6 +18,9 @@ namespace {
 
 constexpr const wchar_t kWindowClassName[] = L"ZABONAK_WINDOW";
 
+/// Far to the left of anything that can be seen.
+constexpr int kOutOfSight = -20000;
+
 /// Registry key for app theme preference.
 ///
 /// A value of 0 indicates apps should use dark mode. A non-zero or missing
@@ -122,8 +125,10 @@ Win32Window::~Win32Window() {
 
 bool Win32Window::Create(const std::wstring& title,
                          const Point& origin,
-                         const Size& size) {
+                         const Size& size,
+                         HWND host) {
   Destroy();
+  host_ = host;
 
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
@@ -134,11 +139,25 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
-  HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+  HWND window;
+  if (host_) {
+    // As big as the host, so that there is something to draw, and out of sight
+    // until the host puts it in its place.
+    RECT inside;
+    GetClientRect(host_, &inside);
+    window = CreateWindow(
+        window_class, title.c_str(),
+        WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, kOutOfSight, 0,
+        inside.right > 0 ? inside.right : 1024,
+        inside.bottom > 0 ? inside.bottom : 640, host_, nullptr,
+        GetModuleHandle(nullptr), this);
+  } else {
+    window = CreateWindow(
+        window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+        Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
+        Scale(size.width, scale_factor), Scale(size.height, scale_factor),
+        nullptr, nullptr, GetModuleHandle(nullptr), this);
+  }
 
   if (!window) {
     return false;
@@ -150,6 +169,11 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
+  if (host_) {
+    // The host waits for this before it shows the window: no empty box.
+    SetProp(window_handle_, L"ZabonakReady", window_handle_);
+    return ShowWindow(window_handle_, SW_SHOWNOACTIVATE);
+  }
   return ShowWindow(window_handle_, SW_SHOWNORMAL);
 }
 
@@ -207,6 +231,26 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
     }
 
+    case WM_SETFOCUS:
+      // From the host: whoever comes back to it goes on typing here.
+      if (host_ && child_content_ != nullptr) {
+        SetFocus(child_content_);
+        return 0;
+      }
+      break;
+
+    case WM_MOUSEACTIVATE:
+      // A window inside another is never activated, so a click has to bring the
+      // keyboard back. A page floating over the content takes it by itself.
+      if (host_ && child_content_ != nullptr) {
+        POINT at;
+        if (GetCursorPos(&at) && WindowFromPoint(at) == child_content_ &&
+            GetFocus() != child_content_) {
+          SetFocus(child_content_);
+        }
+      }
+      break;
+
     case WM_ACTIVATE:
       if (child_content_ != nullptr) {
         SetFocus(child_content_);
@@ -246,6 +290,9 @@ void Win32Window::SetChildContent(HWND content) {
   MoveWindow(content, frame.left, frame.top, frame.right - frame.left,
              frame.bottom - frame.top, true);
 
+  if (host_) {
+    return;
+  }
   SetFocus(child_content_);
 }
 

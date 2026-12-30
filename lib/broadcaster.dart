@@ -107,6 +107,7 @@ class Broadcaster extends ChangeNotifier {
     _unsure = onDesktop;
     note = null;
     hub.keepAwake(true);
+    tellHost(busy: true).ignore();
     notifyListeners();
     _next();
   }
@@ -117,6 +118,7 @@ class Broadcaster extends ChangeNotifier {
     running = false;
     note = why;
     hub.keepAwake(false);
+    tellHost(busy: false).ignore();
     notifyListeners();
   }
 

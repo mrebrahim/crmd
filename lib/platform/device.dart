@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 bool get onAndroid =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -15,6 +16,17 @@ bool get onDesktop => switch (defaultTargetPlatform) {
 
 /// What this device is called when the user is told about it.
 String get deviceName => onDesktop ? 'الكمبيوتر' : 'الموبايل';
+
+/// Majarra shows this program inside its own window, and does not update itself
+/// while messages are being sent.
+Future<void> tellHost({required bool busy}) async {
+  if (defaultTargetPlatform != TargetPlatform.windows) return;
+  try {
+    await const MethodChannel('zabonak/host').invokeMethod<void>('busy', busy);
+  } on MissingPluginException {
+    // In the tests.
+  }
+}
 
 /// Files that only show something. Whatever else a customer sends may be a
 /// program, and a double click in the chat must never run one.

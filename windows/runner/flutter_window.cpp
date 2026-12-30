@@ -27,6 +27,24 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  host_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "zabonak/host",
+          &flutter::StandardMethodCodec::GetInstance());
+  host_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() != "busy") {
+      return result->NotImplemented();
+    }
+    // The host does not update itself while this is there.
+    const auto* busy = std::get_if<bool>(call.arguments());
+    if (busy && *busy) {
+      ::SetPropW(GetHandle(), L"ZabonakBusy", GetHandle());
+    } else {
+      ::RemovePropW(GetHandle(), L"ZabonakBusy");
+    }
+    result->Success();
+  });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -40,6 +58,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  host_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

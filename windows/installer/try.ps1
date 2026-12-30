@@ -45,6 +45,42 @@ Install
 Open 3
 Get-Content $log
 
+# Inside another program's window, the way Majarra shows it: no icon of its own,
+# it fills its place, hears the mouse and the keyboard, and goes with its host.
+$p = Start-Process $setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/inside=1' -PassThru -Wait
+if ($p.ExitCode) { throw "Setup ended with $($p.ExitCode)" }
+$icons = 'Desktop', 'Programs' | ForEach-Object { Get-ChildItem ([Environment]::GetFolderPath($_)) -Filter *.lnk } | Where-Object { (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName).TargetPath -eq $exe }
+if ($icons) { throw "It still has icons: $icons" }
+
+function Snap([string]$name) {
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+  $shot.Save("$PWD\build\seen\$name.png")
+}
+$number = "$env:TEMP\host"
+Remove-Item "$number*" -ErrorAction SilentlyContinue
+$theHost = Start-Process pwsh '-NoProfile', '-File', "$PSScriptRoot\host.ps1", $number -PassThru
+foreach ($i in 1..30) { Start-Sleep 1; if (Test-Path $number) { break } }
+$p = Start-Process $exe "--inside=$(Get-Content $number)" -PassThru
+foreach ($i in 1..60) { Start-Sleep 1; if (Test-Path "$number.in") { break } }
+if (-not (Test-Path "$number.in")) { Snap 'inside-failed'; throw 'It did not move in' }
+Start-Sleep 4
+$p.Refresh()
+if ($p.HasExited) { throw 'It closed inside its host' }
+if ($p.MainWindowHandle -ne 0) { throw 'It still has a window of its own' }
+Snap 'inside'
+[System.Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}')
+Start-Sleep 1
+Snap 'inside-keys'
+
+$second = Start-Process $exe -PassThru
+if (-not $second.WaitForExit(10000)) { throw 'Two copies are running' }
+
+# Closed any way at all, even by force.
+Stop-Process $theHost
+if (-not $p.WaitForExit(15000)) { throw 'It stayed after its host' }
+
 # Nobody but us sees this machine's screen: small, for the log.
 $big = [System.Drawing.Image]::FromFile("$PWD\build\seen\3.png")
 $small = New-Object System.Drawing.Bitmap $big, 800, ([int](800 * $big.Height / $big.Width))

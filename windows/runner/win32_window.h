@@ -34,7 +34,10 @@ class Win32Window {
   // consistent size this function will scale the inputted width and height as
   // as appropriate for the default monitor. The window is invisible until
   // |Show| is called. Returns true if the window was created successfully.
-  bool Create(const std::wstring& title, const Point& origin, const Size& size);
+  // With |host| the window lives inside that one, which may belong to another
+  // program: no frame, and the host decides where it is and when it is seen.
+  bool Create(const std::wstring& title, const Point& origin, const Size& size,
+              HWND host = nullptr);
 
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
@@ -94,6 +97,9 @@ class Win32Window {
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;
+
+  // Another program's window that this one lives in, or nullptr.
+  HWND host_ = nullptr;
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;

@@ -32,6 +32,9 @@ WizardStyle=modern
 Name: "ar"; MessagesFile: "compiler:Languages\Arabic.isl"
 
 [InstallDelete]
+; Inside Majarra it is one of the programs in the list, with no icon of its own.
+Type: files; Name: "{autoprograms}\زبونك.lnk"; Check: Inside
+Type: files; Name: "{autodesktop}\زبونك.lnk"; Check: Inside
 Type: filesandordirs; Name: "{app}\data"
 
 [Files]
@@ -39,14 +42,19 @@ Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ign
 Source: "..\..\build\webview2.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NoRuntime
 
 [Icons]
-Name: "{autoprograms}\زبونك"; Filename: "{app}\{#Exe}"
-Name: "{autodesktop}\زبونك"; Filename: "{app}\{#Exe}"
+Name: "{autoprograms}\زبونك"; Filename: "{app}\{#Exe}"; Check: not Inside
+Name: "{autodesktop}\زبونك"; Filename: "{app}\{#Exe}"; Check: not Inside
 
 [Run]
 Filename: "{tmp}\webview2.exe"; Parameters: "/silent /install"; StatusMsg: "بثبّت جزء ناقص من ويندوز..."; Check: NoRuntime
 Filename: "{app}\{#Exe}"; Description: "افتح زبونك"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function Inside: Boolean;
+begin
+  Result := ExpandConstant('{param:inside|0}') = '1';
+end;
+
 function Found(Root: Integer; Key: String): Boolean;
 var
   Version: String;
