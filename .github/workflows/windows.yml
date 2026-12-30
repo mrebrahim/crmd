@@ -1,0 +1,72 @@
+# Checks the app and builds the Windows installer. Everything here is public:
+# no keys, and nothing of any customer.
+name: windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/desktop-windows]
+    paths-ignore: ['**.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Flutter 3.50.4
+        run: |
+          git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git C:\flutter
+          "C:\flutter\bin" >> $env:GITHUB_PATH
+          C:\flutter\bin\flutter.bat config --no-analytics | Out-Null
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+      - name: The real page in a real web view
+        run: flutter test integration_test/page_test.dart -d windows
+
+      - name: Build
+        run: |
+          flutter build windows --release -t lib/trial.dart
+          # What a clean Windows does not have.
+          foreach ($f in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            Copy-Item "$env:SystemRoot\System32\$f" build\windows\x64\runner\Release\
+          }
+
+      - name: Installer
+        run: |
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile build\webview2.exe
+          $signed = Get-AuthenticodeSignature build\webview2.exe
+          if ($signed.Status -ne 'Valid' -or $signed.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "Not Microsoft's: $($signed.Status)" }
+          $version = (Select-String '^version: ([\d.]+)' pubspec.yaml).Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" windows\installer\setup.iss
+          if ($LASTEXITCODE) { throw 'Inno Setup failed' }
+
+      - name: Install it, open it twice, install over it, open it again
+        run: .\windows\installer\try.ps1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seen
+          path: build/seen
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zabonak-setup
+          path: build/setup/*.exe
+          compression-level: 0

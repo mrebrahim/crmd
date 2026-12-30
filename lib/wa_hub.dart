@@ -1,17 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'chat_cache.dart';
 import 'chats.dart';
 import 'models.dart';
+import 'platform/page_host.dart';
 import 'store.dart';
+import 'wa_page.dart';
 import 'whatsapp_page.dart';
 
 /// One sales account's linked WhatsApp. The page lives in a web view that is
@@ -578,9 +577,7 @@ String lighter(String library) =>
 
 class WhatsAppHub extends ChangeNotifier {
   WhatsAppHub(this.crm, {bool? supported})
-    : supported =
-          supported ??
-          (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    : supported = supported ?? PageHost.current != null {
     crm.addListener(_follow);
   }
 
@@ -838,145 +835,11 @@ class WhatsAppHub extends ChangeNotifier {
     final web = s.web;
     if (web == null) return;
     s.fullPage = !s.fullPage;
-    await (web.platform as AndroidWebViewController).setUseWideViewPort(
-      s.fullPage,
-    );
+    await PageHost.current!.setFullPage(web, s.fullPage);
     await reload(s);
   }
 
-  Future<void> _boot(WaSession s) async {
-    s.forget();
-    s.setStatus(LinkStatus.starting);
-    try {
-      final web = await _create(s);
-      s.web = web;
-      s.run = web.runJavaScript;
-      // Puts it behind the app, where it has a size to start with.
-      notifyListeners();
-      await web.loadRequest(Uri.https('web.whatsapp.com', '/'));
-    } on PlatformException catch (e) {
-      debugPrint('$e');
-      s.setStatus(
-        LinkStatus.failed,
-        e.message == 'outdated'
-            ? 'حدّث "Android System WebView" و Chrome من جوجل بلاي وجرب تاني'
-            : 'مقدرتش أفتح الواتساب. جرب تاني',
-      );
-    }
-  }
-
-  Future<WebViewController> _create(WaSession s) async {
-    final web = WebViewController();
-    final android = web.platform as AndroidWebViewController;
-    // Has to come first: a used web view cannot change its profile.
-    await _native.invokeMethod<void>('prepareWebView', {
-      'id': android.webViewIdentifier,
-      'profile': 'account-${s.accountId}',
-    });
-    final library = lighter(
-      await rootBundle.loadString('assets/whatsapp/wa-js-4.8.6.js'),
-    );
-    final bridge = await rootBundle.loadString('assets/whatsapp/bridge.js');
-
-    Future<void> inject() async {
-      try {
-        await web.runJavaScript(
-          'window.__crmFull = ${s.fullPage};$whatsAppScript',
-        );
-      } on PlatformException catch (e) {
-        debugPrint('$e');
-      }
-    }
-
-    // Only on a linked page: WhatsApp's own linking has to run untouched.
-    // Once per page load. The library's own analytics and link preview
-    // servers stay off: nothing goes anywhere but WhatsApp.
-    Future<void> injectBridge() async {
-      try {
-        final had = await web.runJavaScriptReturningResult(
-          '(() => { if (window.__crmBridge || !($linkedPage)) return 1; '
-          'window.__crmBridge = true; return 0; })()',
-        );
-        if ('$had' != '0') return;
-        await web.runJavaScript(
-          'window.WPPConfig = {disableGoogleAnalytics: true, '
-          'googleAnalyticsId: null, deviceName: false, '
-          'linkPreviewApiServers: [], sendStatusToDevice: false};',
-        );
-        await web.runJavaScript(library);
-        await web.runJavaScript(bridge);
-      } on PlatformException catch (e) {
-        debugPrint('$e');
-      }
-    }
-
-    await web.setJavaScriptMode(JavaScriptMode.unrestricted);
-    await web.addJavaScriptChannel(
-      'CRM',
-      onMessageReceived: (m) {
-        s.receive(m.message);
-        // Linking just finished, or the chat list is up.
-        if (s.page.linked == true) injectBridge();
-      },
-    );
-    await web.setNavigationDelegate(
-      NavigationDelegate(
-        // The page moves on by itself while loading, so ask more than once;
-        // the script runs only the first time on each page.
-        onPageFinished: (_) {
-          s.mark('p');
-          inject();
-          // Time for the linking screen to show up, if there is going to be one.
-          Timer(const Duration(seconds: 6), injectBridge);
-        },
-        onProgress: (progress) {
-          if (progress > 60) inject();
-        },
-        onUrlChange: (_) => inject(),
-        onWebResourceError: (e) {
-          if (e.isForMainFrame ?? false) {
-            s.setStatus(
-              LinkStatus.failed,
-              'مفيش اتصال. اتأكد من النت وجرب تاني',
-            );
-          }
-        },
-        onNavigationRequest: (request) {
-          final uri = Uri.parse(request.url);
-          if (uri.host == 'web.whatsapp.com' ||
-              uri.scheme == 'blob' ||
-              uri.scheme == 'about') {
-            return NavigationDecision.navigate;
-          }
-          if (request.isMainFrame) {
-            unawaited(
-              launchUrl(
-                uri,
-                mode: LaunchMode.externalApplication,
-              ).then((_) {}, onError: (Object e) => debugPrint('$e')),
-            );
-          }
-          return NavigationDecision.prevent;
-        },
-      ),
-    );
-    await web.platform.setOnPlatformPermissionRequest((request) async {
-      final voiceOnly = request.types.every(
-        (t) => t == WebViewPermissionResourceType.microphone,
-      );
-      if (voiceOnly && await _native.invokeMethod<bool>('microphone') == true) {
-        await request.grant();
-      } else {
-        await request.deny();
-      }
-    });
-    await android.setMediaPlaybackRequiresUserGesture(false);
-    await android.setOnShowFileSelector((params) async {
-      final files = params.mode == FileSelectorMode.openMultiple
-          ? await FilePicker.pickFiles()
-          : [?await FilePicker.pickFile()];
-      return [for (final f in files) f.uri.toString()];
-    });
-    return web;
-  }
+  // Putting it behind the app gives it a size to start with.
+  Future<void> _boot(WaSession s) =>
+      openPage(s, PageHost.current!, onMade: notifyListeners);
 }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'chat_media.dart';
+import 'platform/folders.dart';
 
 /// The last messages of each opened chat, so it opens before WhatsApp answers.
 /// They stay on the phone, in the folder that backups leave out.
@@ -51,10 +52,10 @@ class ChatCache {
       if (!await folder.exists()) return [];
       return [
         await for (final f in folder.list())
-          if (f is File && !f.path.split('/').last.contains('.'))
+          if (f is File && !f.uri.pathSegments.last.contains('.'))
             // An empty list is two characters.
             if (await f.length() > 2)
-              utf8.decode(base64Url.decode(f.path.split('/').last)),
+              utf8.decode(base64Url.decode(f.uri.pathSegments.last)),
       ];
     } catch (e) {
       debugPrint('Cache: $e');
@@ -83,10 +84,8 @@ class ChatCache {
   /// What the user brought of a chat from WhatsApp's own "Export chat". Unlike
   /// the rest it cannot be got again, so it is not in the folder the phone
   /// empties when it is full, yet in one that backups leave out as well.
-  Future<Directory> get _oldFolder async => Directory(
-    '${(await getApplicationSupportDirectory()).parent.path}'
-    '/no_backup/chats/$accountId',
-  );
+  Future<Directory> get _oldFolder async =>
+      Directory('${(await privateFolder()).path}/chats/$accountId');
 
   Future<File> _oldFile(String chatId) async => File(
     '${(await _oldFolder).path}/${base64Url.encode(utf8.encode(chatId))}',

@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import 'broadcaster.dart';
 import 'channels.dart';
 import 'finder.dart';
 import 'chat_export.dart';
 import 'meta_hub.dart';
+import 'platform/page_host.dart';
 import 'reply_watch.dart';
 import 'store.dart';
 import 'ui/brand.dart';
@@ -249,7 +249,7 @@ class _AppState extends State<App> {
                     fit: StackFit.expand,
                     children: [
                       for (final web in widget.hub.behind)
-                        WebViewWidget(key: ObjectKey(web), controller: web),
+                        PageHost.current!.behind(web),
                     ],
                   ),
                 ),

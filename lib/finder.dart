@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'assistant.dart';
 import 'chats.dart';
 import 'meta_hub.dart';
 import 'models.dart';
+import 'platform/folders.dart';
 import 'store.dart';
 import 'text_utils.dart';
 import 'wa_hub.dart';
@@ -26,10 +26,8 @@ String fold(String s) =>
 
 /// What the finder remembers: on this phone only, and not in its backups.
 class FinderMemory {
-  Future<File> get _file async => File(
-    '${(await getApplicationSupportDirectory()).parent.path}'
-    '/no_backup/finder.json',
-  );
+  Future<File> get _file async =>
+      File('${(await privateFolder()).path}/finder.json');
 
   Future<Map<String, dynamic>?> read() async {
     final file = await _file;
