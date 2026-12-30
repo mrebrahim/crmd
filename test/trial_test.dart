@@ -1,4 +1,5 @@
-import 'package:flutter/services.dart';
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:sales_crm/trial.dart';
@@ -12,9 +13,6 @@ void main() {
       ..physicalSize = const Size(1280, 720)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final font = FontLoader('Cairo')
-      ..addFont(rootBundle.load('assets/fonts/Cairo_400Regular.ttf'));
-    await font.load();
 
     final work = TrialWork();
     final s = work.session;
