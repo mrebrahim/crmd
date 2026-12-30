@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mime/mime.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_player/video_player.dart';
 
 import 'chats.dart';
 import 'platform/device.dart';
@@ -97,5 +100,22 @@ class ChatMedia {
           'mime': mime ?? lookupMimeType(file.path),
         }) ??
         false;
+  }
+}
+
+/// Gets [player] ready. On a computer it waits for the screen to be drawn once
+/// and does not ask for that, so on a still screen it would wait for ever.
+Future<void> preparePlayer(VideoPlayerController player) async {
+  final draw = onDesktop
+      ? Timer.periodic(
+          const Duration(milliseconds: 50),
+          (_) => WidgetsBinding.instance.scheduleFrame(),
+        )
+      : null;
+  try {
+    // It says nothing when it cannot.
+    await player.initialize().timeout(const Duration(seconds: 20));
+  } finally {
+    draw?.cancel();
   }
 }

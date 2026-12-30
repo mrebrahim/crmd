@@ -3,12 +3,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sales_crm/chat_media.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_player_media_kit/video_player_media_kit.dart';
 
 /// Needs a real Windows with something to play sound on.
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // Draws when the app asks for it, as for a user, not when the test does.
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
+      LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   VideoPlayerMediaKit.ensureInitialized(windows: true);
 
   testWidgets('a voice note and a video as WhatsApp sends them play', (
@@ -18,16 +21,8 @@ void main() {
       final player = VideoPlayerController.file(
         File('${Directory.current.path}/test/files/$name'),
       );
-      expect(
-        await File(
-          player.dataSource.isEmpty
-              ? ''
-              : Uri.parse(player.dataSource).toFilePath(),
-        ).exists(),
-        isTrue,
-      );
       await t.pumpWidget(MaterialApp(home: VideoPlayer(player)));
-      await player.initialize().timeout(const Duration(seconds: 30));
+      await preparePlayer(player);
       debugPrint('$name: ${player.value.duration} ${player.value.size}');
       expect(
         player.value.duration.inMilliseconds,

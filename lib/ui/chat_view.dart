@@ -1248,8 +1248,7 @@ class _VoiceState extends State<_Voice> {
       if (!mounted) return;
       here = true;
       made = VideoPlayerController.file(file);
-      // The player says nothing when it cannot, as without any speakers.
-      await made.initialize().timeout(const Duration(seconds: 20));
+      await preparePlayer(made);
       if (!mounted) return made.dispose().ignore();
       _sound = made..addListener(_show);
       // The user may have gone on to another one meanwhile.
