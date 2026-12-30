@@ -4,7 +4,6 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:video_player_media_kit/video_player_media_kit.dart';
 
 import 'api.dart';
 import 'app.dart';
@@ -15,6 +14,7 @@ import 'config.dart';
 import 'guide.dart';
 import 'meta_hub.dart';
 import 'platform/device.dart';
+import 'platform/player.dart';
 import 'reminders.dart';
 import 'reply_watch.dart';
 import 'store.dart';
@@ -50,7 +50,7 @@ Future<File?> _note(String what, [File? to]) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Windows itself does not play what WhatsApp records. Phones do.
-  VideoPlayerMediaKit.ensureInitialized(windows: true);
+  useDesktopPlayer();
   final from = await _note('start');
   await initializeDateFormatting('ar');
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
