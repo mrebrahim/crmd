@@ -4,6 +4,7 @@ import '../app.dart';
 import '../broadcaster.dart';
 import '../channels.dart';
 import '../models.dart';
+import 'by_hand_page.dart';
 import 'common.dart';
 import 'templates.dart';
 
@@ -154,6 +155,10 @@ class _BroadcastPageState extends State<BroadcastPage> {
       for (final (c, ch) in everybody)
         if (channel == null || ch == channel) c,
     ];
+    final others = [
+      for (final c in Scope.read(context).contacts)
+        if (byHand(c) != null && !_broadcaster.canReach(c)) c,
+    ];
     final listed = reachable
         .where((c) => _statuses.contains(c.status))
         .toList();
@@ -303,6 +308,37 @@ class _BroadcastPageState extends State<BroadcastPage> {
           icon: const Icon(Icons.send),
           label: Text(_busy ? 'ثواني' : 'راجع وابدأ (${to.length})'),
         ),
+        if (others.isNotEmpty) ...[
+          const SectionTitle('اللي مش بتوصلهم لوحدها'),
+          Text(
+            '${others.length} عميل على تيك توك، أو على ماسنجر وانستجرام وفات '
+            'على كلامهم يوم. نفتحهملك واحد واحد والرسالة منسوخة، وإنت تبعتها.',
+            style: const TextStyle(fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () {
+              final body = _body.text.trim();
+              if (body.isEmpty) return toast(context, 'اكتب الرسالة');
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => ByHandPage(
+                    to: _statuses.isEmpty
+                        ? others
+                        : [
+                            for (final c in others)
+                              if (_statuses.contains(c.status)) c,
+                          ],
+                    body: body,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.touch_app_outlined),
+            label: const Text('ابعتلهم بإيدي'),
+          ),
+        ],
       ],
     );
   }

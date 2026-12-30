@@ -28,6 +28,7 @@ import 'package:sales_crm/reminders.dart';
 import 'package:sales_crm/reply_watch.dart';
 import 'package:sales_crm/store.dart';
 import 'package:sales_crm/ui/assistant_page.dart';
+import 'package:sales_crm/ui/by_hand_page.dart';
 import 'package:sales_crm/ui/chat_view.dart';
 import 'package:sales_crm/ui/common.dart';
 import 'package:sales_crm/ui/import_page.dart';
@@ -771,6 +772,55 @@ void main() {
       meta.pause();
     },
   );
+
+  testWidgets('whoever it cannot reach is opened one by one', (t) async {
+    await crm.load();
+    await crm.saveContact(null, {'name': 'منى', 'tiktok': 'mona'});
+    await crm.saveContact(null, {'name': 'علي', 'tiktok': 'ali'});
+    await crm.saveContact(null, {'name': 'واتس', 'phone': '201012345671'});
+    await crm.saveContact(null, {
+      'name': 'هدى',
+      'tiktok': 'hoda',
+      'no_broadcast': true,
+    });
+    expect(crm.contacts.where((c) => byHand(c) != null), hasLength(2));
+    Future<void> show() async {
+      await t.pumpWidget(
+        App(
+          key: UniqueKey(),
+          crm: crm,
+          hub: hub,
+          meta: meta,
+          replies: replies,
+          launcher: launcher,
+          onSignOut: () async {},
+          gate: (_) => ByHandPage(
+            to: crm.contacts,
+            body: 'أهلاً {الاسم}',
+            memory: memory,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+    }
+
+    await show();
+    expect(find.text('فاضل 2'), findsOneWidget);
+    expect(find.text('بعتها، اللي بعده'), findsNothing);
+    await t.tap(find.text('انسخ وافتح'));
+    await t.pumpAndSettle();
+    expect(launcher.opened.single, contains('tiktok أهلاً'));
+    await t.tap(find.text('بعتها، اللي بعده'));
+    await t.pumpAndSettle();
+    expect(api.tables['activities']!.single['type'], 'tiktok');
+    // The same one never comes up again for this message.
+    await show();
+    expect(find.text('فاضل 1'), findsOneWidget);
+    await t.tap(find.text('تخطّى العميل ده'));
+    await t.pumpAndSettle();
+    expect(find.text('خلصت كل الناس'), findsOneWidget);
+    expect(launcher.opened, hasLength(1));
+  });
 
   group('answering by itself', () {
     late AutoReply auto;
