@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../platform/device.dart';
 import 'brand.dart';
+import 'tour.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -156,6 +158,12 @@ class _LoginPageState extends State<LoginPage> {
                       _signUp ? 'عندي حساب، دخول' : 'أول مرة؟ اعمل حساب',
                     ),
                   ),
+                  if (onDesktop)
+                    TextButton.icon(
+                      onPressed: () => openTour(context),
+                      icon: const Icon(Icons.play_circle_outline),
+                      label: const Text('شوف البرنامج بيعمل إيه الأول'),
+                    ),
                 ],
               ),
             ),

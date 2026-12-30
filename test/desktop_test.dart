@@ -10,6 +10,7 @@ import 'package:sales_crm/app.dart';
 import 'package:sales_crm/broadcaster.dart';
 import 'package:sales_crm/channels.dart';
 import 'package:sales_crm/chat_export.dart';
+import 'package:sales_crm/guide.dart';
 import 'package:sales_crm/meta_hub.dart';
 import 'package:sales_crm/models.dart';
 import 'package:sales_crm/platform/device.dart';
@@ -18,6 +19,8 @@ import 'package:sales_crm/reply_watch.dart';
 import 'package:sales_crm/store.dart';
 import 'package:sales_crm/ui/contact_page.dart';
 import 'package:sales_crm/ui/chat_view.dart';
+import 'package:sales_crm/ui/tour.dart';
+import 'package:sales_crm/ui/welcome.dart';
 import 'package:sales_crm/wa_hub.dart';
 
 import 'fake_api.dart';
@@ -125,7 +128,7 @@ void main() {
     return session;
   }
 
-  Future<void> start(WidgetTester t, Size size) async {
+  Future<void> start(WidgetTester t, Size size, {Guide? guide}) async {
     t.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -138,6 +141,7 @@ void main() {
         meta: meta,
         replies: ReplyWatch(crm, hub, meta),
         launcher: Launcher(),
+        guide: guide,
         onSignOut: () async {},
         gate: (home) => home,
       ),
@@ -148,7 +152,7 @@ void main() {
   Future<void> picture(WidgetTester t, String name) async {
     if (_pictures == null) return;
     await expectLater(
-      find.byType(App),
+      find.byType(App).first,
       matchesGoldenFile(Uri.file('$_pictures/$name.png')),
     );
   }
@@ -270,6 +274,86 @@ void main() {
       expect(t.takeException(), isNull);
     }
     await picture(t, 'settings');
+  }, variant: windows);
+
+  for (final size in [const Size(1366, 768), const Size(700, 640)]) {
+    testWidgets('it explains itself before anything, with nobody real '
+        '(${size.width.toInt()})', (t) async {
+      api.plan['profile'] = null;
+      await crm.load();
+      final guide = Guide(keep: false);
+      await start(t, size, guide: guide);
+      expect(find.byType(WelcomePage), findsOneWidget);
+      await picture(t, 'welcome-${size.width.toInt()}');
+
+      await t.tap(find.text('وريني البرنامج'));
+      await t.pump();
+      await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await t.pumpAndSettle();
+      expect(find.byType(TourPage), findsOneWidget);
+      expect(find.text('1 من 8', findRichText: true), findsNothing);
+      await picture(t, 'tour-1-${size.width.toInt()}');
+      await t.tap(find.text('التالي'));
+      await t.pumpAndSettle();
+
+      // What it asks for moves it on.
+      await t.tap(find.text('منى').first);
+      await t.pumpAndSettle();
+      expect(find.textContaining('3 من 8'), findsOneWidget);
+      expect(
+        find.text('شفت الإعلان بتاعكم وعايزة أعرف التفاصيل'),
+        findsOneWidget,
+      );
+      await picture(t, 'tour-3-${size.width.toInt()}');
+      await t.tap(find.text('التالي'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(ChoiceChip, 'Lead').last);
+      await t.pumpAndSettle();
+      expect(find.textContaining('برافو'), findsOneWidget);
+      for (var i = 5; i <= 8; i++) {
+        await picture(t, 'tour-${i - 1}-${size.width.toInt()}');
+        await t.tap(find.text('التالي'));
+        await t.pumpAndSettle();
+        expect(find.textContaining('$i من 8'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      }
+      await picture(t, 'tour-8-${size.width.toInt()}');
+      await t.tap(find.text('فهمت، يلا نبدأ'));
+      await t.pumpAndSettle();
+      expect(find.byType(TourPage), findsNothing);
+      expect(guide.welcomed, isTrue);
+      expect(find.text('عرفني على شغلك'), findsOneWidget);
+      // None of it reached the user's own.
+      expect(crm.contacts, isEmpty);
+      expect(api.tables['activities'], isEmpty);
+      expect(asked, isEmpty);
+    }, variant: windows);
+  }
+
+  testWidgets('what linking does is said before there is a code', (t) async {
+    t.view
+      ..physicalSize = const Size(1100, 760)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    var linked = false;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(fontFamily: 'Cairo'),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(body: BeforeLink(onLink: () => linked = true)),
+        ),
+      ),
+    );
+    expect(find.textContaining('جهازك إنت بس'), findsOneWidget);
+    if (_pictures != null) {
+      await expectLater(
+        find.byType(BeforeLink),
+        matchesGoldenFile(Uri.file('$_pictures/before.png')),
+      );
+    }
+    await t.tap(find.text('تمام، اربط الواتساب'));
+    expect(linked, isTrue);
   }, variant: windows);
 
   test('two devices never send one customer the same message', () async {

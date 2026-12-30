@@ -12,6 +12,7 @@ import 'autopilot.dart';
 import 'channels.dart';
 import 'chat_export.dart';
 import 'config.dart';
+import 'guide.dart';
 import 'meta_hub.dart';
 import 'platform/device.dart';
 import 'reminders.dart';
@@ -58,6 +59,8 @@ Future<void> main() async {
   final meta = MetaHub(crm);
   final replies = ReplyWatch(crm, hub, meta);
   final shared = SharedChats();
+  final guide = onDesktop ? Guide() : null;
+  await guide?.load();
   bool signedIn() => Supabase.instance.client.auth.currentSession != null;
   // Works without any page of the app on screen.
   Autopilot(crm, hub)
@@ -81,6 +84,7 @@ Future<void> main() async {
       replies: replies,
       shared: shared,
       launcher: Launcher(),
+      guide: guide,
       onSignOut: () async {
         crm.clear();
         await Supabase.instance.client.auth.signOut();

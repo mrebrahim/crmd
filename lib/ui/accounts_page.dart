@@ -24,38 +24,39 @@ class AccountsPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          BrandPanel(
-            onTap: () => openPlans(context),
-            child: Row(
-              children: [
-                Icon(
-                  crm.pro ? Icons.workspace_premium : Icons.rocket_launch,
-                  size: 28,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        crm.pro ? 'Unlimited' : 'النسخة المجانية',
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        crm.pro
-                            ? 'أرقام وصفحات من غير حد'
-                            : 'أرقام أكتر وماسنجر وانستجرام مع Unlimited',
-                      ),
-                    ],
+          if (!Scope.deskOf(context).touring)
+            BrandPanel(
+              onTap: () => openPlans(context),
+              child: Row(
+                children: [
+                  Icon(
+                    crm.pro ? Icons.workspace_premium : Icons.rocket_launch,
+                    size: 28,
                   ),
-                ),
-                const Icon(Icons.chevron_right),
-              ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          crm.pro ? 'Unlimited' : 'النسخة المجانية',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          crm.pro
+                              ? 'أرقام وصفحات من غير حد'
+                              : 'أرقام أكتر وماسنجر وانستجرام مع Unlimited',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
             ),
-          ),
           if (crm.billing?.admin ?? false)
             Padding(
               padding: const EdgeInsets.only(top: 8),

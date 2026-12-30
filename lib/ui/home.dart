@@ -18,6 +18,8 @@ import 'loading_page.dart';
 import 'onboarding.dart';
 import 'templates.dart';
 import 'today_tab.dart';
+import 'tour.dart';
+import 'welcome.dart';
 import 'whatsapp_tab.dart';
 
 class HomePage extends StatefulWidget {
@@ -83,6 +85,8 @@ class _HomePageState extends State<HomePage> {
   /// A customer opened from anywhere stands in the customers' own place.
   void _followDesk() {
     final find = _desk!.takeSearch();
+    final place = _desk!.takePlace();
+    if (place != null) return _select(place);
     setState(() {
       if (find || _desk!.contact != null) _tab = _contacts;
     });
@@ -123,6 +127,10 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final crm = Scope.watch(context);
+    final guide = Scope.guideOf(context);
+    if (guide != null && !guide.welcomed) {
+      return WelcomePage(onDone: () => setState(guide.welcome));
+    }
     if (crm.loaded && crm.billing?.business == null) {
       return OnboardingPage(onDone: () => _select(_whatsApp));
     }
@@ -178,6 +186,16 @@ class _HomePageState extends State<HomePage> {
                 child: const BrandMark(),
               ),
             ),
+            // Not inside the tour itself.
+            trailing: Scope.guideOf(context) == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: TextButton(
+                      onPressed: () => openTour(context),
+                      child: const Text('إزاي بيشتغل؟'),
+                    ),
+                  ),
             destinations: [
               for (final (icon, selected, label) in _places)
                 NavigationRailDestination(
@@ -287,7 +305,7 @@ class _HomePageState extends State<HomePage> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(width: 370, child: list),
+        SizedBox(width: 370, child: Pointed(Spot.list, child: list)),
         const VerticalDivider(width: 1),
         Expanded(
           child:

@@ -12,6 +12,7 @@ import '../platform/page_host.dart';
 import '../wa_hub.dart';
 import 'accounts_page.dart';
 import 'common.dart';
+import 'welcome.dart';
 import 'plan_page.dart';
 
 /// Where each sales account's WhatsApp gets linked. The work itself happens
@@ -205,6 +206,10 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
     // all there is to show.
     final wide = PageHost.current?.narrow == false;
     if (wide && !_showPage) {
+      final guide = Scope.guideOf(context);
+      if (guide != null && !guide.trusted) {
+        return BeforeLink(onLink: () => setState(guide.trust));
+      }
       return LinkCode(
         session,
         onReload: () => hub.reload(session),
@@ -332,7 +337,9 @@ class LinkCode extends StatelessWidget {
                   const Text('1. افتح الواتساب على موبايلك.'),
                   const Text('2. ادخل على "الأجهزة المرتبطة".'),
                   const Text('3. دوس "ربط جهاز" وصوّر الكود اللي هنا.'),
-                  const Text('الشاتات بتفضل على الكمبيوتر ده.'),
+                  const Text(
+                    'شاتاتك بتفضل على الكمبيوتر ده بس، ومحدش غيرك بيشوفها.',
+                  ),
                   Wrap(
                     children: [
                       TextButton(

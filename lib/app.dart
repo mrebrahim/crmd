@@ -5,6 +5,7 @@ import 'broadcaster.dart';
 import 'channels.dart';
 import 'desk.dart';
 import 'finder.dart';
+import 'guide.dart';
 import 'chat_export.dart';
 import 'meta_hub.dart';
 import 'platform/device.dart';
@@ -28,6 +29,7 @@ class Scope extends InheritedNotifier<Crm> {
     required this.finder,
     required this.launcher,
     required this.desk,
+    required this.guide,
     required this.signOut,
     required super.child,
   }) : super(notifier: crm);
@@ -39,6 +41,7 @@ class Scope extends InheritedNotifier<Crm> {
   final Finder finder;
   final Launcher launcher;
   final Desk desk;
+  final Guide? guide;
   final Future<void> Function() signOut;
 
   /// Rebuilds the caller whenever the data changes.
@@ -56,6 +59,7 @@ class Scope extends InheritedNotifier<Crm> {
       _of(context).broadcaster;
   static Finder finderOf(BuildContext context) => _of(context).finder;
   static Launcher launcherOf(BuildContext context) => _of(context).launcher;
+  static Guide? guideOf(BuildContext context) => _of(context).guide;
   static Desk deskOf(BuildContext context) => _of(context).desk;
   static Future<void> Function() signOutOf(BuildContext context) =>
       _of(context).signOut;
@@ -73,6 +77,8 @@ class App extends StatefulWidget {
     required this.gate,
     this.shared,
     this.finds,
+    this.guide,
+    this.desk,
   });
 
   final Crm crm;
@@ -82,6 +88,12 @@ class App extends StatefulWidget {
   final SharedChats? shared;
   final FinderMemory? finds;
   final Launcher launcher;
+
+  /// Knows whether the program was explained yet; without it nothing is.
+  final Guide? guide;
+
+  /// The tour moves the window from outside through this.
+  final Desk? desk;
   final Future<void> Function() onSignOut;
 
   /// Decides between the login page and the app itself.
@@ -100,7 +112,7 @@ class _AppState extends State<App> {
     widget.meta,
     memory: widget.finds,
   );
-  final _desk = Desk();
+  late final _desk = widget.desk ?? Desk();
   String? _tapped;
 
   @override
@@ -121,7 +133,7 @@ class _AppState extends State<App> {
     widget.crm.removeListener(_openShared);
     widget.shared?.removeListener(_openShared);
     _finder.dispose();
-    _desk.dispose();
+    if (widget.desk == null) _desk.dispose();
     super.dispose();
   }
 
@@ -267,6 +279,7 @@ class _AppState extends State<App> {
     finder: _finder,
     launcher: widget.launcher,
     desk: _desk,
+    guide: widget.guide,
     signOut: () async {
       _finder.forget();
       _desk

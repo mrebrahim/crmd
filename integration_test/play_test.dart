@@ -31,6 +31,12 @@ void main() {
       await player.play();
       for (var i = 0; i < 40; i++) {
         await t.pump(const Duration(milliseconds: 250));
+        final v = player.value;
+        debugPrint(
+          'PLAY $name $i ${v.position} playing=${v.isPlaying} '
+          'buffering=${v.isBuffering} done=${v.isCompleted} '
+          'error=${v.errorDescription}',
+        );
         if (player.value.position > const Duration(milliseconds: 500)) break;
       }
       expect(

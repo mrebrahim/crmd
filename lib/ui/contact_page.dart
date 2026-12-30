@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../desk.dart';
 import '../channels.dart';
 import '../chats.dart';
 import '../models.dart';
@@ -15,6 +16,7 @@ import 'result_sheet.dart';
 import 'today_tab.dart';
 import '../wa_hub.dart';
 import 'old_chat.dart';
+import 'tour.dart';
 
 class ContactPage extends StatefulWidget {
   const ContactPage({super.key, required this.id, this.onClose, this.back});
@@ -191,7 +193,7 @@ class _ContactPageState extends State<ContactPage> {
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(child: chat),
+                  Expanded(child: Pointed(Spot.chat, child: chat)),
                   const VerticalDivider(width: 1),
                   SizedBox(
                     width: 350,
@@ -214,7 +216,11 @@ class _ContactPageState extends State<ContactPage> {
                     Tab(text: 'المتابعة'),
                   ],
                 ),
-                Expanded(child: TabBarView(children: [chat, _details(c)])),
+                Expanded(
+                  child: TourTabs(
+                    child: TabBarView(children: [chat, _details(c)]),
+                  ),
+                ),
               ],
             );
           },
@@ -340,13 +346,24 @@ class _ContactPageState extends State<ContactPage> {
             ],
           ),
         ],
-        const SectionTitle('الحالة'),
-        StatusPicker(
-          value: c.status,
-          onChanged: (s) {
-            if (s == c.status) return;
-            attempt(context, () => crm.saveContact(c.id, {'status': s.name}));
-          },
+        Pointed(
+          Spot.status,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionTitle('الحالة'),
+              StatusPicker(
+                value: c.status,
+                onChanged: (s) {
+                  if (s == c.status) return;
+                  attempt(
+                    context,
+                    () => crm.saveContact(c.id, {'status': s.name}),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
         const SectionTitle('عروض الأسعار'),
         for (final q in crm.quotesOf(c.id))
@@ -356,16 +373,29 @@ class _ContactPageState extends State<ContactPage> {
           icon: const Icon(Icons.request_quote_outlined),
           label: const Text('عرض سعر جديد'),
         ),
-        const SectionTitle('الخطوة الجاية'),
-        for (final f in followUps)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: FollowUpCard(followUp: f, contact: c, showContact: false),
+        Pointed(
+          Spot.next,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionTitle('الخطوة الجاية'),
+              for (final f in followUps)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: FollowUpCard(
+                    followUp: f,
+                    contact: c,
+                    showContact: false,
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    showSheet<void>(context, FollowUpSheet(contact: c)),
+                icon: const Icon(Icons.add_alert_outlined),
+                label: const Text('حدد معاد'),
+              ),
+            ],
           ),
-        OutlinedButton.icon(
-          onPressed: () => showSheet<void>(context, FollowUpSheet(contact: c)),
-          icon: const Icon(Icons.add_alert_outlined),
-          label: const Text('حدد معاد'),
         ),
         ..._facts(c),
         const SectionTitle('السجل'),

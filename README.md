@@ -75,6 +75,7 @@ The same app, on the branch `claude/desktop-windows`. What a system has to do fo
 
 - WhatsApp Web runs in WebView2 through `webview_win_floating`, which has the interface of `webview_flutter`, so `bridge.js` and `wa_page.dart` are the same on both. Each number has a WebView2 profile of its own, in `%LOCALAPPDATA%\Zabonak\Zabonak\pages`. That window floats above what Flutter draws, so a page out of sight is kept beside the app's window and never under it.
 - A computer shows the menu, the list, the chat and the customer side by side (`_window` in `lib/ui/home.dart`); `lib/desk.dart` knows who is open. It copies numbers instead of calling, and leaves an automatic follow-up whose files are on the phone to the phone.
+- Nobody is asked to link WhatsApp before knowing what for: `lib/ui/welcome.dart`, then the tour (`lib/ui/tour.dart`), which is the app itself on a business that lives in memory only (`lib/sample.dart`). `lib/guide.dart` remembers what was explained.
 - Not there yet: Windows notifications, the icon next to the clock, starting with Windows.
 - `.github/workflows/windows.yml` runs the checks, asks the real WhatsApp page for its linking code, builds the installer, and installs, closes, reopens and updates it.
 - `Zabonak`, `AppId` in `windows/installer/setup.iss` and the folder above must not change: they are how a new version finds the old one and its data.

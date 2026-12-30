@@ -13,12 +13,10 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   MediaKit.ensureInitialized();
-  for (final (name, picture, hardware, set) in [
-    ('as in the app', true, true, <String, String>{}),
-    ('software picture', true, false, <String, String>{}),
-    ('no hwdec', true, true, {'hwdec': 'no'}),
-    ('no sound', true, true, {'aid': 'no'}),
-    ('no picture', false, true, <String, String>{}),
+  for (final (name, picture, hardware, set, first, wait) in [
+    ('at once', true, true, <String, String>{}, false, 0),
+    ('after a voice', true, true, <String, String>{}, true, 0),
+    ('after a voice, later', true, true, <String, String>{}, true, 1000),
   ]) {
     testWidgets(name, (t) async {
       final from = Stopwatch()..start();
@@ -50,13 +48,26 @@ void main() {
       for (final e in set.entries) {
         await (player.platform! as dynamic).setProperty(e.key, e.value);
       }
+      if (first) {
+        final voice = Player();
+        VideoController(voice);
+        await voice.open(
+          Media(
+            Uri.file('${Directory.current.path}/test/files/voice.ogg')
+                .toString(),
+          ),
+        );
+        await Future<void>.delayed(const Duration(seconds: 1));
+        await voice.dispose();
+        say('voice gone');
+      }
       await player.open(
         Media(
           Uri.file('${Directory.current.path}/test/files/video.mp4').toString(),
         ),
         play: false,
       );
-      await Future<void>.delayed(const Duration(seconds: 1));
+      await Future<void>.delayed(Duration(milliseconds: wait));
       await player.play();
       for (var i = 0; i < 8; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 500));
