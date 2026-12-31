@@ -20,7 +20,7 @@ jobs:
           Add-Type -Namespace Our -Name Links -MemberDefinition '[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] public static extern int AssocQueryStringW(int flags, int what, string scheme, string extra, System.Text.StringBuilder name, ref uint size);'
           foreach ($what in 1, 2, 4) {
             $name = [Text.StringBuilder]::new(260); $size = [uint32]260
-            $answer = [Our.Links]::AssocQueryStringW(0x1000, $what, $scheme, $null, $name, [ref]$size)
+            $answer = [Our.Links]::AssocQueryStringW(0x1000, $what, $scheme, [NullString]::Value, $name, [ref]$size)
             "$when $scheme what=$what -> $answer $name " + $(if ($what -eq 4) { ("$name".ToCharArray() | ForEach-Object { '{0:X4}' -f [int]$_ }) -join ' ' })
           }
           '@ | Set-Content ask.ps1
