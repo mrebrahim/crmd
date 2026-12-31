@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'models.dart';
 import 'text_utils.dart';
+import 'words.dart';
 
 DateTime _time(Object? seconds) => DateTime.fromMillisecondsSinceEpoch(
   ((seconds as num?) ?? 0).toInt() * 1000,
@@ -26,12 +27,7 @@ class Chat {
           m['replied'] == true ||
           (m['last'] as Map<String, dynamic>?)?['fromMe'] == true,
       waiting = (m['last'] as Map<String, dynamic>?)?['fromMe'] != true,
-      preview = switch (m['last']) {
-        final Map<String, dynamic> l =>
-          '${l['fromMe'] == true ? 'انت: ' : ''}'
-              '${l['text'] ?? MessageKind.of(l['kind']).label}',
-        _ => null,
-      };
+      _last = m['last'] as Map<String, dynamic>?;
 
   final String id;
   final String? phone;
@@ -47,28 +43,39 @@ class Chat {
 
   /// Whether the last word in it, as far as known, is the customer's.
   final bool waiting;
-  final String? preview;
+  final Map<String, dynamic>? _last;
+
+  String? get preview => switch (_last) {
+    final Map<String, dynamic> l =>
+      '${l['fromMe'] == true ? tr('انت: ', 'You: ') : ''}'
+          '${l['text'] ?? MessageKind.of(l['kind']).label}',
+    _ => null,
+  };
 }
 
 enum MessageKind {
-  chat(''),
-  image('📷 صورة'),
-  video('🎬 فيديو'),
-  ptt('🎤 فويس'),
-  audio('🎵 صوت'),
-  document('📄 ملف'),
-  sticker('ستيكر'),
-  location('📍 مكان'),
-  vcard('👤 جهة اتصال'),
+  chat(Words('', '')),
+  image(Words('📷 صورة', '📷 Picture')),
+  video(Words('🎬 فيديو', '🎬 Video')),
+  ptt(Words('🎤 فويس', '🎤 Voice note')),
+  audio(Words('🎵 صوت', '🎵 Audio')),
+  document(Words('📄 ملف', '📄 File')),
+  sticker(Words('ستيكر', 'Sticker')),
+  location(Words('📍 مكان', '📍 Location')),
+  vcard(Words('👤 جهة اتصال', '👤 Contact')),
   // ignore: constant_identifier_names
-  multi_vcard('👤 جهات اتصال'),
+  multi_vcard(Words('👤 جهات اتصال', '👤 Contacts')),
   // ignore: constant_identifier_names
-  call_log('📞 مكالمة واتساب'),
-  revoked('🚫 رسالة اتمسحت'),
-  other('رسالة مش بتتعرض هنا');
+  call_log(Words('📞 مكالمة واتساب', '📞 WhatsApp call')),
+  revoked(Words('🚫 رسالة اتمسحت', '🚫 Deleted message')),
+  other(Words('رسالة مش بتتعرض هنا', "This message can't be shown here"));
 
-  const MessageKind(this.label);
-  final String label;
+  const MessageKind(this._label);
+  final Words _label;
+  String get label => _label.now;
+
+  /// For the assistant, which is always spoken to in Arabic.
+  String get ar => _label.ar;
 
   static MessageKind of(Object? name) => values.asNameMap()[name] ?? other;
 }

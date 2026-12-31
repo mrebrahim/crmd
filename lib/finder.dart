@@ -12,6 +12,7 @@ import 'platform/folders.dart';
 import 'store.dart';
 import 'text_utils.dart';
 import 'wa_hub.dart';
+import 'words.dart';
 
 /// Text with what people write in more than one way made alike.
 String fold(String s) =>
@@ -277,13 +278,18 @@ class Finder extends ChangeNotifier {
       return '';
     }
     if (c.text('about') case final notes? when fold(notes).contains(q)) {
-      return 'في البيانات';
+      return tr('في البيانات', 'In their details');
     }
     if (profile(c) case final own? when fold(own).contains(q)) {
-      return 'في البروفايل: ${own.replaceAll('\n', ' · ')}';
+      return tr(
+        'في البروفايل: ${own.replaceAll('\n', ' · ')}',
+        'In their profile: ${own.replaceAll('\n', ' · ')}',
+      );
     }
     // One or two letters are in every chat.
-    if (q.length > 2 && (_words[c.id]?.contains(q) ?? false)) return 'في الشات';
+    if (q.length > 2 && (_words[c.id]?.contains(q) ?? false)) {
+      return tr('في الشات', 'In the chat');
+    }
     return null;
   }
 
@@ -321,7 +327,7 @@ class Finder extends ChangeNotifier {
     final asked = ask.trim();
     if (asked.isEmpty || step != null) return;
     final round = ++_round;
-    step = 'بجهّز بيانات العملاء';
+    step = tr('بجهّز بيانات العملاء', "Preparing your customers' details");
     _tell();
     await load();
     if (round != _round) return;
@@ -352,7 +358,7 @@ class Finder extends ChangeNotifier {
   Future<void> sort({bool anew = false}) async {
     if (step != null) return;
     final round = ++_round;
-    step = 'بجهّز بيانات العملاء';
+    step = tr('بجهّز بيانات العملاء', "Preparing your customers' details");
     _tell();
     await load();
     if (round != _round) return;
@@ -368,41 +374,51 @@ class Finder extends ChangeNotifier {
     }
   }
 
-  Future<void> _sort(int round, Iterable<Contact> among) =>
-      _each(round, among, _sorted, 'بقسّم العملاء', (some, texts) async {
-        final groups = await crm.assistant.sort([
-          for (final s in _sections) s.ask,
-        ], texts);
-        return () {
-          for (final s in _sections) {
-            for (final c in some) {
-              s.found.remove(c.id);
-            }
-          }
-          for (final g in groups) {
-            var s = _sections
-                .where((s) => fold(s.ask) == fold(g.name))
-                .firstOrNull;
-            if (s == null) _sections.add(s = SmartFilter(g.name));
-            for (final x in g.people) {
-              s.found[some[x.n].id] = (sure: x.sure, why: x.why);
-            }
-          }
-        };
-      });
-
-  Future<void> _go(SmartFilter f, int round, Iterable<Contact> among) =>
-      _each(round, among, f.seen, 'بدوّر على "${f.ask}"', (some, texts) async {
-        final found = await crm.assistant.find(f.ask, texts);
-        return () {
+  Future<void> _sort(int round, Iterable<Contact> among) => _each(
+    round,
+    among,
+    _sorted,
+    tr('بقسّم العملاء', 'Grouping your customers'),
+    (some, texts) async {
+      final groups = await crm.assistant.sort([
+        for (final s in _sections) s.ask,
+      ], texts);
+      return () {
+        for (final s in _sections) {
           for (final c in some) {
-            f.found.remove(c.id);
+            s.found.remove(c.id);
           }
-          for (final x in found) {
-            f.found[some[x.n].id] = (sure: x.sure, why: x.why);
+        }
+        for (final g in groups) {
+          var s = _sections
+              .where((s) => fold(s.ask) == fold(g.name))
+              .firstOrNull;
+          if (s == null) _sections.add(s = SmartFilter(g.name));
+          for (final x in g.people) {
+            s.found[some[x.n].id] = (sure: x.sure, why: x.why);
           }
-        };
-      });
+        }
+      };
+    },
+  );
+
+  Future<void> _go(SmartFilter f, int round, Iterable<Contact> among) => _each(
+    round,
+    among,
+    f.seen,
+    tr('بدوّر على "${f.ask}"', 'Searching for "${f.ask}"'),
+    (some, texts) async {
+      final found = await crm.assistant.find(f.ask, texts);
+      return () {
+        for (final c in some) {
+          f.found.remove(c.id);
+        }
+        for (final x in found) {
+          f.found[some[x.n].id] = (sure: x.sure, why: x.why);
+        }
+      };
+    },
+  );
 
   /// Goes through those of [among] that [seen] does not cover, some at a time.
   /// What [ask] returns puts its answer in place, unless it came too late.
@@ -431,7 +447,7 @@ class Finder extends ChangeNotifier {
     people.sort((a, b) => b.$1.createdAt.compareTo(a.$1.createdAt));
     final all = people.take(_most).toList();
     for (var i = 0; i < all.length && round == _round; i += _atOnce) {
-      step = '$doing: $i من ${all.length}';
+      step = tr('$doing: $i من ${all.length}', '$doing: $i of ${all.length}');
       _tell();
       final some = all.skip(i).take(_atOnce).toList();
       final put = await ask(
@@ -489,7 +505,10 @@ class Finder extends ChangeNotifier {
     var failed = 0;
     try {
       for (final (i, c) in all.indexed) {
-        step = 'بقرا البروفايلات: $i من ${all.length}';
+        step = tr(
+          'بقرا البروفايلات: $i من ${all.length}',
+          'Reading profiles: $i of ${all.length}',
+        );
         _tell();
         final session = hub.chatWith(c)?.session;
         if (session is! WaSession) continue;
@@ -507,7 +526,12 @@ class Finder extends ChangeNotifier {
         } catch (e) {
           debugPrint('Profile: $e');
           if (++failed == 3) {
-            throw const ChatFailure('الواتساب مش بيرد. جرب بعد شوية');
+            throw ChatFailure(
+              tr(
+                'الواتساب مش بيرد. جرب بعد شوية',
+                "WhatsApp isn't responding. Try again in a while",
+              ),
+            );
           }
         }
         if (round != _round) return;

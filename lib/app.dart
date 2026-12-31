@@ -18,6 +18,7 @@ import 'ui/contact_page.dart';
 import 'ui/home.dart';
 import 'ui/old_chat.dart';
 import 'wa_hub.dart';
+import 'words.dart';
 
 class Scope extends InheritedNotifier<Crm> {
   const Scope({
@@ -126,6 +127,7 @@ class _AppState extends State<App> {
   @override
   void initState() {
     super.initState();
+    language.addListener(_speak);
     widget.crm.addListener(_openTapped);
     widget.crm.addListener(_openShared);
     widget.shared?.addListener(_openShared);
@@ -135,8 +137,21 @@ class _AppState extends State<App> {
     });
   }
 
+  /// Words are not something a widget listens to, so each one is drawn again.
+  /// What is open or half written stays as it is.
+  void _speak() {
+    void again(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(again);
+    }
+
+    again(context as Element);
+    widget.crm.remindAgain();
+  }
+
   @override
   void dispose() {
+    language.removeListener(_speak);
     widget.crm.removeListener(_openTapped);
     widget.crm.removeListener(_openShared);
     widget.shared?.removeListener(_openShared);
@@ -300,8 +315,8 @@ class _AppState extends State<App> {
       navigatorKey: _navigator,
       title: Brand.name,
       debugShowCheckedModeBanner: false,
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar')],
+      locale: Locale(language.value.name),
+      supportedLocales: [for (final l in Lang.values) Locale(l.name)],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),

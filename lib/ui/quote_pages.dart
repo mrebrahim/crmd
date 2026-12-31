@@ -11,6 +11,7 @@ import '../platform/device.dart';
 import '../quote_pdf.dart';
 import '../quotes.dart';
 import '../text_utils.dart';
+import '../words.dart';
 import 'common.dart';
 import 'templates.dart' show Attachment;
 
@@ -58,9 +59,11 @@ Future<Attachment?> pickQuote(BuildContext context, Contact contact) async {
           FilledButton.icon(
             onPressed: () => Navigator.pop(context, (null,)),
             icon: const Icon(Icons.add),
-            label: const Text('عرض سعر جديد'),
+            label: Text(tr('عرض سعر جديد', 'New quote')),
           ),
-          const SectionTitle('عروض اتعملت له قبل كده'),
+          SectionTitle(
+            tr('عروض اتعملت له قبل كده', 'Earlier quotes for this customer'),
+          ),
           for (final q in before)
             QuoteTile(q, onTap: () => Navigator.pop(context, (q,))),
         ],
@@ -88,7 +91,10 @@ class QuoteTile extends StatelessWidget {
         leading: const Icon(Icons.request_quote_outlined),
         title: Text(quote.customer),
         subtitle: Text(
-          'رقم ${quote.number}  ·  ${formatWhen(quote.createdAt)}',
+          tr(
+            'رقم ${quote.number}  ·  ${formatWhen(quote.createdAt)}',
+            'No. ${quote.number}  ·  ${formatWhen(quote.createdAt)}',
+          ),
         ),
         trailing: Text(
           '${amount(quote.sums.total)} '
@@ -110,10 +116,10 @@ class QuotesPage extends StatelessWidget {
     final quotes = Scope.watch(context).quotes;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('عروض الأسعار'),
+        title: Text(tr('عروض الأسعار', 'Quotes')),
         actions: [
           IconButton(
-            tooltip: 'بيانات الشركة',
+            tooltip: tr('بيانات الشركة', 'Company details'),
             icon: const Icon(Icons.storefront_outlined),
             onPressed: () => _open<bool>(context, const CompanyPage()),
           ),
@@ -122,14 +128,18 @@ class QuotesPage extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => newQuote(context),
         icon: const Icon(Icons.add),
-        label: const Text('عرض سعر جديد'),
+        label: Text(tr('عرض سعر جديد', 'New quote')),
       ),
       body: quotes.isEmpty
-          ? const Center(
+          ? Center(
               child: EmptyState(
                 Icons.request_quote_outlined,
-                'اكتب البنود والأسعار، ويطلع لك عرض سعر PDF باللوجو بتاعك '
-                'جاهز للإرسال.',
+                tr(
+                  'اكتب البنود والأسعار، ويطلع لك عرض سعر PDF باللوجو بتاعك '
+                      'جاهز للإرسال.',
+                  'Add the items and prices to get a PDF quote with your logo, '
+                      'ready to send.',
+                ),
               ),
             )
           : ListView.builder(
@@ -218,13 +228,24 @@ class _CompanyPageState extends State<CompanyPage> {
       });
     } catch (e) {
       debugPrint('$e');
-      if (mounted) toast(context, 'مقدرتش أفتح الصورة. جرب PNG أو JPG');
+      if (mounted) {
+        toast(
+          context,
+          tr(
+            'مقدرتش أفتح الصورة. جرب PNG أو JPG',
+            "Couldn't open the picture. Try PNG or JPG",
+          ),
+        );
+      }
     }
   }
 
   Future<void> _save() async {
     if (_name.text.trim().isEmpty || _currency.text.trim().isEmpty) {
-      return toast(context, 'اكتب اسم الشركة والعملة');
+      return toast(
+        context,
+        tr('اكتب اسم الشركة والعملة', 'Enter the company name and currency'),
+      );
     }
     String? text(TextEditingController c) =>
         c.text.trim().isEmpty ? null : c.text.trim();
@@ -248,11 +269,16 @@ class _CompanyPageState extends State<CompanyPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('بيانات الشركة')),
+    appBar: AppBar(title: Text(tr('بيانات الشركة', 'Company details'))),
     body: ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
-        const Text('بتتكتب مرة واحدة، وبتطلع لوحدها على كل عرض سعر.'),
+        Text(
+          tr(
+            'بتتكتب مرة واحدة، وبتطلع لوحدها على كل عرض سعر.',
+            'You write this once and it appears on every quote.',
+          ),
+        ),
         const SizedBox(height: 16),
         Row(
           spacing: 16,
@@ -275,25 +301,37 @@ class _CompanyPageState extends State<CompanyPage> {
             Expanded(
               child: OutlinedButton(
                 onPressed: _busy ? null : _pickLogo,
-                child: Text(_logo == null ? 'اختار اللوجو' : 'غيّر اللوجو'),
+                child: Text(
+                  _logo == null
+                      ? tr('اختار اللوجو', 'Choose logo')
+                      : tr('غيّر اللوجو', 'Change logo'),
+                ),
               ),
             ),
           ],
         ),
         for (final (label, field, type, length) in [
-          ('اسم الشركة', _name, TextInputType.text, 200),
-          ('العنوان', _address, TextInputType.streetAddress, 500),
-          ('التليفون', _phone, TextInputType.phone, 200),
-          ('الإيميل', _email, TextInputType.emailAddress, 200),
+          (tr('اسم الشركة', 'Company name'), _name, TextInputType.text, 200),
           (
-            'رقم التسجيل الضريبي (لو فيه)',
+            tr('العنوان', 'Address'),
+            _address,
+            TextInputType.streetAddress,
+            500,
+          ),
+          (tr('التليفون', 'Phone'), _phone, TextInputType.phone, 200),
+          (tr('الإيميل', 'Email'), _email, TextInputType.emailAddress, 200),
+          (
+            tr('رقم التسجيل الضريبي (لو فيه)', 'Tax number (if any)'),
             _tax,
             TextInputType.visiblePassword,
             100,
           ),
-          ('العملة', _currency, TextInputType.text, 20),
+          (tr('العملة', 'Currency'), _currency, TextInputType.text, 20),
           (
-            'شروط ثابتة تحت كل عرض (لو فيه)',
+            tr(
+              'شروط ثابتة تحت كل عرض (لو فيه)',
+              'Terms shown under every quote (if any)',
+            ),
             _terms,
             TextInputType.multiline,
             3000,
@@ -313,7 +351,7 @@ class _CompanyPageState extends State<CompanyPage> {
         const SizedBox(height: 16),
         FilledButton(
           onPressed: _busy ? null : _save,
-          child: Text(_busy ? 'ثواني' : 'حفظ'),
+          child: Text(_busy ? tr('ثواني', 'One moment') : tr('حفظ', 'Save')),
         ),
       ],
     ),
@@ -427,17 +465,30 @@ class _QuoteFormState extends State<_QuoteForm> {
   String? get _problem {
     final lines = _lines.where((l) => !l.empty);
     final discount = _number(_discount), tax = _number(_tax);
-    if (_customer.text.trim().isEmpty) return 'اكتب اسم العميل';
-    if (lines.isEmpty) return 'اكتب بند واحد على الأقل';
-    if (lines.any((l) => l.item == null)) {
-      return 'كل بند محتاج اسم وكمية وسعر بالأرقام';
+    if (_customer.text.trim().isEmpty) {
+      return tr('اكتب اسم العميل', "Enter the customer's name");
     }
-    if (discount.isNaN || (_percent && discount > 100)) return 'راجع الخصم';
-    if (_sums.off > _sums.subtotal) return 'الخصم أكبر من المجموع';
-    if (tax.isNaN || tax > 100) return 'راجع نسبة الضريبة';
+    if (lines.isEmpty) {
+      return tr('اكتب بند واحد على الأقل', 'Add at least one item');
+    }
+    if (lines.any((l) => l.item == null)) {
+      return tr(
+        'كل بند محتاج اسم وكمية وسعر بالأرقام',
+        'Every item needs a name, a quantity and a price in numbers',
+      );
+    }
+    if (discount.isNaN || (_percent && discount > 100)) {
+      return tr('راجع الخصم', 'Check the discount');
+    }
+    if (_sums.off > _sums.subtotal) {
+      return tr('الخصم أكبر من المجموع', 'The discount is more than the total');
+    }
+    if (tax.isNaN || tax > 100) {
+      return tr('راجع نسبة الضريبة', 'Check the tax rate');
+    }
     final days = _number(_days);
     if (days.isNaN || days > 3650 || days != days.roundToDouble()) {
-      return 'راجع عدد الأيام';
+      return tr('راجع عدد الأيام', 'Check the number of days');
     }
     return null;
   }
@@ -472,7 +523,11 @@ class _QuoteFormState extends State<_QuoteForm> {
 
   Future<void> _leave() async {
     final navigator = Navigator.of(context);
-    if (await confirm(context, 'تخرج من غير ما تحفظ عرض السعر؟', 'اخرج')) {
+    if (await confirm(
+      context,
+      tr('تخرج من غير ما تحفظ عرض السعر؟', 'Leave without saving the quote?'),
+      tr('اخرج', 'Leave'),
+    )) {
       navigator.pop();
     }
   }
@@ -509,13 +564,16 @@ class _QuoteFormState extends State<_QuoteForm> {
               children: [
                 Expanded(
                   child: Text(
-                    'بند ${_lines.indexOf(l) + 1}',
+                    tr(
+                      'بند ${_lines.indexOf(l) + 1}',
+                      'Item ${_lines.indexOf(l) + 1}',
+                    ),
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
                 if (_lines.length > 1)
                   IconButton(
-                    tooltip: 'شيل البند',
+                    tooltip: tr('شيل البند', 'Remove item'),
                     icon: const Icon(Icons.close, size: 20),
                     onPressed: () {
                       setState(() => _lines.remove(l));
@@ -569,9 +627,12 @@ class _QuoteFormState extends State<_QuoteForm> {
                 minLines: 1,
                 maxLines: 4,
                 maxLength: 500,
-                decoration: const InputDecoration(
-                  labelText: 'البند',
-                  hintText: 'اسم أو كود المنتج أو الخدمة',
+                decoration: InputDecoration(
+                  labelText: tr('البند', 'Item'),
+                  hintText: tr(
+                    'اسم أو كود المنتج أو الخدمة',
+                    'Product or service name or code',
+                  ),
                   counterText: '',
                 ),
               ),
@@ -580,8 +641,11 @@ class _QuoteFormState extends State<_QuoteForm> {
             Row(
               spacing: 8,
               children: [
-                Expanded(child: _box('الكمية', l.quantity)),
-                Expanded(flex: 2, child: _box('سعر الوحدة', l.price)),
+                Expanded(child: _box(tr('الكمية', 'Quantity'), l.quantity)),
+                Expanded(
+                  flex: 2,
+                  child: _box(tr('سعر الوحدة', 'Unit price'), l.price),
+                ),
               ],
             ),
             if (l.item case final i? when i.quantity != 1)
@@ -607,7 +671,12 @@ class _QuoteFormState extends State<_QuoteForm> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            _old == null ? 'عرض سعر جديد' : 'تعديل عرض رقم ${_old.number}',
+            _old == null
+                ? tr('عرض سعر جديد', 'New quote')
+                : tr(
+                    'تعديل عرض رقم ${_old.number}',
+                    'Edit quote no. ${_old.number}',
+                  ),
           ),
         ),
         bottomNavigationBar: SafeArea(
@@ -620,7 +689,7 @@ class _QuoteFormState extends State<_QuoteForm> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('الإجمالي'),
+                      Text(tr('الإجمالي', 'Total')),
                       Text(
                         '${amount(sums.total)} $currency',
                         style: Theme.of(context).textTheme.titleLarge
@@ -631,7 +700,11 @@ class _QuoteFormState extends State<_QuoteForm> {
                 ),
                 FilledButton(
                   onPressed: _busy ? null : _save,
-                  child: Text(_busy ? 'ثواني' : 'طلّع عرض السعر'),
+                  child: Text(
+                    _busy
+                        ? tr('ثواني', 'One moment')
+                        : tr('طلّع عرض السعر', 'Create quote'),
+                  ),
                 ),
               ],
             ),
@@ -643,21 +716,23 @@ class _QuoteFormState extends State<_QuoteForm> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _box('العميل', _customer, number: false),
-              const SectionTitle('البنود'),
+              _box(tr('العميل', 'Customer'), _customer, number: false),
+              SectionTitle(tr('البنود', 'Items')),
               for (final l in _lines) _line(l, currency),
               OutlinedButton.icon(
                 onPressed: _lines.length >= 200
                     ? null
                     : () => setState(() => _lines.add(_Line())),
                 icon: const Icon(Icons.add),
-                label: const Text('ضيف بند'),
+                label: Text(tr('ضيف بند', 'Add item')),
               ),
-              const SectionTitle('خصم وضريبة (لو فيه)'),
+              SectionTitle(
+                tr('خصم وضريبة (لو فيه)', 'Discount and tax (if any)'),
+              ),
               Row(
                 spacing: 8,
                 children: [
-                  Expanded(child: _box('الخصم', _discount)),
+                  Expanded(child: _box(tr('الخصم', 'Discount'), _discount)),
                   SegmentedButton<bool>(
                     segments: [
                       const ButtonSegment(value: true, label: Text('%')),
@@ -674,8 +749,10 @@ class _QuoteFormState extends State<_QuoteForm> {
               Row(
                 spacing: 8,
                 children: [
-                  Expanded(child: _box('الضريبة %', _tax)),
-                  Expanded(child: _box('ساري كام يوم', _days)),
+                  Expanded(child: _box(tr('الضريبة %', 'Tax %'), _tax)),
+                  Expanded(
+                    child: _box(tr('ساري كام يوم', 'Valid for (days)'), _days),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -684,8 +761,8 @@ class _QuoteFormState extends State<_QuoteForm> {
                 minLines: 2,
                 maxLines: 8,
                 maxLength: 3000,
-                decoration: const InputDecoration(
-                  labelText: 'ملاحظات وشروط',
+                decoration: InputDecoration(
+                  labelText: tr('ملاحظات وشروط', 'Notes and terms'),
                   counterText: '',
                   alignLabelWithHint: true,
                 ),
@@ -717,7 +794,13 @@ class _QuotePageState extends State<_QuotePage> {
     final crm = Scope.read(context);
     final logo = await crm.logo();
     if (logo == null && crm.company!.logo != null && mounted) {
-      toast(context, 'اللوجو مش على $deviceName ده. ارفعه من بيانات الشركة');
+      toast(
+        context,
+        tr(
+          'اللوجو مش على $deviceName ده. ارفعه من بيانات الشركة',
+          "The logo isn't on this $deviceName. Upload it from Company details",
+        ),
+      );
     }
     return quotePdf(_quote, crm.company!, logo);
   }
@@ -734,8 +817,11 @@ class _QuotePageState extends State<_QuotePage> {
   Future<void> _delete() async {
     if (!await confirm(
           context,
-          'تمسح عرض السعر رقم ${_quote.number}؟',
-          'امسح',
+          tr(
+            'تمسح عرض السعر رقم ${_quote.number}؟',
+            'Delete quote no. ${_quote.number}?',
+          ),
+          tr('امسح', 'Delete'),
         ) ||
         !mounted) {
       return;
@@ -766,15 +852,17 @@ class _QuotePageState extends State<_QuotePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text('عرض سعر رقم ${_quote.number}'),
+      title: Text(
+        tr('عرض سعر رقم ${_quote.number}', 'Quote no. ${_quote.number}'),
+      ),
       actions: [
         IconButton(
-          tooltip: 'تعديل',
+          tooltip: tr('تعديل', 'Edit'),
           icon: const Icon(Icons.edit_outlined),
           onPressed: _edit,
         ),
         IconButton(
-          tooltip: 'امسح',
+          tooltip: tr('امسح', 'Delete'),
           icon: const Icon(Icons.delete_outline),
           onPressed: _delete,
         ),
@@ -791,14 +879,14 @@ class _QuotePageState extends State<_QuotePage> {
                 child: FilledButton.icon(
                   onPressed: _send,
                   icon: const Icon(Icons.send),
-                  label: const Text('ابعته في الشات'),
+                  label: Text(tr('ابعته في الشات', 'Send in chat')),
                 ),
               ),
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: _share,
                 icon: const Icon(Icons.share_outlined),
-                label: const Text('شارك الملف'),
+                label: Text(tr('شارك الملف', 'Share file')),
               ),
             ),
           ],
@@ -812,7 +900,11 @@ class _QuotePageState extends State<_QuotePage> {
       pdfFileName: _quote.fileName,
       onError: (context, error) => EmptyState(
         Icons.picture_as_pdf_outlined,
-        'المعاينة مش شغالة هنا، بس تقدر تبعت الملف أو تشاركه.',
+        tr(
+          'المعاينة مش شغالة هنا، بس تقدر تبعت الملف أو تشاركه.',
+          "The preview doesn't work here, but you can still send or "
+              "share the file.",
+        ),
       ),
     ),
   );

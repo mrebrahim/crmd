@@ -6,6 +6,7 @@ import '../models.dart';
 import '../platform/device.dart';
 import '../store.dart';
 import '../wa_hub.dart';
+import '../words.dart';
 import 'accounts_page.dart';
 import 'brand.dart';
 import 'broadcast_page.dart';
@@ -120,7 +121,13 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       setState(() => _failed = true);
       if (Scope.read(context).loaded) {
-        toast(context, 'مقدرتش أحدث البيانات. اتأكد من النت');
+        toast(
+          context,
+          tr(
+            'مقدرتش أحدث البيانات. اتأكد من النت',
+            "Couldn't refresh. Check your internet",
+          ),
+        );
       }
     }
   }
@@ -156,13 +163,13 @@ class _HomePageState extends State<HomePage> {
   final _open = GlobalKey();
 
   /// The places of a computer's side menu, in their order.
-  static const _places = [
-    (Icons.today_outlined, Icons.today, 'النهارده'),
-    (Icons.people_outline, Icons.people, 'العملاء'),
-    (Icons.chat_outlined, Icons.chat, 'واتساب'),
-    (Icons.bolt_outlined, Icons.bolt, 'رسايل جاهزة'),
-    (Icons.campaign_outlined, Icons.campaign, 'رسالة جماعية'),
-    (Icons.settings_outlined, Icons.settings, 'الإعدادات'),
+  static List<(IconData, IconData, String)> get _places => [
+    (Icons.today_outlined, Icons.today, tr('النهارده', 'Today')),
+    (Icons.people_outline, Icons.people, tr('العملاء', 'Customers')),
+    (Icons.chat_outlined, Icons.chat, tr('واتساب', 'WhatsApp')),
+    (Icons.bolt_outlined, Icons.bolt, tr('رسايل جاهزة', 'Templates')),
+    (Icons.campaign_outlined, Icons.campaign, tr('رسالة جماعية', 'Broadcast')),
+    (Icons.settings_outlined, Icons.settings, tr('الإعدادات', 'Settings')),
   ];
 
   Widget _window(BuildContext context, Crm crm, WhatsAppHub hub) {
@@ -196,11 +203,11 @@ class _HomePageState extends State<HomePage> {
                       children: [
                         TextButton(
                           onPressed: () => openTour(context),
-                          child: const Text('إزاي بيشتغل؟'),
+                          child: Text(tr('إزاي بيشتغل؟', 'How does it work?')),
                         ),
                         TextButton(
                           onPressed: () => openFilm(context),
-                          child: const Text('الفيديو'),
+                          child: Text(tr('الفيديو', 'Video')),
                         ),
                       ],
                     ),
@@ -287,16 +294,19 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   icon: const Icon(Icons.person_add),
-                  label: const Text('عميل جديد'),
+                  label: Text(tr('عميل جديد', 'New customer')),
                 ),
               ),
               IconButton(
-                tooltip: 'عملاء من صورة أو ملف',
+                tooltip: tr(
+                  'عملاء من صورة أو ملف',
+                  'Customers from a picture or file',
+                ),
                 icon: const Icon(Icons.document_scanner_outlined),
                 onPressed: () => openImport(context),
               ),
               IconButton(
-                tooltip: 'حدّث',
+                tooltip: tr('حدّث', 'Refresh'),
                 icon: const Icon(Icons.refresh),
                 onPressed: () async {
                   final meta = Scope.metaOf(context);
@@ -319,10 +329,13 @@ class _HomePageState extends State<HomePage> {
         Expanded(
           child:
               page ??
-              const Center(
+              Center(
                 child: EmptyState(
                   Icons.chat_outlined,
-                  'اختار عميل من القايمة، والشات وبياناته هيفتحوا هنا.',
+                  tr(
+                    'اختار عميل من القايمة، والشات وبياناته هيفتحوا هنا.',
+                    'Choose a customer from the list to open their chat and details here.',
+                  ),
                 ),
               ),
         ),
@@ -334,10 +347,13 @@ class _HomePageState extends State<HomePage> {
     child: _failed
         ? EmptyState(
             Icons.cloud_off,
-            'مقدرتش أجيب البيانات. اتأكد من النت',
+            tr(
+              'مقدرتش أجيب البيانات. اتأكد من النت',
+              "Couldn't load your data. Check your internet",
+            ),
             action: FilledButton(
               onPressed: _load,
-              child: const Text('جرب تاني'),
+              child: Text(tr('جرب تاني', 'Try again')),
             ),
           )
         : const CircularProgressIndicator(),
@@ -352,16 +368,25 @@ class _HomePageState extends State<HomePage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(const ['النهارده', 'العملاء', 'واتساب'][_tab]),
+          title: Text(
+            [
+              tr('النهارده', 'Today'),
+              tr('العملاء', 'Customers'),
+              tr('واتساب', 'WhatsApp'),
+            ][_tab],
+          ),
           actions: [
             if (crm.loaded && !whatsApp)
               IconButton(
-                tooltip: 'عملاء من صورة أو ملف',
+                tooltip: tr(
+                  'عملاء من صورة أو ملف',
+                  'Customers from a picture or file',
+                ),
                 icon: const Icon(Icons.document_scanner_outlined),
                 onPressed: () => openImport(context),
               ),
             IconButton(
-              tooltip: 'رسالة جماعية',
+              tooltip: tr('رسالة جماعية', 'Broadcast'),
               icon: const Icon(Icons.campaign_outlined),
               onPressed: () => Navigator.push(
                 context,
@@ -369,7 +394,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             IconButton(
-              tooltip: 'الرسايل الجاهزة',
+              tooltip: tr('الرسايل الجاهزة', 'Templates'),
               icon: const Icon(Icons.bolt),
               onPressed: () => Navigator.push(
                 context,
@@ -377,7 +402,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             IconButton(
-              tooltip: 'الإعدادات',
+              tooltip: tr('الإعدادات', 'Settings'),
               icon: const Icon(Icons.settings_outlined),
               onPressed: () => Navigator.push(
                 context,
@@ -417,26 +442,26 @@ class _HomePageState extends State<HomePage> {
                   MaterialPageRoute<void>(builder: (_) => const ContactForm()),
                 ),
                 icon: const Icon(Icons.person_add),
-                label: const Text('عميل جديد'),
+                label: Text(tr('عميل جديد', 'New customer')),
               ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: _select,
-          destinations: const [
+          destinations: [
             NavigationDestination(
               icon: Icon(Icons.today_outlined),
               selectedIcon: Icon(Icons.today),
-              label: 'النهارده',
+              label: tr('النهارده', 'Today'),
             ),
             NavigationDestination(
               icon: Icon(Icons.people_outline),
               selectedIcon: Icon(Icons.people),
-              label: 'العملاء',
+              label: tr('العملاء', 'Customers'),
             ),
             NavigationDestination(
               icon: Icon(Icons.chat_outlined),
               selectedIcon: Icon(Icons.chat),
-              label: 'واتساب',
+              label: tr('واتساب', 'WhatsApp'),
             ),
           ],
         ),

@@ -4,6 +4,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_win_floating/webview_win_floating.dart';
 
+import '../words.dart';
 import 'page_host.dart';
 
 /// Edge's WebView2. Its window floats above everything Flutter draws, so a page
@@ -56,7 +57,10 @@ class WindowsPages extends PageHost {
   );
 
   @override
-  String failure(PlatformException e) =>
-      'مقدرتش أفتح صفحة الواتساب. ثبّت البرنامج من جديد من ملف التثبيت، '
-      'وهو هيثبّت الجزء الناقص من ويندوز.';
+  String failure(PlatformException e) => tr(
+    'مقدرتش أفتح صفحة الواتساب. ثبّت البرنامج من جديد من ملف التثبيت، '
+        'وهو هيثبّت الجزء الناقص من ويندوز.',
+    "Couldn't open the WhatsApp page. Run the installer again and "
+        "it will add the missing Windows part.",
+  );
 }

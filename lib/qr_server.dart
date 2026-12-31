@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'words.dart';
+
 /// Shows the linking QR code on another screen in the same Wi-Fi: a phone
 /// cannot scan itself. Runs only while the linking screen is open, and serves
 /// nothing but the code.
@@ -61,9 +63,10 @@ class QrServer {
       : 2;
 }
 
-const _page = '''
-<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width"><title>زبونك</title>
+String get _page =>
+    '''
+<!doctype html><html dir="${tr('rtl', 'ltr')}" lang="${language.value.name}"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width"><title>${tr('زبونك', 'Zabonak')}</title>
 <style>body{font:22px sans-serif;text-align:center;background:#fff;color:#111;margin:32px}
 img{width:min(70vh,85vw);image-rendering:pixelated;padding:24px}</style>
 <p id="t"></p><img id="q" hidden>
@@ -76,13 +79,13 @@ async function tick() {
     const src = await (await fetch('/qr', {signal: AbortSignal.timeout(3000)})).text();
     if (src && src !== q.src) { q.src = src; changed = Date.now(); }
     q.hidden = !src;
-    text = src ? 'امسح الكود ده من الواتساب: الأجهزة المرتبطة، ربط جهاز'
-      : 'مفيش QR دلوقتي. بص على الـ CRM في الموبايل';
+    text = src ? "${tr('امسح الكود ده من الواتساب: الأجهزة المرتبطة، ربط جهاز', 'Scan this code from WhatsApp: Linked devices, Link a device')}"
+      : "${tr('مفيش QR دلوقتي. بص على الـ CRM في الموبايل', 'No QR code right now. Check the app on your phone')}";
   } catch (_) {
     // Out of reach: what is on screen stays good only for a little while.
     if (Date.now() - changed > 20000) q.hidden = true;
-    text = q.hidden ? 'الموبايل مش بيرد. افتح الـ CRM على تبويب واتساب'
-      : 'امسح الكود ده من الواتساب: الأجهزة المرتبطة، ربط جهاز';
+    text = q.hidden ? "${tr('الموبايل مش بيرد. افتح الـ CRM على تبويب واتساب', 'The phone isn’t responding. Open the WhatsApp tab in the app')}"
+      : "${tr('امسح الكود ده من الواتساب: الأجهزة المرتبطة، ربط جهاز', 'Scan this code from WhatsApp: Linked devices, Link a device')}";
   }
   t.textContent = text;
   setTimeout(tick, 1000);

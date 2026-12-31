@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'models.dart';
+import 'words.dart';
 
 /// Phone notifications for the follow-ups. They are scheduled on the device,
 /// so they fire on time without a connection.
@@ -54,11 +55,14 @@ class Reminders {
         title: title,
         body: body,
         payload: contact.id,
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             'auto_followups',
-            'المتابعة التلقائية',
-            channelDescription: 'الرسايل اللي اتبعتت لوحدها',
+            tr('المتابعة التلقائية', 'Automatic follow-ups'),
+            channelDescription: tr(
+              'الرسايل اللي اتبعتت لوحدها',
+              'Messages that were sent automatically',
+            ),
           ),
         ),
       );
@@ -79,11 +83,14 @@ class Reminders {
         title: title,
         body: body,
         payload: contact.id,
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             'replies',
-            'ردود العملاء',
-            channelDescription: 'لما عميل بتتابعه يرد عليك',
+            tr('ردود العملاء', 'Customer replies'),
+            channelDescription: tr(
+              'لما عميل بتتابعه يرد عليك',
+              "When a customer you're following replies",
+            ),
             importance: Importance.max,
             priority: Priority.high,
             category: AndroidNotificationCategory.message,
@@ -148,18 +155,30 @@ class Reminders {
         id: Object.hash(a.f.id, a.early) & 0x7fffffff,
         scheduledDate: tz.TZDateTime.from(a.at, tz.UTC),
         title: a.f.send != null
-            ? 'رسالة ${contact.name} لسه متبعتتش'
-            : '${a.f.kind.verb} ${contact.name}${a.early ? ' كمان نص ساعة' : ''}',
+            ? tr(
+                'رسالة ${contact.shownName} لسه متبعتتش',
+                "Your message to ${contact.shownName} hasn't been sent yet",
+              )
+            : tr(
+                '${a.f.kind.verb} ${contact.shownName}${a.early ? ' كمان نص ساعة' : ''}',
+                '${a.f.kind.verb} ${contact.shownName}${a.early ? ' in half an hour' : ''}',
+              ),
         body: a.f.send != null
-            ? 'افتح زبونك وهي هتتبعت لوحدها'
+            ? tr(
+                'افتح زبونك وهي هتتبعت لوحدها',
+                'Open Zabonak and it will be sent automatically',
+              )
             : a.f.note ?? contact.subtitle,
         payload: contact.id,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             'followups',
-            'مواعيد المتابعة',
-            channelDescription: 'تذكير بالمكالمات والزيارات والميتنجات',
+            tr('مواعيد المتابعة', 'Follow-up times'),
+            channelDescription: tr(
+              'تذكير بالمكالمات والزيارات والميتنجات',
+              'Reminders for calls, visits and meetings',
+            ),
             importance: Importance.max,
             priority: Priority.high,
           ),

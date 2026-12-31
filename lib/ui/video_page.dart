@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import '../chat_media.dart';
+import '../words.dart';
 import 'common.dart';
 
 /// What the program does, in a minute. On the site, so that a better one needs
@@ -69,7 +70,13 @@ class _VideoPageState extends State<VideoPage> {
         ? await launchUrl(widget.address!, mode: LaunchMode.externalApplication)
         : await ChatMedia.openOutside(file);
     if (!ok && mounted) {
-      toast(context, 'مفيش برنامج هنا يفتح الفيديو ده');
+      toast(
+        context,
+        tr(
+          'مفيش برنامج هنا يفتح الفيديو ده',
+          "There's no app here that can open this video",
+        ),
+      );
     }
   }
 
@@ -94,7 +101,7 @@ class _VideoPageState extends State<VideoPage> {
       foregroundColor: Colors.white,
       actions: [
         IconButton(
-          tooltip: 'افتحه في تطبيق تاني',
+          tooltip: tr('افتحه في تطبيق تاني', 'Open in another app'),
           icon: const Icon(Icons.open_in_new),
           onPressed: _outside,
         ),
@@ -108,14 +115,22 @@ class _VideoPageState extends State<VideoPage> {
                 children: [
                   Text(
                     widget.file == null
-                        ? 'الفيديو محتاج نت. اتأكد منه وجرب تاني'
-                        : 'الفيديو ده مش بيشتغل هنا',
+                        ? tr(
+                            'الفيديو محتاج نت. اتأكد منه وجرب تاني',
+                            'The video needs internet. Check it and try again',
+                          )
+                        : tr(
+                            'الفيديو ده مش بيشتغل هنا',
+                            "This video doesn't play here",
+                          ),
                     style: const TextStyle(color: Colors.white),
                   ),
                   const SizedBox(height: 12),
                   FilledButton(
                     onPressed: _outside,
-                    child: const Text('افتحه في تطبيق تاني'),
+                    child: Text(
+                      tr('افتحه في تطبيق تاني', 'Open in another app'),
+                    ),
                   ),
                 ],
               ),
@@ -153,7 +168,9 @@ class _VideoPageState extends State<VideoPage> {
                           child: Row(
                             children: [
                               IconButton(
-                                tooltip: v.isPlaying ? 'وقف' : 'شغّل',
+                                tooltip: v.isPlaying
+                                    ? tr('وقف', 'Pause')
+                                    : tr('شغّل', 'Play'),
                                 color: Colors.white,
                                 icon: Icon(
                                   v.isPlaying ? Icons.pause : Icons.play_arrow,

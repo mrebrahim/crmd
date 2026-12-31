@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../words.dart';
 import 'common.dart';
 
 /// Asked once: the AI words its replies for this business and its trade.
@@ -11,6 +12,7 @@ class OnboardingPage extends StatefulWidget {
   final VoidCallback? onDone;
   final VoidCallback? onSaved;
 
+  /// Saved as they are here; [shown] on the screen.
   static const sectors = [
     ('عقارات', Icons.apartment),
     ('عيادات وصحة', Icons.local_hospital_outlined),
@@ -57,7 +59,13 @@ class _OnboardingPageState extends State<OnboardingPage> {
         ? _otherSector.text.trim()
         : _sector ?? '';
     if (business.isEmpty || sector.isEmpty) {
-      toast(context, 'اكتب اسم شغلك واختار المجال');
+      toast(
+        context,
+        tr(
+          'اكتب اسم شغلك واختار المجال',
+          'Enter your business name and choose what you do',
+        ),
+      );
       return;
     }
     setState(() => _busy = true);
@@ -71,22 +79,29 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('عرفني على شغلك')),
+    appBar: AppBar(
+      title: Text(tr('عرفني على شغلك', 'Tell us about your business')),
+    ),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('عشان نظبط التطبيق والردود على مجالك.'),
+        Text(
+          tr(
+            'عشان نظبط التطبيق والردود على مجالك.',
+            'So we can fit the app and the replies to what you do.',
+          ),
+        ),
         const SizedBox(height: 16),
         TextField(
           controller: _business,
           maxLength: 60,
           textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(
-            labelText: 'اسم الشركة أو النشاط',
+          decoration: InputDecoration(
+            labelText: tr('اسم الشركة أو النشاط', 'Company or business name'),
             counterText: '',
           ),
         ),
-        const SectionTitle('مجالك'),
+        SectionTitle(tr('مجالك', 'What you do')),
         Wrap(
           spacing: 8,
           runSpacing: 4,
@@ -97,7 +112,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ])
               ChoiceChip(
                 avatar: Icon(icon, size: 18),
-                label: Text(name),
+                label: Text(shown(name)),
                 showCheckmark: false,
                 selected: _sector == name,
                 onSelected: (_) => setState(() => _sector = name),
@@ -109,8 +124,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
           TextField(
             controller: _otherSector,
             maxLength: 60,
-            decoration: const InputDecoration(
-              labelText: 'اكتب مجالك',
+            decoration: InputDecoration(
+              labelText: tr('اكتب مجالك', 'Write what you do'),
               counterText: '',
             ),
           ),
@@ -121,7 +136,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
       minimum: const EdgeInsets.all(16),
       child: FilledButton(
         onPressed: _busy ? null : _save,
-        child: Text(widget.onDone == null ? 'حفظ' : 'يلا نبدأ'),
+        child: Text(
+          widget.onDone == null
+              ? tr('حفظ', 'Save')
+              : tr('يلا نبدأ', "Let's start"),
+        ),
       ),
     ),
   );

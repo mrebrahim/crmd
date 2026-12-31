@@ -10,6 +10,7 @@ import '../platform/device.dart';
 import '../text_utils.dart';
 import '../meta_hub.dart';
 import '../store.dart';
+import '../words.dart';
 import 'contact_page.dart';
 import 'message_sheet.dart';
 import 'result_sheet.dart';
@@ -21,15 +22,26 @@ void toast(BuildContext context, String message) =>
 
 String errorText(Object error) => switch (error) {
   LaunchFailure(:final message) || ChatFailure(:final message) => message,
-  PostgrestException(:final message) when message.contains('plan_limit') =>
+  PostgrestException(:final message) when message.contains('plan_limit') => tr(
     'النسخة المجانية رقم واتساب واحد. اشترك في Unlimited عشان تزود',
+    'The free plan has one WhatsApp number. Subscribe to Unlimited '
+        'to add more',
+  ),
   PostgrestException(:final message) when message.contains('still_renewing') =>
     Crm.stillRenewing,
-  PostgrestException(:final message) when message.contains('payments_') =>
+  PostgrestException(:final message) when message.contains('payments_') => tr(
     'الدفعة اللي فاتت لسه بتتراجع',
-  PostgrestException(code: '23505') => 'الرقم ده متسجل قبل كده',
+    'Your last payment is still being reviewed',
+  ),
+  PostgrestException(code: '23505') => tr(
+    'الرقم ده متسجل قبل كده',
+    'This number is already saved',
+  ),
   AuthException(:final message) => message,
-  _ => 'محصلش حفظ. اتأكد من النت وجرب تاني',
+  _ => tr(
+    'محصلش حفظ. اتأكد من النت وجرب تاني',
+    'Not saved. Check your internet and try again',
+  ),
 };
 
 /// Runs [action]; on failure tells the user and returns false.
@@ -56,7 +68,7 @@ Future<bool> confirm(BuildContext context, String question, String yes) async =>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
+            child: Text(tr('إلغاء', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
@@ -120,14 +132,17 @@ Future<DateTime?> pickDateTime(BuildContext context, [DateTime? from]) async {
   if (time == null) return null;
   final picked = DateTime(day.year, day.month, day.day, time.hour, time.minute);
   if (!picked.isAfter(DateTime.now())) {
-    if (context.mounted) toast(context, 'اختار وقت لسه مجاش');
+    if (context.mounted) {
+      toast(context, tr('اختار وقت لسه مجاش', 'Choose a time in the future'));
+    }
     return null;
   }
   return picked;
 }
 
 /// What [callContact] does here.
-String get callLabel => onDesktop ? 'انسخ الرقم' : 'اتصل';
+String get callLabel =>
+    onDesktop ? tr('انسخ الرقم', 'Copy number') : tr('اتصل', 'Call');
 IconData get callIcon => onDesktop ? Icons.copy : Icons.call;
 
 /// Dials, records the call, and asks how it went for when the user is back.
@@ -136,7 +151,13 @@ Future<void> callContact(BuildContext context, Contact contact) async {
   if (onDesktop) {
     await Clipboard.setData(ClipboardData(text: '+${contact.phone}'));
     if (context.mounted) {
-      toast(context, 'الرقم اتنسخ. كلمه من موبايلك وبعدها دوس "قيّم"');
+      toast(
+        context,
+        tr(
+          'الرقم اتنسخ. كلمه من موبايلك وبعدها دوس "قيّم"',
+          'Number copied. Call from your phone, then press "Set status"',
+        ),
+      );
     }
     return;
   }
@@ -314,5 +335,17 @@ class EmptyState extends StatelessWidget {
         if (action != null) ...[const SizedBox(height: 16), action!],
       ],
     ),
+  );
+}
+
+/// Goes to the other language, called by its own name.
+class LanguageButton extends StatelessWidget {
+  const LanguageButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: () => chooseLanguage(english ? Lang.ar : Lang.en),
+    icon: const Icon(Icons.language),
+    label: Text(tr('English', 'العربية')),
   );
 }

@@ -10,6 +10,7 @@ import '../qr_server.dart';
 import '../chats.dart';
 import '../platform/page_host.dart';
 import '../wa_hub.dart';
+import '../words.dart';
 import 'accounts_page.dart';
 import 'common.dart';
 import 'welcome.dart';
@@ -34,8 +35,14 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
     final crm = Scope.watch(context);
     final hub = Scope.hubOf(context);
     if (!hub.supported) {
-      return const Center(
-        child: EmptyState(Icons.chat, 'الواتساب بيشتغل على الأندرويد بس'),
+      return Center(
+        child: EmptyState(
+          Icons.chat,
+          tr(
+            'الواتساب بيشتغل على الأندرويد بس',
+            'WhatsApp only works on Android',
+          ),
+        ),
       );
     }
     final account = crm.account(_accountId) ?? crm.accounts.firstOrNull;
@@ -43,13 +50,17 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
       return Center(
         child: EmptyState(
           Icons.chat,
-          'ضيف أكونت الأول، زي فرع أو قسم مبيعات، وبعدها اربط الواتساب بتاعه.',
+          tr(
+            'ضيف أكونت الأول، زي فرع أو قسم مبيعات، وبعدها اربط الواتساب بتاعه.',
+            'Add an account first, like a branch or a sales team, then '
+                'link its WhatsApp.',
+          ),
           action: FilledButton(
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute<void>(builder: (_) => const AccountsPage()),
             ),
-            child: const Text('ضيف أكونت'),
+            child: Text(tr('ضيف أكونت', 'Add account')),
           ),
         ),
       );
@@ -91,11 +102,16 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
                   ? Center(
                       child: EmptyState(
                         Icons.lock_outline,
-                        'المجاني فيه رقم واتساب واحد. عملاء "${account.name}" '
-                        'محفوظين، والرقم هيرجع يشتغل مع Unlimited.',
+                        tr(
+                          'المجاني فيه رقم واتساب واحد. عملاء "${account.name}" '
+                              'محفوظين، والرقم هيرجع يشتغل مع Unlimited.',
+                          'The free plan has one WhatsApp number. The customers of '
+                              '"${account.name}" are safe, and the number will work again '
+                              'with Unlimited.',
+                        ),
                         action: FilledButton(
                           onPressed: () => openPlans(context),
-                          child: const Text('شوف Unlimited'),
+                          child: Text(tr('شوف Unlimited', 'See Unlimited')),
                         ),
                       ),
                     )
@@ -114,19 +130,24 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
       context: context,
       useRootNavigator: false,
       builder: (context) => AlertDialog(
-        title: const Text('تربط الواتساب من جديد؟'),
-        content: const Text(
-          'هيتفك الربط الحالي وتربط تاني من هنا. عملاءك وتقييماتهم مش '
-          'هيتمسحوا. سيب التطبيق مفتوح بعد الربط لحد ما النقل يخلص.',
+        title: Text(tr('تربط الواتساب من جديد؟', 'Link WhatsApp again?')),
+        content: Text(
+          tr(
+            'هيتفك الربط الحالي وتربط تاني من هنا. عملاءك وتقييماتهم مش '
+                'هيتمسحوا. سيب التطبيق مفتوح بعد الربط لحد ما النقل يخلص.',
+            "This removes the current link, and you link again from here. "
+                "Your customers and their statuses won't be deleted. After "
+                "linking, keep the app open until everything is copied.",
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
+            child: Text(tr('إلغاء', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('اربط من جديد'),
+            child: Text(tr('اربط من جديد', 'Link again')),
           ),
         ],
       ),
@@ -141,10 +162,10 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
       return Center(
         child: EmptyState(
           Icons.cloud_off,
-          session.error ?? 'مقدرتش أفتح الواتساب',
+          session.error ?? tr('مقدرتش أفتح الواتساب', "Couldn't open WhatsApp"),
           action: FilledButton(
             onPressed: () => hub.retry(session),
-            child: const Text('جرب تاني'),
+            child: Text(tr('جرب تاني', 'Try again')),
           ),
         ),
       );
@@ -155,22 +176,33 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
         child: SingleChildScrollView(
           child: EmptyState(
             Icons.check_circle_outline,
-            'الواتساب مربوط.\n'
-            '${session.chats.length} شات من آخر 90 يوم موجودين في "العملاء"، '
-            'وأي حد جديد يبعت هيظهر هناك.',
+            tr(
+              'الواتساب مربوط.\n'
+                  '${session.chats.length} شات من آخر 90 يوم موجودين في "العملاء"، '
+                  'وأي حد جديد يبعت هيظهر هناك.',
+              'WhatsApp is linked.\n'
+                  '${many(session.chats.length, 'chat')} from the last 90 days '
+                  'are in "Customers", and anyone new who writes will show up '
+                  'there.',
+            ),
             action: Column(
               children: [
                 FilledButton(
                   onPressed: widget.onShowContacts,
-                  child: const Text('افتح العملاء'),
+                  child: Text(tr('افتح العملاء', 'Open customers')),
                 ),
                 TextButton(
                   onPressed: () => _relink(hub, session),
-                  child: const Text('شاتات ناقصة؟ اربط من جديد'),
+                  child: Text(
+                    tr(
+                      'شاتات ناقصة؟ اربط من جديد',
+                      'Missing chats? Link again',
+                    ),
+                  ),
                 ),
                 TextButton(
                   onPressed: () => setState(() => _showPage = true),
-                  child: const Text('افتح صفحة واتساب ويب'),
+                  child: Text(tr('افتح صفحة واتساب ويب', 'Open WhatsApp Web')),
                 ),
               ],
             ),
@@ -183,19 +215,23 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
         child: SingleChildScrollView(
           child: EmptyState(
             Icons.sync,
-            'الواتساب مربوط، وبسحب الشاتات. أول مرة ممكن تاخد كام دقيقة. '
-            'سيب الأبلكيشن مفتوح.',
+            tr(
+              'الواتساب مربوط، وبسحب الشاتات. أول مرة ممكن تاخد كام دقيقة. '
+                  'سيب الأبلكيشن مفتوح.',
+              'WhatsApp is linked and your chats are loading. The first time '
+                  'may take a few minutes. Keep the app open.',
+            ),
             action: Column(
               children: [
                 const CircularProgressIndicator(),
                 const SizedBox(height: 16),
                 TextButton(
                   onPressed: () => hub.reload(session),
-                  child: const Text('حمّل تاني'),
+                  child: Text(tr('حمّل تاني', 'Reload')),
                 ),
                 TextButton(
                   onPressed: () => setState(() => _showPage = true),
-                  child: const Text('افتح صفحة واتساب ويب'),
+                  child: Text(tr('افتح صفحة واتساب ويب', 'Open WhatsApp Web')),
                 ),
               ],
             ),
@@ -224,7 +260,11 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
             if (_showPage)
               TextButton.icon(
                 icon: const Icon(Icons.arrow_back),
-                label: Text(session.page.inChat ? 'الشاتات' : 'رجوع'),
+                label: Text(
+                  session.page.inChat
+                      ? tr('الشاتات', 'Chats')
+                      : tr('رجوع', 'Back'),
+                ),
                 onPressed: () => session.page.inChat
                     ? web.runJavaScript('window.__crm && __crm.back()')
                     : setState(() => _showPage = false),
@@ -232,13 +272,15 @@ class _WhatsAppTabState extends State<WhatsAppTab> {
             const Spacer(),
             if (!wide)
               IconButton(
-                tooltip: session.fullPage ? 'عرض الموبايل' : 'عرض الصفحة كاملة',
+                tooltip: session.fullPage
+                    ? tr('عرض الموبايل', 'Phone view')
+                    : tr('عرض الصفحة كاملة', 'Full page view'),
                 isSelected: session.fullPage,
                 icon: const Icon(Icons.desktop_windows_outlined),
                 onPressed: () => hub.toggleFullPage(session),
               ),
             IconButton(
-              tooltip: 'حمّل تاني',
+              tooltip: tr('حمّل تاني', 'Reload'),
               icon: const Icon(Icons.refresh),
               onPressed: () => hub.reload(session),
             ),
@@ -332,24 +374,44 @@ class LinkCode extends StatelessWidget {
                 spacing: 12,
                 children: [
                   Text(
-                    'اربط الواتساب',
+                    tr('اربط الواتساب', 'Link WhatsApp'),
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                  const Text('1. افتح الواتساب على موبايلك.'),
-                  const Text('2. ادخل على "الأجهزة المرتبطة".'),
-                  const Text('3. دوس "ربط جهاز" وصوّر الكود اللي هنا.'),
-                  const Text(
-                    'شاتاتك بتفضل على الكمبيوتر ده بس، ومحدش غيرك بيشوفها.',
+                  Text(
+                    tr(
+                      '1. افتح الواتساب على موبايلك.',
+                      '1. Open WhatsApp on your phone.',
+                    ),
+                  ),
+                  Text(
+                    tr(
+                      '2. ادخل على "الأجهزة المرتبطة".',
+                      '2. Go to "Linked devices".',
+                    ),
+                  ),
+                  Text(
+                    tr(
+                      '3. دوس "ربط جهاز" وصوّر الكود اللي هنا.',
+                      '3. Tap "Link a device" and scan the code here.',
+                    ),
+                  ),
+                  Text(
+                    tr(
+                      'شاتاتك بتفضل على الكمبيوتر ده بس، ومحدش غيرك بيشوفها.',
+                      'Your chats stay on this computer only, and nobody else sees them.',
+                    ),
                   ),
                   Wrap(
                     children: [
                       TextButton(
                         onPressed: onReload,
-                        child: const Text('هات كود جديد'),
+                        child: Text(tr('هات كود جديد', 'Get a new code')),
                       ),
                       TextButton(
                         onPressed: onPage,
-                        child: const Text('افتح صفحة واتساب ويب'),
+                        child: Text(
+                          tr('افتح صفحة واتساب ويب', 'Open WhatsApp Web'),
+                        ),
                       ),
                     ],
                   ),
@@ -377,7 +439,7 @@ class LinkCode extends StatelessWidget {
                       height: 300,
                       fit: BoxFit.contain,
                       gaplessPlayback: true,
-                      semanticLabel: 'كود الربط',
+                      semanticLabel: tr('كود الربط', 'Link code'),
                     ),
             ),
           ],
@@ -431,13 +493,22 @@ class _LinkHintState extends State<LinkHint> {
     padding: const EdgeInsets.all(12),
     child: code == null
         ? _address == null
-              ? const Text('وصّل الموبايل بالواي فاي، وافتح التبويب ده تاني.')
+              ? Text(
+                  tr(
+                    'وصّل الموبايل بالواي فاي، وافتح التبويب ده تاني.',
+                    'Connect the phone to Wi-Fi, then open this tab again.',
+                  ),
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'من لابتوب على نفس الواي فاي، افتح العنوان ده في كروم، '
-                      'وامسح الـ QR من شاشته:',
+                    Text(
+                      tr(
+                        'من لابتوب على نفس الواي فاي، افتح العنوان ده في كروم، '
+                            'وامسح الـ QR من شاشته:',
+                        'On a laptop on the same Wi-Fi, open this address in Chrome '
+                            'and scan the QR code on its screen:',
+                      ),
                     ),
                     SelectableText(
                       _address!,
@@ -454,7 +525,7 @@ class _LinkHintState extends State<LinkHint> {
             children: [
               Row(
                 children: [
-                  const Text('الكود: '),
+                  Text(tr('الكود: ', 'Code: ')),
                   Expanded(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
@@ -470,20 +541,26 @@ class _LinkHintState extends State<LinkHint> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'انسخ الكود',
+                    tooltip: tr('انسخ الكود', 'Copy code'),
                     icon: const Icon(Icons.copy),
                     onPressed: () async {
                       await Clipboard.setData(
                         ClipboardData(text: code!.replaceAll('-', '')),
                       );
-                      if (context.mounted) toast(context, 'الكود اتنسخ');
+                      if (context.mounted) {
+                        toast(context, tr('الكود اتنسخ', 'Code copied'));
+                      }
                     },
                   ),
                 ],
               ),
-              const Text(
-                'افتح الواتساب بتاع الرقم ده: الأجهزة المرتبطة، ربط جهاز، '
-                'الربط برقم الهاتف، واكتب الكود.',
+              Text(
+                tr(
+                  'افتح الواتساب بتاع الرقم ده: الأجهزة المرتبطة، ربط جهاز، '
+                      'الربط برقم الهاتف، واكتب الكود.',
+                  'Open the WhatsApp of this number: Linked devices, Link a '
+                      'device, Link with phone number, then enter the code.',
+                ),
               ),
             ],
           ),

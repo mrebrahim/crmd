@@ -5,6 +5,7 @@ import '../app.dart';
 import '../assistant.dart';
 import '../chats.dart';
 import '../text_utils.dart';
+import '../words.dart';
 import 'common.dart';
 
 /// For the owner of the app: the one key every subscriber's AI runs on, how
@@ -50,7 +51,12 @@ class _AiKeyPageState extends State<AiKeyPage> {
       if (mounted) {
         toast(
           context,
-          e is ChatFailure ? e.message : 'مفيش اتصال. اتأكد من النت',
+          e is ChatFailure
+              ? e.message
+              : tr(
+                  'مفيش اتصال. اتأكد من النت',
+                  'No connection. Check your internet',
+                ),
         );
       }
     }
@@ -66,8 +72,11 @@ class _AiKeyPageState extends State<AiKeyPage> {
   Future<void> _disconnect() async {
     if (await confirm(
       context,
-      'تمسح المفتاح؟ الـ AI هيقف عند كل المشتركين.',
-      'امسح',
+      tr(
+        'تمسح المفتاح؟ الـ AI هيقف عند كل المشتركين.',
+        'Delete the key? AI will stop for all subscribers.',
+      ),
+      tr('امسح', 'Delete'),
     )) {
       await _ask({'action': 'disconnect'});
     }
@@ -75,9 +84,11 @@ class _AiKeyPageState extends State<AiKeyPage> {
 
   Future<void> _saveLimit() async {
     final limit = int.tryParse(latinDigits(_limit.text.trim()));
-    if (limit == null || limit < 1) return toast(context, 'اكتب رقم');
+    if (limit == null || limit < 1) {
+      return toast(context, tr('اكتب رقم', 'Enter a number'));
+    }
     if (await _ask({'action': 'limit', 'limit': limit}) && mounted) {
-      toast(context, 'اتحفظ');
+      toast(context, tr('اتحفظ', 'Saved'));
     }
   }
 
@@ -87,22 +98,26 @@ class _AiKeyPageState extends State<AiKeyPage> {
     final users = (state?['users'] as List? ?? const [])
         .cast<Map<String, dynamic>>();
     return Scaffold(
-      appBar: AppBar(title: const Text('مفتاح الـ AI')),
+      appBar: AppBar(title: Text(tr('مفتاح الـ AI', 'AI key'))),
       body: state == null
           ? Center(
               child: _busy
                   ? const CircularProgressIndicator()
                   : FilledButton(
                       onPressed: () => _ask({'action': 'status'}),
-                      child: const Text('جرب تاني'),
+                      child: Text(tr('جرب تاني', 'Try again')),
                     ),
             )
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                const Text(
-                  'المفتاح ده بيشغل الـ AI لكل المشتركين، والاستهلاك على '
-                  'حسابك إنت. بيتحفظ على السيرفر ومحدش من المشتركين بيشوفه.',
+                Text(
+                  tr(
+                    'المفتاح ده بيشغل الـ AI لكل المشتركين، والاستهلاك على '
+                        'حسابك إنت. بيتحفظ على السيرفر ومحدش من المشتركين بيشوفه.',
+                    "This key runs AI for all subscribers, and you pay for the "
+                        "usage. It's kept on the server and no subscriber can see it.",
+                  ),
                 ),
                 const SizedBox(height: 12),
                 if (state['ready'] == true)
@@ -116,15 +131,15 @@ class _AiKeyPageState extends State<AiKeyPage> {
                             ),
                       title: Text(
                         state['provider'] == 'openai'
-                            ? 'شغال على ChatGPT'
-                            : 'شغال على Gemini',
+                            ? tr('شغال على ChatGPT', 'Running on ChatGPT')
+                            : tr('شغال على Gemini', 'Running on Gemini'),
                       ),
                       subtitle: state['problem'] == null
                           ? null
                           : Text(assistantProblem(state['problem'] as String)),
                       trailing: TextButton(
                         onPressed: _busy ? null : _disconnect,
-                        child: const Text('امسحه'),
+                        child: Text(tr('امسحه', 'Delete it')),
                       ),
                     ),
                   ),
@@ -160,10 +175,13 @@ class _AiKeyPageState extends State<AiKeyPage> {
                   textDirection: TextDirection.ltr,
                   decoration: InputDecoration(
                     labelText: state['ready'] == true
-                        ? 'مفتاح جديد بدل الحالي'
-                        : 'المفتاح (API key)',
+                        ? tr(
+                            'مفتاح جديد بدل الحالي',
+                            'New key to replace the current one',
+                          )
+                        : tr('المفتاح (API key)', 'API key'),
                     suffixIcon: IconButton(
-                      tooltip: 'الصق',
+                      tooltip: tr('الصق', 'Paste'),
                       icon: const Icon(Icons.content_paste),
                       onPressed: _paste,
                     ),
@@ -177,15 +195,26 @@ class _AiKeyPageState extends State<AiKeyPage> {
                           'action': 'connect',
                           'key': _key.text.trim(),
                         }),
-                  child: Text(_busy ? 'ثواني' : 'احفظ المفتاح'),
+                  child: Text(
+                    _busy
+                        ? tr('ثواني', 'One moment')
+                        : tr('احفظ المفتاح', 'Save key'),
+                  ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'استخدم مفتاح مدفوع ومشحون. مفتاح Gemini المجاني حدوده '
-                  'قليلة، وجوجل ممكن تستخدم كلام العملاء فيه لتطوير منتجاتها.',
+                Text(
+                  tr(
+                    'استخدم مفتاح مدفوع ومشحون. مفتاح Gemini المجاني حدوده '
+                        'قليلة، وجوجل ممكن تستخدم كلام العملاء فيه لتطوير منتجاتها.',
+                    'Use a paid key with credit. Free Gemini keys have low limits, '
+                        'and Google may use customer chats sent through them to '
+                        'improve its products.',
+                  ),
                   style: TextStyle(fontSize: 12),
                 ),
-                const SectionTitle('حد كل مشترك في الشهر'),
+                SectionTitle(
+                  tr('حد كل مشترك في الشهر', 'Monthly limit per subscriber'),
+                ),
                 Row(
                   spacing: 8,
                   children: [
@@ -193,25 +222,30 @@ class _AiKeyPageState extends State<AiKeyPage> {
                       child: TextField(
                         controller: _limit,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'عدد الطلبات',
+                        decoration: InputDecoration(
+                          labelText: tr('عدد الطلبات', 'Number of requests'),
                         ),
                       ),
                     ),
                     FilledButton(
                       onPressed: _busy ? null : _saveLimit,
-                      child: const Text('حفظ'),
+                      child: Text(tr('حفظ', 'Save')),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'الرد أو الفويس أو الصورة بطلب واحد، والحاجات الكبيرة بتتحسب '
-                  'بأكتر. حسابك إنت مالوش حد.',
+                Text(
+                  tr(
+                    'الرد أو الفويس أو الصورة بطلب واحد، والحاجات الكبيرة بتتحسب '
+                        'بأكتر. حسابك إنت مالوش حد.',
+                    'A reply, a voice note or a picture counts as one request, and '
+                        'bigger things count as more. Your own account has no limit.',
+                  ),
                   style: TextStyle(fontSize: 12),
                 ),
-                const SectionTitle('استهلاك الشهر ده'),
-                if (users.isEmpty) const Text('لسه محدش استخدمه'),
+                SectionTitle(tr('استهلاك الشهر ده', "This month's usage")),
+                if (users.isEmpty)
+                  Text(tr('لسه محدش استخدمه', 'Nobody has used it yet')),
                 for (final u in users)
                   ListTile(
                     contentPadding: EdgeInsets.zero,

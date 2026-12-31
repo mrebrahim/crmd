@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../autopilot.dart';
 import '../models.dart';
+import '../words.dart';
 import 'common.dart';
 import 'next_step.dart';
 
@@ -76,7 +77,11 @@ class _ResultSheetState extends State<ResultSheet> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        '${widget.type?.label ?? widget.kind.label} ${widget.contact.name}: حصل إيه؟',
+        tr(
+          '${widget.type?.label ?? widget.kind.label} ${widget.contact.shownName}: حصل إيه؟',
+          '${widget.type?.label ?? widget.kind.label} · '
+              '${widget.contact.shownName}: how did it go?',
+        ),
         style: Theme.of(context).textTheme.titleLarge,
       ),
       if (widget.kind == FollowUpKind.call) ...[
@@ -107,14 +112,14 @@ class _ResultSheetState extends State<ResultSheet> {
         controller: _comment,
         minLines: 2,
         maxLines: 5,
-        decoration: const InputDecoration(labelText: 'الكومنت'),
+        decoration: InputDecoration(labelText: tr('الكومنت', 'Note')),
       ),
-      const SectionTitle('الحالة'),
+      SectionTitle(tr('الحالة', 'Status')),
       StatusPicker(
         value: _status,
         onChanged: (s) => setState(() => _status = s),
       ),
-      const SectionTitle('الخطوة الجاية'),
+      SectionTitle(tr('الخطوة الجاية', 'Next step')),
       NextStepPicker(
         value: _next,
         contact: widget.contact,
@@ -123,7 +128,7 @@ class _ResultSheetState extends State<ResultSheet> {
       const SizedBox(height: 16),
       FilledButton(
         onPressed: _saving || _next.missing != null ? null : _save,
-        child: const Text('حفظ'),
+        child: Text(tr('حفظ', 'Save')),
       ),
     ],
   );
@@ -176,7 +181,10 @@ class _FollowUpSheetState extends State<FollowUpSheet> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        'الخطوة الجاية مع ${widget.contact.name}',
+        tr(
+          'الخطوة الجاية مع ${widget.contact.shownName}',
+          'Next step with ${widget.contact.shownName}',
+        ),
         style: Theme.of(context).textTheme.titleLarge,
       ),
       const SizedBox(height: 12),
@@ -188,14 +196,16 @@ class _FollowUpSheetState extends State<FollowUpSheet> {
       const SizedBox(height: 12),
       TextField(
         controller: _note,
-        decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)'),
+        decoration: InputDecoration(
+          labelText: tr('ملاحظة (اختياري)', 'Note (optional)'),
+        ),
       ),
       const SizedBox(height: 16),
       FilledButton(
         onPressed: _saving || _next.at == null || _next.missing != null
             ? null
             : _save,
-        child: const Text('حفظ'),
+        child: Text(tr('حفظ', 'Save')),
       ),
     ],
   );

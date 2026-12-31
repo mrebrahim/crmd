@@ -7,21 +7,48 @@ import 'chats.dart';
 import 'models.dart';
 import 'store.dart';
 import 'wa_hub.dart';
+import 'words.dart';
 
 /// Meta's refusals, in words that say what to do about them.
 String metaProblem(String code, String? message) => switch (code) {
-  'token' => 'الربط مع ميتا انتهى أو التوكن غلط. اعمل توكن جديد واربط تاني',
-  'window' =>
+  'token' => tr(
+    'الربط مع ميتا انتهى أو التوكن غلط. اعمل توكن جديد واربط تاني',
+    'The Meta connection expired or the token is wrong. Create a '
+        'new token and connect again',
+  ),
+  'window' => tr(
     'فات أكتر من 24 ساعة على آخر رسالة من العميل، وميتا مش بتسمح بالرد من هنا',
-  'permission' =>
+    "It's been over 24 hours since the customer's last message, so "
+        "Meta won't let you reply from here",
+  ),
+  'permission' => tr(
     'ميتا لسه مش سامحة لتطبيقك يكلم العملاء. لازم التطبيق يبقى Live '
         'وياخد موافقة pages_messaging'
         '${message == null ? '' : '\n$message'}',
-  'again' => 'ميتا مش بترد على الصفحة دي دلوقتي. هجرب تاني لوحدي',
-  'plan' => 'ربط الصفحات متاح في Unlimited',
-  'busy' => 'ميتا بتقول الطلبات كتير. هجرب تاني بعد شوية',
-  'unreachable' => 'العميل ده مش متاح ليه رسايل دلوقتي',
-  _ => 'ميتا رجعت مشكلة${message == null ? '' : ': $message'}',
+    "Meta hasn't cleared your app to message customers yet. The "
+        "app must be Live and approved for "
+        "pages_messaging${message == null ? '' : '\n$message'}",
+  ),
+  'again' => tr(
+    'ميتا مش بترد على الصفحة دي دلوقتي. هجرب تاني لوحدي',
+    "Meta isn't responding for this page. We'll try again automatically",
+  ),
+  'plan' => tr(
+    'ربط الصفحات متاح في Unlimited',
+    'Connecting pages comes with Unlimited',
+  ),
+  'busy' => tr(
+    'ميتا بتقول الطلبات كتير. هجرب تاني بعد شوية',
+    "Meta says there are too many requests. We'll try again in a while",
+  ),
+  'unreachable' => tr(
+    'العميل ده مش متاح ليه رسايل دلوقتي',
+    "This customer can't get messages right now",
+  ),
+  _ => tr(
+    'ميتا رجعت مشكلة${message == null ? '' : ': $message'}',
+    'Meta reported a problem${message == null ? '' : ': $message'}',
+  ),
 };
 
 /// One Page: its Messenger, and the Instagram that belongs to it. Everything
@@ -88,7 +115,13 @@ class MetaSession extends ChatSession {
     } catch (e) {
       debugPrint('Meta: $e');
       if (status != LinkStatus.ready) {
-        setStatus(LinkStatus.failed, 'مفيش اتصال. اتأكد من النت وجرب تاني');
+        setStatus(
+          LinkStatus.failed,
+          tr(
+            'مفيش اتصال. اتأكد من النت وجرب تاني',
+            'No connection. Check your internet and try again',
+          ),
+        );
       }
     } finally {
       _looking = false;
@@ -144,7 +177,12 @@ class MetaSession extends ChatSession {
     bool voice = false,
   }) async {
     if (bytes.length > 25 * 1024 * 1024) {
-      throw const ChatFailure('أقصى حجم للملف على ماسنجر وانستجرام 25 ميجا');
+      throw ChatFailure(
+        tr(
+          'أقصى حجم للملف على ماسنجر وانستجرام 25 ميجا',
+          'Files on Messenger and Instagram can be up to 25 MB',
+        ),
+      );
     }
     // Meta fetches the file itself, so it waits in the storage meanwhile.
     final path = await crm.api.upload(name, mime, bytes);

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../finder.dart';
+import '../words.dart';
 import 'assistant_page.dart';
 import 'common.dart';
 import 'sections_page.dart';
@@ -42,8 +43,16 @@ class _AskSheetState extends State<_AskSheet> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('عايز مين؟', style: Theme.of(context).textTheme.titleLarge),
-      const Text('الـ AI هيدوّر في الأسماء والبروفايلات والشاتات.'),
+      Text(
+        tr('عايز مين؟', 'Who are you looking for?'),
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      Text(
+        tr(
+          'الـ AI هيدوّر في الأسماء والبروفايلات والشاتات.',
+          'AI will search names, profiles and chats.',
+        ),
+      ),
       const SizedBox(height: 12),
       TextField(
         controller: _ask,
@@ -53,8 +62,11 @@ class _AskSheetState extends State<_AskSheet> {
         maxLines: 3,
         textInputAction: TextInputAction.search,
         onSubmitted: _go,
-        decoration: const InputDecoration(
-          hintText: 'مثلاً: الدكاترة وأصحاب العيادات',
+        decoration: InputDecoration(
+          hintText: tr(
+            'مثلاً: الدكاترة وأصحاب العيادات',
+            'For example: doctors and clinic owners',
+          ),
           counterText: '',
         ),
       ),
@@ -62,16 +74,22 @@ class _AskSheetState extends State<_AskSheet> {
       Wrap(
         spacing: 8,
         children: [
-          for (final s in const [
-            'دكاترة وعيادات',
-            'سألوا عن السعر ومكملوش',
-            'أصحاب شركات',
+          for (final s in [
+            tr('دكاترة وعيادات', 'Doctors and clinics'),
+            tr(
+              'سألوا عن السعر ومكملوش',
+              'Asked about the price, then went quiet',
+            ),
+            tr('أصحاب شركات', 'Business owners'),
           ])
             ActionChip(label: Text(s), onPressed: () => _go(s)),
         ],
       ),
       const SizedBox(height: 12),
-      FilledButton(onPressed: () => _go(_ask.text), child: const Text('دوّر')),
+      FilledButton(
+        onPressed: () => _go(_ask.text),
+        child: Text(tr('دوّر', 'Search')),
+      ),
     ],
   );
 }
@@ -117,7 +135,7 @@ class FinderBar extends StatelessWidget {
                 return Center(
                   child: ActionChip(
                     avatar: const Icon(Icons.category_outlined, size: 18),
-                    label: const Text('أقسام عملائي'),
+                    label: Text(tr('أقسام عملائي', 'My customer groups')),
                     onPressed: () async {
                       final section = await Navigator.push(
                         context,
@@ -145,8 +163,8 @@ class FinderBar extends StatelessWidget {
                     selected: f == active,
                     showCheckmark: false,
                     deleteButtonTooltipMessage: finder.isSection(f)
-                        ? 'اقفل القسم'
-                        : 'امسح الفلتر',
+                        ? tr('اقفل القسم', 'Close group')
+                        : tr('امسح الفلتر', 'Clear filter'),
                     onSelected: finder.step != null
                         ? null
                         : (on) => finder.show(on ? f : null),
@@ -166,7 +184,10 @@ class FinderBar extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: Text(step)),
-                TextButton(onPressed: finder.stop, child: const Text('وقّف')),
+                TextButton(
+                  onPressed: finder.stop,
+                  child: Text(tr('وقّف', 'Stop')),
+                ),
               ],
             ),
           ),
@@ -179,13 +200,18 @@ class FinderBar extends StatelessWidget {
                   TextButton.icon(
                     onPressed: () => findWithAi(context, active.ask),
                     icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('دوّر في الجديد'),
+                    label: Text(tr('دوّر في الجديد', 'Search the new ones')),
                   ),
                 if (unread > 0)
                   TextButton.icon(
                     onPressed: () => attempt(context, finder.readProfiles),
                     icon: const Icon(Icons.badge_outlined, size: 18),
-                    label: Text('اقرا بروفايلات $unread عميل'),
+                    label: Text(
+                      tr(
+                        'اقرا بروفايلات $unread عميل',
+                        'Read ${many(unread, 'profile')}',
+                      ),
+                    ),
                   ),
               ],
             ),

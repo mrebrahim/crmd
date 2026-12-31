@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../words.dart';
+
 bool get onAndroid =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -15,7 +17,8 @@ bool get onDesktop => switch (defaultTargetPlatform) {
 };
 
 /// What this device is called when the user is told about it.
-String get deviceName => onDesktop ? 'الكمبيوتر' : 'الموبايل';
+String get deviceName =>
+    onDesktop ? tr('الكمبيوتر', 'computer') : tr('الموبايل', 'phone');
 
 /// Majarra shows this program inside its own window, and does not update itself
 /// while messages are being sent.

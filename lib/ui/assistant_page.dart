@@ -7,6 +7,7 @@ import '../assistant.dart';
 import '../auto_reply.dart';
 import '../chats.dart';
 import '../models.dart';
+import '../words.dart';
 import 'ai_key_page.dart';
 import 'contact_page.dart';
 import 'common.dart';
@@ -20,7 +21,10 @@ void assistantFailed(BuildContext context, Object error) {
     context,
     error is ChatFailure
         ? error.message
-        : 'الـ AI مردش. اتأكد من النت وجرب تاني',
+        : tr(
+            'الـ AI مردش. اتأكد من النت وجرب تاني',
+            "AI didn't respond. Check your internet and try again",
+          ),
   );
   final code = error is ChatFailure ? error.code : null;
   if (code == 'plan') openPlans(context);
@@ -75,13 +79,18 @@ class _AssistantPageState extends State<AssistantPage> {
     final knowledge = crm.knowledge;
     final questions = crm.questions;
     return Scaffold(
-      appBar: AppBar(title: const Text('المساعد الذكي')),
+      appBar: AppBar(title: Text(tr('المساعد الذكي', 'AI assistant'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'دوس ✨ جوه الشات: بيسمع الفويسات ويقرا الرسايل ويكتبلك رد. '
-            'إنت اللي بتراجعه وتبعته.',
+          Text(
+            tr(
+              'دوس ✨ جوه الشات: بيسمع الفويسات ويقرا الرسايل ويكتبلك رد. '
+                  'إنت اللي بتراجعه وتبعته.',
+              'Tap ✨ inside a chat: it listens to voice notes, reads the '
+                  'messages and writes a reply for you. You review it and send '
+                  'it.',
+            ),
           ),
           if (Scope.autoOf(context) case final auto?
               when auto.on || _state?['alone'] == true)
@@ -94,30 +103,43 @@ class _AssistantPageState extends State<AssistantPage> {
             LinearProgressIndicator(value: (used / limit).clamp(0, 1)),
             const SizedBox(height: 4),
             Text(
-              'استخدمت $used من $limit طلب الشهر ده',
+              tr(
+                'استخدمت $used من $limit طلب الشهر ده',
+                "You've used $used of $limit requests this month",
+              ),
               style: const TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 8),
           ],
-          const Text(
-            'الشات اللي تطلب رد عليه بيتبعت لشركة الـ AI (جوجل أو OpenAI) '
-            'عشان تكتب الرد.',
+          Text(
+            tr(
+              'الشات اللي تطلب رد عليه بيتبعت لشركة الـ AI (جوجل أو OpenAI) '
+                  'عشان تكتب الرد.',
+              'When you ask for a reply, that chat is sent to the AI company '
+                  '(Google or OpenAI) to write it.',
+            ),
             style: TextStyle(fontSize: 12),
           ),
-          const SectionTitle('أسئلة العملاء'),
+          SectionTitle(tr('أسئلة العملاء', 'Customer questions')),
           Card(
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: const Icon(Icons.question_answer_outlined),
               title: Text(switch (questions.where((q) => q.approved).length) {
-                0 => 'اجمعها من شاتاتك',
-                final n => 'معتمد: $n',
+                0 => tr('اجمعها من شاتاتك', 'Collect them from your chats'),
+                final n => tr('معتمد: $n', 'Approved: $n'),
               }),
               subtitle: Text(switch (questions
                   .where((q) => !q.approved)
                   .length) {
-                0 => 'الأسئلة اللي بتتكرر وردودك عليها',
-                final n => 'مستني مراجعتك: $n',
+                0 => tr(
+                  'الأسئلة اللي بتتكرر وردودك عليها',
+                  'Common questions and your answers',
+                ),
+                final n => tr(
+                  'مستني مراجعتك: $n',
+                  'Waiting for your review: $n',
+                ),
               }),
               onTap: () => Navigator.push(
                 context,
@@ -125,11 +147,17 @@ class _AssistantPageState extends State<AssistantPage> {
               ),
             ),
           ),
-          const SectionTitle('اللي يعرفه عن شغلك'),
+          SectionTitle(
+            tr('اللي يعرفه عن شغلك', 'What it knows about your business'),
+          ),
           if (knowledge.isEmpty)
-            const Text(
-              'اكتب الأسعار والخدمات والمواعيد والأسئلة اللي بتتكرر، أو ارفع '
-              'ملف PDF. الرسايل الجاهزة بيعرفها لوحده.',
+            Text(
+              tr(
+                'اكتب الأسعار والخدمات والمواعيد والأسئلة اللي بتتكرر، أو ارفع '
+                    'ملف PDF. الرسايل الجاهزة بيعرفها لوحده.',
+                'Write your prices, services, hours and common questions, or '
+                    'upload a PDF. It already knows your templates.',
+              ),
             ),
           for (final k in knowledge)
             Padding(
@@ -151,7 +179,7 @@ class _AssistantPageState extends State<AssistantPage> {
           OutlinedButton.icon(
             onPressed: _open,
             icon: const Icon(Icons.add),
-            label: const Text('ضيف معلومات'),
+            label: Text(tr('ضيف معلومات', 'Add information')),
           ),
         ],
       ),
@@ -173,19 +201,36 @@ class _AutoCard extends StatelessWidget {
     if (!auto.taught) {
       return toast(
         context,
-        'علّمه الأول: ضيف معلومات عن شغلك، أو اعتمد أسئلة العملاء',
+        tr(
+          'علّمه الأول: ضيف معلومات عن شغلك، أو اعتمد أسئلة العملاء',
+          'Teach it first: add information about your business or '
+              'approve customer questions',
+        ),
       );
     }
     if (!await confirm(
       context,
-      'الـ AI هيرد على عملاءك لوحده، من غير ما تراجع الرد. الكلام ده على '
-          'الواتساب وماسنجر وانستجرام المربوطين هنا، وعلى الرسايل اللي هتيجي من '
-          'دلوقتي بس.\n\n'
-          'بيرد من المعلومات والأسئلة اللي اعتمدتها، ولو مش متأكد بيسيبهالك. '
-          'ولو إنت رديت على عميل، بيسيبه ربع ساعة.\n\n'
-          'شات كل عميل بيرد عليه بيتبعت لشركة الـ AI (جوجل أو OpenAI). وشغّله على '
-          'جهاز واحد بس، عشان العميل مايجيلوش ردين.',
-      'شغّل الرد',
+      tr(
+        'الـ AI هيرد على عملاءك لوحده، من غير ما تراجع الرد. الكلام ده على '
+            'الواتساب وماسنجر وانستجرام المربوطين هنا، وعلى الرسايل اللي هتيجي من '
+            'دلوقتي بس.\n\n'
+            'بيرد من المعلومات والأسئلة اللي اعتمدتها، ولو مش متأكد بيسيبهالك. '
+            'ولو إنت رديت على عميل، بيسيبه ربع ساعة.\n\n'
+            'شات كل عميل بيرد عليه بيتبعت لشركة الـ AI (جوجل أو OpenAI). وشغّله على '
+            'جهاز واحد بس، عشان العميل مايجيلوش ردين.',
+        "AI will reply to your customers on its own, without you "
+            "reviewing the replies. This covers the WhatsApp, Messenger "
+            "and Instagram connected here, and only messages that arrive "
+            "from now on.\n\n"
+            "It answers from the information and questions you approved, "
+            "and leaves the chat to you when it isn't sure. If you reply "
+            "to a customer yourself, it stays out of that chat for 15 "
+            "minutes.\n\n"
+            "Every chat it replies to is sent to the AI company (Google or "
+            "OpenAI). Turn it on on one device only, so customers don't "
+            "get two replies.",
+      ),
+      tr('شغّل الرد', 'Turn on replies'),
     )) {
       return;
     }
@@ -200,31 +245,37 @@ class _AutoCard extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle('الرد لوحده'),
+          SectionTitle(tr('الرد لوحده', 'Automatic replies')),
           Card(
             clipBehavior: Clip.antiAlias,
             child: SwitchListTile(
-              title: const Text('يرد على العملاء لوحده'),
+              title: Text(
+                tr('يرد على العملاء لوحده', 'Reply to customers automatically'),
+              ),
               subtitle: Text(
                 !auto.on
-                    ? 'مقفول'
+                    ? tr('مقفول', 'Off')
                     : auto.problem ??
-                          'شغال طول ما البرنامج مفتوح. رد ${auto.today} مرة '
-                              'النهارده',
+                          tr(
+                            'شغال طول ما البرنامج مفتوح. رد ${auto.today} مرة '
+                                'النهارده',
+                            'Works while the app is open. ${auto.today} sent today',
+                          ),
               ),
               value: auto.on,
               onChanged: (on) => _turn(context, on),
             ),
           ),
-          if (auto.left.isNotEmpty) const SectionTitle('سابهم لك ترد عليهم'),
+          if (auto.left.isNotEmpty)
+            SectionTitle(tr('سابهم لك ترد عليهم', 'Left for you to answer')),
           for (final l in auto.left)
             if (crm.contact(l.contactId) case final c?)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(c.name),
-                subtitle: Text(l.why),
+                title: Text(c.shownName),
+                subtitle: Text(shown(l.why)),
                 trailing: IconButton(
-                  tooltip: 'خلصته',
+                  tooltip: tr('خلصته', 'Dismiss'),
                   icon: const Icon(Icons.check),
                   onPressed: () => auto.seen(c.id).ignore(),
                 ),
@@ -271,7 +322,9 @@ class _KnowledgeFormState extends State<_KnowledgeForm> {
       if (file == null) return;
       final bytes = await file.readAsBytes();
       if (bytes.length > 15 * 1024 * 1024) {
-        throw const ChatFailure('أقصى حجم للملف 15 ميجا');
+        throw ChatFailure(
+          tr('أقصى حجم للملف 15 ميجا', 'Files can be up to 15 MB'),
+        );
       }
       final mime = lookupMimeType(
         file.name,
@@ -283,7 +336,13 @@ class _KnowledgeFormState extends State<_KnowledgeForm> {
       if (_title.text.trim().isEmpty) {
         _title.text = file.name.replaceFirst(RegExp(r'\.\w+$'), '');
       }
-      toast(context, 'راجع الأسعار والأرقام قبل ما تحفظ');
+      toast(
+        context,
+        tr(
+          'راجع الأسعار والأرقام قبل ما تحفظ',
+          'Check the prices and numbers before you save',
+        ),
+      );
     } catch (e) {
       if (mounted) assistantFailed(context, e);
     } finally {
@@ -295,10 +354,19 @@ class _KnowledgeFormState extends State<_KnowledgeForm> {
     final title = _title.text.trim();
     final body = _body.text.trim();
     if (title.isEmpty || body.isEmpty) {
-      return toast(context, 'اكتب العنوان والمعلومات');
+      return toast(
+        context,
+        tr('اكتب العنوان والمعلومات', 'Write a title and the information'),
+      );
     }
     if (body.runes.length > 100000) {
-      return toast(context, 'الكلام كتير. قسّمه على أكتر من ملف');
+      return toast(
+        context,
+        tr(
+          'الكلام كتير. قسّمه على أكتر من ملف',
+          "That's too much text. Split it into more than one file",
+        ),
+      );
     }
     setState(() => _saving = true);
     final navigator = Navigator.of(context);
@@ -314,7 +382,13 @@ class _KnowledgeFormState extends State<_KnowledgeForm> {
 
   Future<void> _delete() async {
     final k = widget.knowledge!;
-    if (!await confirm(context, 'تمسح "${k.title}"؟', 'امسح')) return;
+    if (!await confirm(
+      context,
+      tr('تمسح "${k.title}"؟', 'Delete "${k.title}"?'),
+      tr('امسح', 'Delete'),
+    )) {
+      return;
+    }
     if (!mounted) return;
     final navigator = Navigator.of(context);
     if (await attempt(context, () => Scope.read(context).deleteKnowledge(k))) {
@@ -325,11 +399,11 @@ class _KnowledgeFormState extends State<_KnowledgeForm> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('معلومات للـ AI'),
+      title: Text(tr('معلومات للـ AI', 'Information for AI')),
       actions: [
         if (widget.knowledge != null)
           IconButton(
-            tooltip: 'امسح',
+            tooltip: tr('امسح', 'Delete'),
             icon: const Icon(Icons.delete_outline),
             onPressed: _saving ? null : _delete,
           ),
@@ -340,9 +414,12 @@ class _KnowledgeFormState extends State<_KnowledgeForm> {
       children: [
         TextField(
           controller: _title,
-          decoration: const InputDecoration(
-            labelText: 'العنوان',
-            hintText: 'مثلاً: الأسعار والعروض',
+          decoration: InputDecoration(
+            labelText: tr('العنوان', 'Title'),
+            hintText: tr(
+              'مثلاً: الأسعار والعروض',
+              'For example: Prices and offers',
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -350,9 +427,12 @@ class _KnowledgeFormState extends State<_KnowledgeForm> {
           controller: _body,
           minLines: 8,
           maxLines: 18,
-          decoration: const InputDecoration(
-            labelText: 'المعلومات',
-            hintText: 'اكتبها زي ما بتشرحها لموظف جديد',
+          decoration: InputDecoration(
+            labelText: tr('المعلومات', 'Information'),
+            hintText: tr(
+              'اكتبها زي ما بتشرحها لموظف جديد',
+              "Write it as if you're explaining it to a new employee",
+            ),
             alignLabelWithHint: true,
           ),
         ),
@@ -360,12 +440,16 @@ class _KnowledgeFormState extends State<_KnowledgeForm> {
         OutlinedButton.icon(
           onPressed: _reading || _saving ? null : _read,
           icon: const Icon(Icons.upload_file),
-          label: Text(_reading ? 'بقرا الملف' : 'املاها من PDF أو صورة'),
+          label: Text(
+            _reading
+                ? tr('بقرا الملف', 'Reading the file')
+                : tr('املاها من PDF أو صورة', 'Fill from a PDF or picture'),
+          ),
         ),
         const SizedBox(height: 16),
         FilledButton(
           onPressed: _reading || _saving ? null : _save,
-          child: Text(_saving ? 'بيتحفظ' : 'حفظ'),
+          child: Text(_saving ? tr('بيتحفظ', 'Saving') : tr('حفظ', 'Save')),
         ),
       ],
     ),

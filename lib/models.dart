@@ -1,23 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'text_utils.dart';
+import 'words.dart';
 
 enum Status {
   /// Arrived from a chat by itself; nobody looked at it yet.
-  inbox('جديد', Color(0xFF0E7490)),
-  lead('Lead', Color(0xFF2563EB)),
-  qualified('Qualified', Color(0xFFB7860B)),
-  negotiation('Negotiation', Color(0xFFEA580C)),
-  meeting('Meeting', Color(0xFF7C3AED)),
-  closed('Closed', Color(0xFF15803D)),
-  lost('Lost', Color(0xFFDC2626)),
+  inbox(Words('جديد', 'New'), Color(0xFF0E7490)),
+  lead(Words('Lead', 'Lead'), Color(0xFF2563EB)),
+  qualified(Words('Qualified', 'Qualified'), Color(0xFFB7860B)),
+  negotiation(Words('Negotiation', 'Negotiation'), Color(0xFFEA580C)),
+  meeting(Words('Meeting', 'Meeting'), Color(0xFF7C3AED)),
+  closed(Words('Closed', 'Closed'), Color(0xFF15803D)),
+  lost(Words('Lost', 'Lost'), Color(0xFFDC2626)),
 
   /// Not a customer. Kept so that the chat does not add it again.
-  ignored('مش عميل', Color(0xFF6B7280));
+  ignored(Words('مش عميل', 'Not a customer'), Color(0xFF6B7280));
 
-  const Status(this.label, this.color);
-  final String label;
+  const Status(this._label, this.color);
+  final Words _label;
   final Color color;
+
+  String get label => _label.now;
+
+  /// For the assistant, which is always spoken to in Arabic.
+  String get ar => _label.ar;
 
   /// What the user can rate a customer as.
   static const ratings = [lead, qualified, negotiation, meeting, closed, lost];
@@ -30,54 +36,68 @@ enum Status {
 
 /// A planned next step with a customer.
 enum FollowUpKind {
-  call('مكالمة', 'اتصل بـ', Icons.call),
-  message('رسالة', 'ابعت رسالة لـ', Icons.chat),
-  visit('زيارة', 'زور', Icons.directions_walk),
-  meeting('ميتنج', 'ميتنج مع', Icons.groups);
+  call(Words('مكالمة', 'Call'), Words('اتصل بـ', 'Call'), Icons.call),
+  message(
+    Words('رسالة', 'Message'),
+    Words('ابعت رسالة لـ', 'Message'),
+    Icons.chat,
+  ),
+  visit(Words('زيارة', 'Visit'), Words('زور', 'Visit'), Icons.directions_walk),
+  meeting(
+    Words('ميتنج', 'Meeting'),
+    Words('ميتنج مع', 'Meeting with'),
+    Icons.groups,
+  );
 
-  const FollowUpKind(this.label, this.verb, this.icon);
-  final String label;
-  final String verb;
+  const FollowUpKind(this._label, this._verb, this.icon);
+  final Words _label;
+  String get label => _label.now;
+  final Words _verb;
+  String get verb => _verb.now;
   final IconData icon;
 }
 
 enum ActivityType {
-  call('مكالمة', Icons.call),
-  whatsapp('واتساب', Icons.chat),
-  messenger('ماسنجر', Icons.forum),
-  instagram('انستجرام', Icons.camera_alt),
-  tiktok('تيك توك', Icons.music_note),
-  visit('زيارة', Icons.directions_walk),
-  meeting('ميتنج', Icons.groups),
-  note('كومنت', Icons.notes),
-  status('تغيير الحالة', Icons.flag);
+  call(Words('مكالمة', 'Call'), Icons.call),
+  whatsapp(Words('واتساب', 'WhatsApp'), Icons.chat),
+  messenger(Words('ماسنجر', 'Messenger'), Icons.forum),
+  instagram(Words('انستجرام', 'Instagram'), Icons.camera_alt),
+  tiktok(Words('تيك توك', 'TikTok'), Icons.music_note),
+  visit(Words('زيارة', 'Visit'), Icons.directions_walk),
+  meeting(Words('ميتنج', 'Meeting'), Icons.groups),
+  note(Words('كومنت', 'Note'), Icons.notes),
+  status(Words('تغيير الحالة', 'Status change'), Icons.flag);
 
-  const ActivityType(this.label, this.icon);
-  final String label;
+  const ActivityType(this._label, this.icon);
+  final Words _label;
+  String get label => _label.now;
   final IconData icon;
 }
 
 enum CallOutcome {
-  answered('رد'),
-  noAnswer('مردش'),
-  busy('مشغول'),
-  off('مقفول'),
-  wrongNumber('رقم غلط');
+  answered(Words('رد', 'Answered')),
+  noAnswer(Words('مردش', 'No answer')),
+  busy(Words('مشغول', 'Busy')),
+  off(Words('مقفول', 'Switched off')),
+  wrongNumber(Words('رقم غلط', 'Wrong number'));
 
-  const CallOutcome(this.label);
-  final String label;
+  const CallOutcome(this._label);
+  final Words _label;
+  String get label => _label.now;
 }
 
 /// Which WhatsApp app a sales line lives in.
 enum WhatsAppApp {
-  any('حسب الموبايل'),
-  personal('واتساب العادي'),
-  business('واتساب بيزنس');
+  any(Words('حسب الموبايل', 'Phone default')),
+  personal(Words('واتساب العادي', 'Regular WhatsApp')),
+  business(Words('واتساب بيزنس', 'WhatsApp Business'));
 
-  const WhatsAppApp(this.label);
-  final String label;
+  const WhatsAppApp(this._label);
+  final Words _label;
+  String get label => _label.now;
 }
 
+/// Saved as they are here; [shown] on the screen.
 const sources = [
   'واتساب',
   'ماسنجر',
@@ -149,6 +169,9 @@ class Contact {
       name == noMetaName ||
       (phone != null && name == localPhone(phone!));
 
+  /// [name] is what is saved, compared and sent; this is for the screen.
+  String get shownName => nameless ? shown(name) : name;
+
   String? text(String field) => map[field]?.toString();
   String? get accountId => text('account_id');
   String? get phone => text('phone');
@@ -193,11 +216,17 @@ class Activity {
   final String? body;
   final DateTime createdAt;
 
+  String? get shownBody => body == null ? null : shown(body!);
+
   String get title => switch (type) {
-    ActivityType.status =>
+    ActivityType.status => tr(
       'الحالة بقت ${Status.values.asNameMap()[outcome]?.label ?? outcome}',
-    ActivityType.call when outcome != null =>
+      'Status changed to ${Status.values.asNameMap()[outcome]?.label ?? outcome}',
+    ),
+    ActivityType.call when outcome != null => tr(
       'مكالمة · ${CallOutcome.values.asNameMap()[outcome]?.label ?? outcome}',
+      'Call · ${CallOutcome.values.asNameMap()[outcome]?.label ?? outcome}',
+    ),
     _ => type.label,
   };
 }
@@ -293,13 +322,14 @@ class FollowUp {
 enum SendState { waiting, sending, sent, failed }
 
 enum TargetState {
-  waiting('مستني'),
-  sent('اتبعتت'),
-  failed('مش مؤكدة'),
-  skipped('اتساب');
+  waiting(Words('مستني', 'Waiting')),
+  sent(Words('اتبعتت', 'Sent')),
+  failed(Words('مش مؤكدة', 'Not sure')),
+  skipped(Words('اتساب', 'Skipped'));
 
-  const TargetState(this.label);
-  final String label;
+  const TargetState(this._label);
+  final Words _label;
+  String get label => _label.now;
 }
 
 /// One customer of a [Broadcast], with the code only they get.

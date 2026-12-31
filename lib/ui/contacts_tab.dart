@@ -12,6 +12,7 @@ import 'assistant_page.dart';
 import 'common.dart';
 import 'finder_bar.dart';
 import '../finder.dart';
+import '../words.dart';
 
 class ContactsTab extends StatefulWidget {
   const ContactsTab({super.key, this.initialStatus});
@@ -44,7 +45,7 @@ class _ContactsTabState extends State<ContactsTab> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SectionTitle('جاي منين'),
+            SectionTitle(tr('جاي منين', 'From')),
             Wrap(
               spacing: 8,
               children: [
@@ -60,7 +61,7 @@ class _ContactsTabState extends State<ContactsTab> {
               ],
             ),
             if (crm.accounts.isNotEmpty) ...[
-              const SectionTitle('الأكونت'),
+              SectionTitle(tr('الأكونت', 'Account')),
               Wrap(
                 spacing: 8,
                 children: [
@@ -128,7 +129,7 @@ class _ContactsTabState extends State<ContactsTab> {
   /// Why this customer is in the list, where the list does not show it.
   String? _why(Contact c) => [
     if (_finder.active?.found[c.id] case final f?)
-      f.sure ? f.why : 'محتمل: ${f.why}',
+      f.sure ? f.why : tr('محتمل: ${f.why}', 'Maybe: ${f.why}'),
     if (_query.trim().isNotEmpty) _finder.where(c, _query) ?? '',
   ].where((s) => s.isNotEmpty).firstOrNull;
 
@@ -192,18 +193,18 @@ class _ContactsTabState extends State<ContactsTab> {
             onChanged: _type,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
-              hintText: 'اسم أو رقم أو أي كلمة',
+              hintText: tr('اسم أو رقم أو أي كلمة', 'Name, number or any word'),
               isDense: true,
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    tooltip: 'دوّر بالـ AI',
+                    tooltip: tr('دوّر بالـ AI', 'Search with AI'),
                     icon: const Icon(Icons.auto_awesome),
                     onPressed: _finder.step == null ? _ask : null,
                   ),
                   IconButton(
-                    tooltip: 'القناة والأكونت',
+                    tooltip: tr('القناة والأكونت', 'Channel and account'),
                     icon: Badge(
                       isLabelVisible: _channel != null || _accountId != null,
                       child: const Icon(Icons.tune),
@@ -222,7 +223,12 @@ class _ContactsTabState extends State<ContactsTab> {
               alignment: AlignmentDirectional.centerStart,
               child: ActionChip(
                 avatar: const Icon(Icons.auto_awesome, size: 18),
-                label: Text('دوّر بالـ AI على "${_query.trim()}"'),
+                label: Text(
+                  tr(
+                    'دوّر بالـ AI على "${_query.trim()}"',
+                    'Search with AI for "${_query.trim()}"',
+                  ),
+                ),
                 onPressed: _ask,
               ),
             ),
@@ -249,9 +255,9 @@ class _ContactsTabState extends State<ContactsTab> {
             child: Wrap(
               spacing: 8,
               children: [
-                for (final (yes, label) in const [
-                  (false, 'لسه متواصلتش'),
-                  (true, 'اتواصلت'),
+                for (final (yes, label) in [
+                  (false, tr('لسه متواصلتش', 'Not contacted yet')),
+                  (true, tr('اتواصلت', 'Contacted')),
                 ])
                   FilterChip(
                     label: Text('$label ${contacted(yes)}'),
@@ -263,7 +269,10 @@ class _ContactsTabState extends State<ContactsTab> {
                   ),
                 FilterChip(
                   label: Text(
-                    'مش مقروء ${matching.where((x) => state(x) && unread(x)).length}',
+                    tr(
+                      'مش مقروء ${matching.where((x) => state(x) && unread(x)).length}',
+                      'Unread ${matching.where((x) => state(x) && unread(x)).length}',
+                    ),
                   ),
                   selected: _unread,
                   showCheckmark: false,
@@ -292,8 +301,11 @@ class _ContactsTabState extends State<ContactsTab> {
                     EmptyState(
                       Icons.people_outline,
                       all.isEmpty
-                          ? 'لسه مفيش عملاء'
-                          : 'مفيش عميل بالمواصفات دي',
+                          ? tr('لسه مفيش عملاء', 'No customers yet')
+                          : tr(
+                              'مفيش عميل بالمواصفات دي',
+                              'No customers match this',
+                            ),
                     ),
                   ],
                 )
@@ -355,7 +367,7 @@ class _ContactCard extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                contact.name,
+                contact.shownName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w700),

@@ -4,6 +4,7 @@ import '../app.dart';
 import '../desk.dart';
 import '../models.dart';
 import '../sample.dart';
+import '../words.dart';
 import 'brand.dart';
 
 /// Stands out while the tour talks about [spot].
@@ -115,13 +116,17 @@ class TourPage extends StatefulWidget {
 }
 
 class _TourPageState extends State<TourPage> {
-  static final _steps = <_Step>[
+  static List<_Step> get _steps => [
     (
       place: 0,
       open: false,
       spot: null,
-      title: 'النهارده',
-      text: 'أول شاشة تفتحها الصبح: مين لازم تكلمه النهارده، ومين معاده فات.',
+      title: tr('النهارده', 'Today'),
+      text: tr(
+        'أول شاشة تفتحها الصبح: مين لازم تكلمه النهارده، ومين معاده فات.',
+        'Your first screen in the morning: who to talk to today, and '
+            'who is overdue.',
+      ),
       task: null,
       done: null,
     ),
@@ -129,17 +134,25 @@ class _TourPageState extends State<TourPage> {
       place: 1,
       open: false,
       spot: Spot.list,
-      title: 'العملاء',
-      text: 'كل اللي بيكلمك على الواتساب بيتسجل هنا لوحده باسمه ورقمه.',
-      task: 'دوس على "منى"',
+      title: tr('العملاء', 'Customers'),
+      text: tr(
+        'كل اللي بيكلمك على الواتساب بيتسجل هنا لوحده باسمه ورقمه.',
+        'Everyone who messages you on WhatsApp is saved here '
+            'automatically, with their name and number.',
+      ),
+      task: tr('دوس على "منى"', 'Tap "Mona"'),
       done: null,
     ),
     (
       place: 1,
       open: true,
       spot: Spot.chat,
-      title: 'الشات',
-      text: 'كلامك مع العميل، وترد عليه من نفس المكان. نص وفويس وصور وملفات.',
+      title: tr('الشات', 'Chat'),
+      text: tr(
+        'كلامك مع العميل، وترد عليه من نفس المكان. نص وفويس وصور وملفات.',
+        'Your chat with the customer. Reply right here with text, '
+            'voice notes, pictures and files.',
+      ),
       task: null,
       done: null,
     ),
@@ -147,26 +160,41 @@ class _TourPageState extends State<TourPage> {
       place: 1,
       open: true,
       spot: Spot.status,
-      title: 'صنّف العميل',
-      text: 'مهتم؟ بيتفاوض؟ اشترى؟ بضغطة واحدة تعرف كل عميل واقف فين.',
-      task: 'دوس على Lead',
+      title: tr('صنّف العميل', "Set the customer's status"),
+      text: tr(
+        'مهتم؟ بيتفاوض؟ اشترى؟ بضغطة واحدة تعرف كل عميل واقف فين.',
+        'Interested? Negotiating? Bought? One tap shows you where each '
+            'customer stands.',
+      ),
+      task: tr('دوس على Lead', 'Tap Lead'),
       done: (s) => s.crm.contact(s.mona)?.status != Status.inbox,
     ),
     (
       place: 1,
       open: true,
       spot: Spot.next,
-      title: 'الخطوة الجاية',
-      text: 'حدد هتكلمه إمتى، وهيظهرلك في "النهارده" في معاده. مش هتنسى حد.',
-      task: 'دوس على "حدد معاد" واختار بكرة',
+      title: tr('الخطوة الجاية', 'Next step'),
+      text: tr(
+        'حدد هتكلمه إمتى، وهيظهرلك في "النهارده" في معاده. مش هتنسى حد.',
+        'Choose when to talk to them, and they\'ll show up in "Today" '
+            'on time. You won\'t forget anyone.',
+      ),
+      task: tr(
+        'دوس على "حدد معاد" واختار بكرة',
+        'Tap "Set a time" and choose tomorrow',
+      ),
       done: (s) => s.crm.followUpsOf(s.mona).isNotEmpty,
     ),
     (
       place: 3,
       open: false,
       spot: null,
-      title: 'رسايل جاهزة',
-      text: 'اللي بتكتبه كل يوم، زي الأسعار والعنوان. اكتبه مرة وابعته بضغطة.',
+      title: tr('رسايل جاهزة', 'Templates'),
+      text: tr(
+        'اللي بتكتبه كل يوم، زي الأسعار والعنوان. اكتبه مرة وابعته بضغطة.',
+        'What you write every day, like prices and your address. Write '
+            'it once and send it with one tap.',
+      ),
       task: null,
       done: null,
     ),
@@ -174,10 +202,13 @@ class _TourPageState extends State<TourPage> {
       place: 4,
       open: false,
       spot: null,
-      title: 'رسالة جماعية',
-      text:
-          'رسالة واحدة لناس كتير، واحد ورا التاني وعلى مهل، عشان رقمك يفضل '
-          'في أمان.',
+      title: tr('رسالة جماعية', 'Broadcast'),
+      text: tr(
+        'رسالة واحدة لناس كتير، واحد ورا التاني وعلى مهل، عشان رقمك يفضل '
+            'في أمان.',
+        'One message to many people, one after another with a gap '
+            'between them, to help keep your number safe.',
+      ),
       task: null,
       done: null,
     ),
@@ -185,10 +216,13 @@ class _TourPageState extends State<TourPage> {
       place: 5,
       open: false,
       spot: null,
-      title: 'الإعدادات',
-      text:
-          'هنا تضيف رقم أو صفحة ماسنجر، وتظبط عروض الأسعار. وقسم "واتساب" '
-          'هو اللي بتربط منه رقمك.',
+      title: tr('الإعدادات', 'Settings'),
+      text: tr(
+        'هنا تضيف رقم أو صفحة ماسنجر، وتظبط عروض الأسعار. وقسم "واتساب" '
+            'هو اللي بتربط منه رقمك.',
+        'Add a number or a Messenger page here, and set up your '
+            'quotes. You link your number from the "WhatsApp" section.',
+      ),
       task: null,
       done: null,
     ),
@@ -289,8 +323,12 @@ class _TourPageState extends State<TourPage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          '${_at + 1} من ${_steps.length} · تمرين بعملاء وهميين، '
-          'ومفيش حاجة بتتبعت لحد',
+          tr(
+            '${_at + 1} من ${_steps.length} · تمرين بعملاء وهميين، '
+                'ومفيش حاجة بتتبعت لحد',
+            '${_at + 1} of ${_steps.length} · Practice with made-up '
+                'customers. Nothing is sent to anyone',
+          ),
           style: quiet.copyWith(fontSize: 12),
         ),
         Text(
@@ -300,7 +338,9 @@ class _TourPageState extends State<TourPage> {
         Text(step.text),
         if (step.task case final task?)
           Text(
-            done ? 'برافو عليك، كده تمام' : 'جرّب: $task',
+            done
+                ? tr('برافو عليك، كده تمام', "Well done, that's it")
+                : tr('جرّب: $task', 'Try it: $task'),
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
       ],
@@ -314,13 +354,13 @@ class _TourPageState extends State<TourPage> {
           TextButton(
             style: light,
             onPressed: () => Navigator.pop(context),
-            child: const Text('اقفل الشرح'),
+            child: Text(tr('اقفل الشرح', 'Close the tour')),
           ),
         if (_at > 0)
           TextButton(
             style: light,
             onPressed: () => _go(-1),
-            child: const Text('ارجع'),
+            child: Text(tr('ارجع', 'Back')),
           ),
         FilledButton(
           style: FilledButton.styleFrom(
@@ -328,7 +368,11 @@ class _TourPageState extends State<TourPage> {
             foregroundColor: Brand.cobalt,
           ),
           onPressed: last ? () => Navigator.pop(context) : () => _go(1),
-          child: Text(last ? 'فهمت، يلا نبدأ' : 'التالي'),
+          child: Text(
+            last
+                ? tr('فهمت، يلا نبدأ', "Got it, let's start")
+                : tr('التالي', 'Next'),
+          ),
         ),
       ],
     );

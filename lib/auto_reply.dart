@@ -11,6 +11,7 @@ import 'reply_watch.dart' show WatchMemory;
 import 'store.dart';
 import 'text_utils.dart';
 import 'wa_hub.dart';
+import 'words.dart';
 
 /// A customer the assistant did not answer, and why.
 typedef Left = ({String contactId, String why, DateTime at});
@@ -232,11 +233,19 @@ class AutoReply extends ChangeNotifier {
     }
 
     if (!taught) {
-      problem = 'لسه معندوش معلومات يرد منها. ضيف معلومات أو اعتمد أسئلة';
+      problem = tr(
+        'لسه معندوش معلومات يرد منها. ضيف معلومات أو اعتمد أسئلة',
+        'It has nothing to answer from yet. Add information or approve '
+            'questions',
+      );
       return notifyListeners();
     }
     if (today >= perDay) {
-      problem = 'رد على $perDay رسالة النهارده، وده الحد. هيكمل بكرة';
+      problem = tr(
+        'رد على $perDay رسالة النهارده، وده الحد. هيكمل بكرة',
+        'Sent $perDay replies today, which is the limit. It will '
+            'continue tomorrow',
+      );
       return notifyListeners();
     }
     final at = _seconds(chat.time);

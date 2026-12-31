@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../finder.dart';
+import '../words.dart';
 import 'assistant_page.dart';
 import 'common.dart';
 
@@ -30,9 +31,13 @@ class _SectionsPageState extends State<SectionsPage> {
     if (anew &&
         !await confirm(
           context,
-          'تقسّم كل العملاء من الأول؟ ده بياخد من حد الـ AI بتاع الشهر زي أول '
-              'مرة.',
-          'قسّم من الأول',
+          tr(
+            'تقسّم كل العملاء من الأول؟ ده بياخد من حد الـ AI بتاع الشهر زي أول '
+                'مرة.',
+            "Group all customers again? This uses this month's AI limit, "
+                "like the first time.",
+          ),
+          tr('قسّم من الأول', 'Start over'),
         )) {
       return;
     }
@@ -49,13 +54,13 @@ class _SectionsPageState extends State<SectionsPage> {
     Scope.watch(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('أقسام عملائي'),
+        title: Text(tr('أقسام عملائي', 'My customer groups')),
         actions: [
           ListenableBuilder(
             listenable: _finder,
             builder: (context, _) => _finder.isSorted && _finder.step == null
                 ? IconButton(
-                    tooltip: 'قسّم من الأول',
+                    tooltip: tr('قسّم من الأول', 'Start over'),
                     icon: const Icon(Icons.restart_alt),
                     onPressed: () => _sort(anew: true),
                   )
@@ -86,18 +91,26 @@ class _SectionsPageState extends State<SectionsPage> {
           Row(
             children: [
               Expanded(child: Text(step)),
-              TextButton(onPressed: _finder.stop, child: const Text('وقّف')),
+              TextButton(
+                onPressed: _finder.stop,
+                child: Text(tr('وقّف', 'Stop')),
+              ),
             ],
           ),
           const SizedBox(height: 8),
         ] else if (!_finder.isSorted)
           EmptyState(
             Icons.category_outlined,
-            'الـ AI هيقرا عملاءك وشاتاتهم ويقولك عندك كام دكتور وكام مدرس وكام '
-            'واحد في العقارات، وتدوس على القسم تلاقي ناسه.',
+            tr(
+              'الـ AI هيقرا عملاءك وشاتاتهم ويقولك عندك كام دكتور وكام مدرس وكام '
+                  'واحد في العقارات، وتدوس على القسم تلاقي ناسه.',
+              "AI will read your customers and their chats and tell you how "
+                  "many doctors, teachers or real estate people you have. Tap a "
+                  "group to see who's in it.",
+            ),
             action: FilledButton(
               onPressed: _sort,
-              child: const Text('قسّم عملائي'),
+              child: Text(tr('قسّم عملائي', 'Group my customers')),
             ),
           ),
         for (final s in sections)
@@ -114,8 +127,10 @@ class _SectionsPageState extends State<SectionsPage> {
                     .people(s)
                     .where((c) => !c.contacted)
                     .length) {
-                  0 => const Text('اتواصلت معاهم كلهم'),
-                  final n => Text('لسه متواصلتش مع $n'),
+                  0 => Text(tr('اتواصلت معاهم كلهم', 'All contacted')),
+                  final n => Text(
+                    tr('لسه متواصلتش مع $n', '$n not contacted yet'),
+                  ),
                 },
                 trailing: Text(
                   '${_finder.people(s).length}',
@@ -129,16 +144,31 @@ class _SectionsPageState extends State<SectionsPage> {
           if (unclear > 0)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text('مش واضح شغلهم إيه: $unclear'),
+              child: Text(
+                tr(
+                  'مش واضح شغلهم إيه: $unclear',
+                  'Not clear what they do: $unclear',
+                ),
+              ),
             ),
           if (fresh > 0)
-            FilledButton(onPressed: _sort, child: Text('قسّم الجداد ($fresh)')),
+            FilledButton(
+              onPressed: _sort,
+              child: Text(
+                tr('قسّم الجداد ($fresh)', 'Group the new ones ($fresh)'),
+              ),
+            ),
           if (unread > 0)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: OutlinedButton(
                 onPressed: _profiles,
-                child: Text('اقرا بروفايلات $unread عميل مش واضحين'),
+                child: Text(
+                  tr(
+                    'اقرا بروفايلات $unread عميل مش واضحين',
+                    "Read ${many(unread, 'profile')} that weren't clear",
+                  ),
+                ),
               ),
             ),
         ],

@@ -6,6 +6,7 @@ import 'package:xml/xml.dart';
 
 import 'chats.dart';
 import 'text_utils.dart';
+import 'words.dart';
 
 typedef Sheet = List<List<String>>;
 
@@ -79,15 +80,24 @@ Sheet readTable(Uint8List bytes) {
       bytes.length >= with_.length &&
       with_.indexed.every((x) => bytes[x.$1] == x.$2);
   if (starts([0xD0, 0xCF, 0x11, 0xE0])) {
-    throw const ChatFailure(
-      'ده ملف Excel قديم (xls). افتحه واحفظه xlsx أو CSV وجرب تاني',
+    throw ChatFailure(
+      tr(
+        'ده ملف Excel قديم (xls). افتحه واحفظه xlsx أو CSV وجرب تاني',
+        'This is an old Excel file (xls). Open it, save it as xlsx or '
+            'CSV, and try again',
+      ),
     );
   }
   final List<Sheet> sheets;
   try {
     sheets = starts([0x50, 0x4B]) ? _xlsx(bytes) : [_csv(_decode(bytes))];
   } catch (_) {
-    throw const ChatFailure('مقدرتش أقرا الملف. ابعته Excel أو CSV');
+    throw ChatFailure(
+      tr(
+        'مقدرتش أقرا الملف. ابعته Excel أو CSV',
+        "Couldn't read the file. Use Excel or CSV",
+      ),
+    );
   }
   int count(Sheet t) => t.expand((r) => r).where(_looksLikePhone).length;
   final best = sheets.fold<Sheet>([], (a, b) => count(b) > count(a) ? b : a);
@@ -95,8 +105,15 @@ Sheet readTable(Uint8List bytes) {
   final cut = sheets.any((t) => t.expand((r) => r).any(_cut.hasMatch));
   throw ChatFailure(
     cut
-        ? 'Excel قصّ الأرقام في الملف ده (شكلها 2.01E+11). ارفع ملف الـ xlsx الأصلي'
-        : 'ملقتش أرقام تليفونات في الملف',
+        ? tr(
+            'Excel قصّ الأرقام في الملف ده (شكلها 2.01E+11). ارفع ملف الـ xlsx الأصلي',
+            'Excel cut the numbers short in this file (they look like '
+                '2.01E+11). Upload the original xlsx file',
+          )
+        : tr(
+            'ملقتش أرقام تليفونات في الملف',
+            'No phone numbers found in the file',
+          ),
   );
 }
 
@@ -302,7 +319,10 @@ class Columns {
         for (var c = 0; c < width; c++)
           cell(head, c).isNotEmpty
               ? cell(head, c)
-              : 'عمود ${c + 1}: ${cell(table[first], c)}',
+              : tr(
+                  'عمود ${c + 1}: ${cell(table[first], c)}',
+                  'Column ${c + 1}: ${cell(table[first], c)}',
+                ),
       ],
       first,
       phone,

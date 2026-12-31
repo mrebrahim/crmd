@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart' as intl;
 
+import 'words.dart';
+
 String latinDigits(String s) => s.replaceAllMapped(
   RegExp('[٠-٩۰-۹]'),
   (m) =>
@@ -63,16 +65,16 @@ int daysFromToday(DateTime d) {
 }
 
 String formatWhen(DateTime d) {
-  final time = intl.DateFormat('h:mm a', 'ar').format(d);
+  final time = intl.DateFormat('h:mm a', language.value.name).format(d);
   final day = switch (daysFromToday(d)) {
-    0 => 'النهارده',
-    1 => 'بكرة',
-    -1 => 'امبارح',
+    0 => tr('النهارده', 'Today'),
+    1 => tr('بكرة', 'Tomorrow'),
+    -1 => tr('امبارح', 'Yesterday'),
     _ when d.year != DateTime.now().year => intl.DateFormat(
       'd MMM y',
-      'ar',
+      language.value.name,
     ).format(d),
-    _ => intl.DateFormat('EEE d MMM', 'ar').format(d),
+    _ => intl.DateFormat('EEE d MMM', language.value.name).format(d),
   };
   return latinDigits('$day $time');
 }

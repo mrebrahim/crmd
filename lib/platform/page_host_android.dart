@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../words.dart';
 import 'page_host.dart';
 
 class AndroidPages extends PageHost {
@@ -59,6 +60,13 @@ class AndroidPages extends PageHost {
 
   @override
   String failure(PlatformException e) => e.message == 'outdated'
-      ? 'حدّث "Android System WebView" و Chrome من جوجل بلاي وجرب تاني'
-      : 'مقدرتش أفتح الواتساب. جرب تاني';
+      ? tr(
+          'حدّث "Android System WebView" و Chrome من جوجل بلاي وجرب تاني',
+          'Update "Android System WebView" and Chrome from Google Play, '
+              'then try again',
+        )
+      : tr(
+          'مقدرتش أفتح الواتساب. جرب تاني',
+          "Couldn't open WhatsApp. Try again",
+        );
 }

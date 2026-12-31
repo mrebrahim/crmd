@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'chats.dart';
 import 'platform/device.dart';
+import 'words.dart';
 
 /// The logo and the files of ready-made messages. They stay on the phone; the
 /// server only knows their paths.
@@ -45,5 +46,12 @@ class DeviceFiles {
 
 class FileElsewhere extends ChatFailure {
   FileElsewhere(String name)
-    : super('"$name" مش على $deviceName ده. ارفعه تاني من الرسايل الجاهزة');
+    : this._(
+        '"$name" مش على ${onDesktop ? 'الكمبيوتر' : 'الموبايل'} ده. '
+        'ارفعه تاني من الرسايل الجاهزة',
+      );
+  FileElsewhere._(this.saved) : super(shown(saved));
+
+  /// As it is written on a follow-up that could not go out.
+  final String saved;
 }

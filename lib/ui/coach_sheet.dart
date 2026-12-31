@@ -5,6 +5,7 @@ import '../app.dart';
 import '../assistant.dart';
 import '../chats.dart';
 import '../models.dart';
+import '../words.dart';
 import 'assistant_page.dart';
 import 'common.dart';
 
@@ -36,11 +37,11 @@ class CoachSheet extends StatefulWidget {
 }
 
 class _CoachSheetState extends State<CoachSheet> {
-  static const _asks = [
-    'قاللي غالي',
-    'شاف الرسالة ومردش',
-    'أقفل البيعة إزاي؟',
-    'اكتبلي متابعة',
+  static List<String> get _asks => [
+    tr('قاللي غالي', "They said it's too expensive"),
+    tr('شاف الرسالة ومردش', "They saw my message but didn't reply"),
+    tr('أقفل البيعة إزاي؟', 'How do I close this sale?'),
+    tr('اكتبلي متابعة', 'Write me a follow-up'),
   ];
 
   final _ask = TextEditingController();
@@ -78,7 +79,7 @@ class _CoachSheetState extends State<CoachSheet> {
         widget.session,
         messages,
         customer: widget.contact.name,
-        status: (crm.contact(widget.contact.id) ?? widget.contact).status.label,
+        status: (crm.contact(widget.contact.id) ?? widget.contact).status.ar,
         comments: comments.take(10).toList(),
         ask: ask,
         // A new review starts afresh.
@@ -105,7 +106,10 @@ class _CoachSheetState extends State<CoachSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'مدرب المبيعات: ${widget.contact.name}',
+          tr(
+            'مدرب المبيعات: ${widget.contact.shownName}',
+            'Sales coach: ${widget.contact.shownName}',
+          ),
           style: Theme.of(context).textTheme.titleLarge,
         ),
         if (crm.knowledge.isEmpty && crm.questions.isEmpty)
@@ -117,18 +121,28 @@ class _CoachSheetState extends State<CoachSheet> {
                 MaterialPageRoute<void>(builder: (_) => const AssistantPage()),
               ),
               icon: const Icon(Icons.school_outlined),
-              label: const Text('علّمه أسعارك وأسلوبك عشان يفيدك أكتر'),
+              label: Text(
+                tr(
+                  'علّمه أسعارك وأسلوبك عشان يفيدك أكتر',
+                  'Teach it your prices and style for better advice',
+                ),
+              ),
             ),
           ),
         for (final a in said) _AdviceCard(a),
         if (_busy)
-          const Padding(
+          Padding(
             padding: EdgeInsets.all(20),
             child: Column(
               children: [
                 CircularProgressIndicator(),
                 SizedBox(height: 12),
-                Text('بقرا الشات وبسمع الفويسات'),
+                Text(
+                  tr(
+                    'بقرا الشات وبسمع الفويسات',
+                    'Reading the chat and listening to voice notes',
+                  ),
+                ),
               ],
             ),
           )
@@ -140,7 +154,12 @@ class _CoachSheetState extends State<CoachSheet> {
                 onPressed: () => _go(''),
                 icon: const Icon(Icons.refresh),
                 label: Text(
-                  newer ? 'فيه رسايل جديدة. راجع تاني' : 'راجع الشات',
+                  newer
+                      ? tr(
+                          'فيه رسايل جديدة. راجع تاني',
+                          'There are new messages. Review again',
+                        )
+                      : tr('راجع الشات', 'Review the chat'),
                 ),
               ),
             ),
@@ -158,9 +177,12 @@ class _CoachSheetState extends State<CoachSheet> {
             minLines: 1,
             maxLines: 4,
             decoration: InputDecoration(
-              hintText: 'اسأله: أقول له إيه لو...',
+              hintText: tr(
+                'اسأله: أقول له إيه لو...',
+                'Ask: what do I say if...',
+              ),
               suffixIcon: IconButton(
-                tooltip: 'اسأل',
+                tooltip: tr('اسأل', 'Ask'),
                 icon: const Icon(Icons.send),
                 onPressed: () {
                   final ask = _ask.text.trim();
@@ -192,10 +214,13 @@ class _AdviceCard extends StatelessWidget {
           Text(a.ask, style: bold.copyWith(color: colors.primary)),
         if (a.answer.isNotEmpty) SelectableText(a.answer),
         for (final (title, text) in [
-          ('وصلنا لفين', a.stage),
-          ('إيه اللي موقفه', a.block),
-          ('تتحسن إزاي', a.better.map((b) => '• $b').join('\n')),
-          ('اعمل إيه دلوقتي', a.next),
+          (tr('وصلنا لفين', 'Where things stand'), a.stage),
+          (tr('إيه اللي موقفه', "What's holding them back"), a.block),
+          (
+            tr('تتحسن إزاي', 'What to improve'),
+            a.better.map((b) => '• $b').join('\n'),
+          ),
+          (tr('اعمل إيه دلوقتي', 'What to do now'), a.next),
         ])
           if (text.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -218,14 +243,16 @@ class _AdviceCard extends StatelessWidget {
                       TextButton.icon(
                         onPressed: () => Navigator.pop(context, m.text),
                         icon: const Icon(Icons.edit_outlined),
-                        label: const Text('استخدمها'),
+                        label: Text(tr('استخدمها', 'Use it')),
                       ),
                       IconButton(
-                        tooltip: 'انسخها',
+                        tooltip: tr('انسخها', 'Copy it'),
                         icon: const Icon(Icons.copy, size: 20),
                         onPressed: () async {
                           await Clipboard.setData(ClipboardData(text: m.text));
-                          if (context.mounted) toast(context, 'اتنسخت');
+                          if (context.mounted) {
+                            toast(context, tr('اتنسخت', 'Copied'));
+                          }
                         },
                       ),
                     ],
@@ -238,7 +265,7 @@ class _AdviceCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'اتأكد الأول: ${a.check}',
+              tr('اتأكد الأول: ${a.check}', 'Check first: ${a.check}'),
               style: TextStyle(color: colors.error),
             ),
           ),

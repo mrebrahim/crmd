@@ -15,6 +15,7 @@ import 'contact_form.dart';
 import 'result_sheet.dart';
 import 'today_tab.dart';
 import '../wa_hub.dart';
+import '../words.dart';
 import 'old_chat.dart';
 import 'tour.dart';
 
@@ -81,9 +82,14 @@ class _ContactPageState extends State<ContactPage> {
   Future<void> _delete(Contact c) async {
     if (!await confirm(
       context,
-      'تمسح ${c.name} وكل الكومنتات والمواعيد بتاعته؟ مش هترجع تاني.'
-          '${c.hasChat ? '\nالشات نفسه مش هيتمسح، والعميل هيتحط في "مش عميل".' : ''}',
-      'امسح',
+      tr(
+        'تمسح ${c.shownName} وكل الكومنتات والمواعيد بتاعته؟ مش هترجع تاني.'
+            '${c.hasChat ? '\nالشات نفسه مش هيتمسح، والعميل هيتحط في "مش عميل".' : ''}',
+        "Delete ${c.shownName} with all their notes and follow-ups? You "
+            "can't undo "
+            "this.${c.hasChat ? '\nThe chat itself stays, and the customer moves to "Not a customer".' : ''}",
+      ),
+      tr('امسح', 'Delete'),
     )) {
       return;
     }
@@ -119,7 +125,7 @@ class _ContactPageState extends State<ContactPage> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(c.shownName, maxLines: 1, overflow: TextOverflow.ellipsis),
               if (c.phone != null && c.name != localPhone(c.phone!))
                 Text(
                   localPhone(c.phone!),
@@ -130,7 +136,7 @@ class _ContactPageState extends State<ContactPage> {
           actions: [
             if (Channel.whatsapp.availableFor(c))
               IconButton(
-                tooltip: 'افتحه في الواتساب',
+                tooltip: tr('افتحه في الواتساب', 'Open in WhatsApp'),
                 icon: Icon(
                   ActivityType.whatsapp.icon,
                   color: Channel.whatsapp.color,
@@ -146,7 +152,7 @@ class _ContactPageState extends State<ContactPage> {
                 ),
               ),
             IconButton(
-              tooltip: 'تعديل',
+              tooltip: tr('تعديل', 'Edit'),
               icon: const Icon(Icons.edit_outlined),
               onPressed: () => _edit(c),
             ),
@@ -156,13 +162,15 @@ class _ContactPageState extends State<ContactPage> {
                 if (link?.session is WaSession)
                   PopupMenuItem(
                     value: () => showOldChatSteps(context, c),
-                    child: const Text('هات الشات القديم'),
+                    child: Text(tr('هات الشات القديم', 'Bring the old chat')),
                   ),
                 if (c.hasChat)
                   PopupMenuItem(
                     value: () => _setIgnored(c),
                     child: Text(
-                      c.status == Status.ignored ? 'رجّعه للعملاء' : 'مش عميل',
+                      c.status == Status.ignored
+                          ? tr('رجّعه للعملاء', 'Move back to customers')
+                          : tr('مش عميل', 'Not a customer'),
                     ),
                   ),
                 PopupMenuItem(
@@ -173,13 +181,16 @@ class _ContactPageState extends State<ContactPage> {
                   ),
                   child: Text(
                     c.noBroadcast
-                        ? 'رجّعه للرسايل الجماعية'
-                        : 'من غير رسايل جماعية',
+                        ? tr(
+                            'رجّعه للرسايل الجماعية',
+                            'Include in broadcasts again',
+                          )
+                        : tr('من غير رسايل جماعية', 'Leave out of broadcasts'),
                   ),
                 ),
                 PopupMenuItem(
                   value: () => _delete(c),
-                  child: const Text('امسح'),
+                  child: Text(tr('امسح', 'Delete')),
                 ),
               ],
             ),
@@ -210,10 +221,10 @@ class _ContactPageState extends State<ContactPage> {
             return Column(
               children: [
                 ...head,
-                const TabBar(
+                TabBar(
                   tabs: [
-                    Tab(text: 'الشات'),
-                    Tab(text: 'المتابعة'),
+                    Tab(text: tr('الشات', 'Chat')),
+                    Tab(text: tr('المتابعة', 'Follow-up')),
                   ],
                 ),
                 Expanded(
@@ -245,7 +256,9 @@ class _ContactPageState extends State<ContactPage> {
               icon: Icon(c.phone == null ? Icons.add : callIcon),
               label: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(c.phone == null ? 'ضيف الرقم' : callLabel),
+                child: Text(
+                  c.phone == null ? tr('ضيف الرقم', 'Add number') : callLabel,
+                ),
               ),
             ),
           ),
@@ -265,7 +278,12 @@ class _ContactPageState extends State<ContactPage> {
               icon: const Icon(Icons.flag_outlined),
               label: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text('قيّم: ${c.status.label}'),
+                child: Text(
+                  tr(
+                    'قيّم: ${c.status.label}',
+                    'Set status: ${c.status.label}',
+                  ),
+                ),
               ),
             ),
           ),
@@ -286,7 +304,7 @@ class _ContactPageState extends State<ContactPage> {
         child: OutlinedButton.icon(
           onPressed: () => showSheet<void>(context, _NameSheet(contact: c)),
           icon: const Icon(Icons.person_add_alt),
-          label: const Text('الاسم مش باين. سجله'),
+          label: Text(tr('الاسم مش باين. سجله', 'No name yet. Add it')),
         ),
       ),
   ];
@@ -318,8 +336,11 @@ class _ContactPageState extends State<ContactPage> {
         if (c.subtitle.isNotEmpty) Text(c.subtitle),
         Text(
           c.lastContactAt == null
-              ? 'لسه متكلمتوش'
-              : 'آخر تواصل ${formatWhen(c.lastContactAt!)}',
+              ? tr('لسه متكلمتوش', 'No contact yet')
+              : tr(
+                  'آخر تواصل ${formatWhen(c.lastContactAt!)}',
+                  'Last contact ${formatWhen(c.lastContactAt!)}',
+                ),
           style: Theme.of(context).textTheme.bodySmall,
         ),
         if (account != null)
@@ -328,7 +349,7 @@ class _ContactPageState extends State<ContactPage> {
             child: AccountBadge(account),
           ),
         if (Channel.values.any((ch) => ch.availableFor(c))) ...[
-          const SectionTitle('ابعتله من بره'),
+          SectionTitle(tr('ابعتله من بره', 'Message them outside the app')),
           Wrap(
             spacing: 8,
             children: [
@@ -351,7 +372,7 @@ class _ContactPageState extends State<ContactPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SectionTitle('الحالة'),
+              SectionTitle(tr('الحالة', 'Status')),
               StatusPicker(
                 value: c.status,
                 onChanged: (s) {
@@ -365,20 +386,20 @@ class _ContactPageState extends State<ContactPage> {
             ],
           ),
         ),
-        const SectionTitle('عروض الأسعار'),
+        SectionTitle(tr('عروض الأسعار', 'Quotes')),
         for (final q in crm.quotesOf(c.id))
           QuoteTile(q, onTap: () => openQuote(context, q)),
         OutlinedButton.icon(
           onPressed: () => newQuote(context, contact: c),
           icon: const Icon(Icons.request_quote_outlined),
-          label: const Text('عرض سعر جديد'),
+          label: Text(tr('عرض سعر جديد', 'New quote')),
         ),
         Pointed(
           Spot.next,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SectionTitle('الخطوة الجاية'),
+              SectionTitle(tr('الخطوة الجاية', 'Next step')),
               for (final f in followUps)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -392,21 +413,21 @@ class _ContactPageState extends State<ContactPage> {
                 onPressed: () =>
                     showSheet<void>(context, FollowUpSheet(contact: c)),
                 icon: const Icon(Icons.add_alert_outlined),
-                label: const Text('حدد معاد'),
+                label: Text(tr('حدد معاد', 'Set a time')),
               ),
             ],
           ),
         ),
         ..._facts(c),
-        const SectionTitle('السجل'),
+        SectionTitle(tr('السجل', 'History')),
         TextField(
           controller: _comment,
           minLines: 1,
           maxLines: 5,
           decoration: InputDecoration(
-            hintText: 'اكتب كومنت',
+            hintText: tr('اكتب كومنت', 'Write a note'),
             suffixIcon: IconButton(
-              tooltip: 'ضيف الكومنت',
+              tooltip: tr('ضيف الكومنت', 'Add note'),
               icon: const Icon(Icons.send),
               onPressed: _addComment,
             ),
@@ -416,7 +437,12 @@ class _ContactPageState extends State<ContactPage> {
         if (_failed)
           TextButton(
             onPressed: _load,
-            child: const Text('مقدرتش أجيب السجل. جرب تاني'),
+            child: Text(
+              tr(
+                'مقدرتش أجيب السجل. جرب تاني',
+                "Couldn't load the history. Try again",
+              ),
+            ),
           )
         else if (_activities == null)
           const Center(child: CircularProgressIndicator())
@@ -426,7 +452,9 @@ class _ContactPageState extends State<ContactPage> {
               contentPadding: EdgeInsets.zero,
               leading: Icon(a.type.icon),
               title: Text(a.title),
-              subtitle: Text([?a.body, formatWhen(a.createdAt)].join('\n')),
+              subtitle: Text(
+                [?a.shownBody, formatWhen(a.createdAt)].join('\n'),
+              ),
             ),
       ],
     );
@@ -434,17 +462,23 @@ class _ContactPageState extends State<ContactPage> {
 
   List<Widget> _facts(Contact c) {
     final rows = {
-      'الرقم': c.phone == null ? null : '+${c.phone}',
-      'الإيميل': c.text('email'),
-      'الموقع': c.text('website'),
-      'المدينة': c.text('city'),
-      'العنوان': c.text('address'),
-      'جه منين': c.text('source'),
-      'قيمة الصفقة': c.text('deal_value'),
-      'عنه': c.text('about'),
+      tr('الرقم', 'Number'): c.phone == null ? null : '+${c.phone}',
+      tr('الإيميل', 'Email'): c.text('email'),
+      tr('الموقع', 'Website'): c.text('website'),
+      tr('المدينة', 'City'): c.text('city'),
+      tr('العنوان', 'Address'): c.text('address'),
+      tr('جه منين', 'Where they came from'): switch (c.text('source')) {
+        final source? => shown(source),
+        _ => null,
+      },
+      tr('قيمة الصفقة', 'Deal value'): c.text('deal_value'),
+      tr('عنه', 'About'): switch (c.text('about')) {
+        final about? => shown(about),
+        _ => null,
+      },
     }..removeWhere((_, v) => v == null);
     return [
-      if (rows.isNotEmpty) const SectionTitle('بياناته'),
+      if (rows.isNotEmpty) SectionTitle(tr('بياناته', 'Details')),
       for (final r in rows.entries)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
@@ -463,8 +497,10 @@ class _ContactPageState extends State<ContactPage> {
               Expanded(
                 child: SelectableText(
                   r.value!,
-                  textDirection: r.key == 'الرقم' ? TextDirection.ltr : null,
-                  textAlign: TextAlign.right,
+                  textDirection: r.key == tr('الرقم', 'Number')
+                      ? TextDirection.ltr
+                      : null,
+                  textAlign: english ? TextAlign.left : TextAlign.right,
                 ),
               ),
             ],
@@ -514,22 +550,27 @@ class _NameSheetState extends State<_NameSheet> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        'سجل ${widget.contact.name}',
+        tr(
+          'سجل ${widget.contact.shownName}',
+          'History of ${widget.contact.shownName}',
+        ),
         style: Theme.of(context).textTheme.titleLarge,
       ),
       const SizedBox(height: 12),
       TextField(
         controller: _name,
         autofocus: true,
-        decoration: const InputDecoration(labelText: 'الاسم'),
+        decoration: InputDecoration(labelText: tr('الاسم', 'Name')),
       ),
       const SizedBox(height: 12),
       TextField(
         controller: _job,
-        decoration: const InputDecoration(labelText: 'شغال في إيه (اختياري)'),
+        decoration: InputDecoration(
+          labelText: tr('شغال في إيه (اختياري)', 'What they do (optional)'),
+        ),
       ),
       const SizedBox(height: 16),
-      FilledButton(onPressed: _save, child: const Text('حفظ')),
+      FilledButton(onPressed: _save, child: Text(tr('حفظ', 'Save'))),
     ],
   );
 }

@@ -5,6 +5,7 @@ import 'package:mime/mime.dart';
 
 import '../app.dart';
 import '../models.dart';
+import '../words.dart';
 import 'common.dart';
 
 /// WhatsApp and the storage both take this much.
@@ -55,7 +56,13 @@ Future<List<Attachment>> readAttachments(
     ));
   }
   if (tooBig && context.mounted) {
-    toast(context, 'أقصى حجم للملف 30 ميجا. ابعت الملفات الأكبر كلينك');
+    toast(
+      context,
+      tr(
+        'أقصى حجم للملف 30 ميجا. ابعت الملفات الأكبر كلينك',
+        'Files can be up to 30 MB. Send bigger ones as a link',
+      ),
+    );
   }
   return picked;
 }
@@ -73,7 +80,7 @@ class _FileLine extends StatelessWidget {
       Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
       if (onRemove != null)
         IconButton(
-          tooltip: 'شيل الملف',
+          tooltip: tr('شيل الملف', 'Remove file'),
           icon: const Icon(Icons.close, size: 18),
           onPressed: onRemove,
         ),
@@ -93,20 +100,24 @@ class TemplatesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final templates = Scope.watch(context).templates;
     return Scaffold(
-      appBar: AppBar(title: const Text('الرسايل الجاهزة')),
+      appBar: AppBar(title: Text(tr('الرسايل الجاهزة', 'Templates'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(context),
         icon: const Icon(Icons.add),
-        label: const Text('رسالة جديدة'),
+        label: Text(tr('رسالة جديدة', 'New template')),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
           if (templates.isEmpty)
-            const EmptyState(
+            EmptyState(
               Icons.bolt,
-              'اكتب الرسايل اللي بتبعتها كتير: الأسعار، العنوان، لينك أعمالك. '
-              'وتقدر تحط معاها ملفات.',
+              tr(
+                'اكتب الرسايل اللي بتبعتها كتير: الأسعار، العنوان، لينك أعمالك. '
+                    'وتقدر تحط معاها ملفات.',
+                'Write the messages you send often: prices, address, a link to '
+                    'your work. You can add files too.',
+              ),
             ),
           for (final t in templates)
             Padding(
@@ -161,9 +172,13 @@ class TemplateSheet extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('الرسايل الجاهزة', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          tr('الرسايل الجاهزة', 'Templates'),
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: 8),
-        if (templates.isEmpty) const Text('لسه مفيش رسايل جاهزة.'),
+        if (templates.isEmpty)
+          Text(tr('لسه مفيش رسايل جاهزة.', 'No templates yet.')),
         for (final t in templates)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -183,7 +198,11 @@ class TemplateSheet extends StatelessWidget {
                               context,
                               (template: t, edit: true),
                             ),
-                            child: Text(textOnly ? 'اختار' : 'عدّل الكلام'),
+                            child: Text(
+                              textOnly
+                                  ? tr('اختار', 'Choose')
+                                  : tr('عدّل الكلام', 'Edit text'),
+                            ),
                           ),
                         if (!textOnly)
                           FilledButton.icon(
@@ -192,7 +211,7 @@ class TemplateSheet extends StatelessWidget {
                               (template: t, edit: false),
                             ),
                             icon: const Icon(Icons.send, size: 18),
-                            label: const Text('ابعت'),
+                            label: Text(tr('ابعت', 'Send')),
                           ),
                       ],
                     ),
@@ -204,7 +223,7 @@ class TemplateSheet extends StatelessWidget {
         OutlinedButton.icon(
           onPressed: () => _edit(context),
           icon: const Icon(Icons.add),
-          label: const Text('رسالة جاهزة جديدة'),
+          label: Text(tr('رسالة جاهزة جديدة', 'New template')),
         ),
       ],
     );
@@ -239,16 +258,26 @@ class _TemplateFormState extends State<_TemplateForm> {
       if (mounted) setState(() => _added = [..._added, ...files]);
     } catch (e) {
       debugPrint('$e');
-      if (mounted) toast(context, 'مقدرتش أفتح الملف');
+      if (mounted) {
+        toast(context, tr('مقدرتش أفتح الملف', "Couldn't open the file"));
+      }
     }
   }
 
   Future<void> _save() async {
     final title = _title.text.trim();
     final body = _body.text.trim();
-    if (title.isEmpty) return toast(context, 'اكتب اسم للرسالة');
+    if (title.isEmpty) {
+      return toast(
+        context,
+        tr('اكتب اسم للرسالة', 'Enter a name for the message'),
+      );
+    }
     if (body.isEmpty && _kept.isEmpty && _added.isEmpty) {
-      return toast(context, 'اكتب الرسالة أو ضيف ملف');
+      return toast(
+        context,
+        tr('اكتب الرسالة أو ضيف ملف', 'Write the message or add a file'),
+      );
     }
     setState(() => _saving = true);
     final navigator = Navigator.of(context);
@@ -271,7 +300,13 @@ class _TemplateFormState extends State<_TemplateForm> {
 
   Future<void> _delete() async {
     final t = widget.template!;
-    if (!await confirm(context, 'تمسح "${t.title}" وملفاتها؟', 'امسح')) return;
+    if (!await confirm(
+      context,
+      tr('تمسح "${t.title}" وملفاتها؟', 'Delete "${t.title}" and its files?'),
+      tr('امسح', 'Delete'),
+    )) {
+      return;
+    }
     if (!mounted) return;
     final navigator = Navigator.of(context);
     if (await attempt(context, () => Scope.read(context).deleteTemplate(t))) {
@@ -282,11 +317,15 @@ class _TemplateFormState extends State<_TemplateForm> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.template == null ? 'رسالة جديدة' : 'تعديل الرسالة'),
+      title: Text(
+        widget.template == null
+            ? tr('رسالة جديدة', 'New template')
+            : tr('تعديل الرسالة', 'Edit template'),
+      ),
       actions: [
         if (widget.template != null)
           IconButton(
-            tooltip: 'امسح',
+            tooltip: tr('امسح', 'Delete'),
             icon: const Icon(Icons.delete_outline),
             onPressed: _saving ? null : _delete,
           ),
@@ -297,9 +336,9 @@ class _TemplateFormState extends State<_TemplateForm> {
       children: [
         TextField(
           controller: _title,
-          decoration: const InputDecoration(
-            labelText: 'اسمها عندك',
-            hintText: 'مثلاً: أسعار الباقات',
+          decoration: InputDecoration(
+            labelText: tr('اسمها عندك', 'Its name, for you only'),
+            hintText: tr('مثلاً: أسعار الباقات', 'For example: Package prices'),
           ),
         ),
         const SizedBox(height: 12),
@@ -307,9 +346,9 @@ class _TemplateFormState extends State<_TemplateForm> {
           controller: _body,
           minLines: 5,
           maxLines: 12,
-          decoration: const InputDecoration(
-            labelText: 'الرسالة',
-            hintText: 'اكتب الكلام واللينكات',
+          decoration: InputDecoration(
+            labelText: tr('الرسالة', 'Message'),
+            hintText: tr('اكتب الكلام واللينكات', 'Write the text and links'),
             alignLabelWithHint: true,
           ),
         ),
@@ -327,12 +366,14 @@ class _TemplateFormState extends State<_TemplateForm> {
         OutlinedButton.icon(
           onPressed: _saving ? null : _pick,
           icon: const Icon(Icons.attach_file),
-          label: const Text('ارفع ملف أو صورة أو فيديو'),
+          label: Text(
+            tr('ارفع ملف أو صورة أو فيديو', 'Add a file, picture or video'),
+          ),
         ),
         const SizedBox(height: 16),
         FilledButton(
           onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'بيتحفظ' : 'حفظ'),
+          child: Text(_saving ? tr('بيتحفظ', 'Saving') : tr('حفظ', 'Save')),
         ),
       ],
     ),

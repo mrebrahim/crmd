@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../models.dart';
 import '../text_utils.dart';
+import '../words.dart';
 import 'common.dart';
 import 'templates.dart';
 
@@ -18,9 +19,9 @@ class NextStep {
   String? get missing => templateIds == null
       ? null
       : templateIds!.isEmpty
-      ? 'اختار الرسالة اللي هتتبعت'
+      ? tr('اختار الرسالة اللي هتتبعت', 'Choose the message to send')
       : at == null
-      ? 'اختار اليوم والساعة'
+      ? tr('اختار اليوم والساعة', 'Choose the day and time')
       : null;
 
   NextStep when(DateTime? at) =>
@@ -52,10 +53,11 @@ class NextStepPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final presets = {
-      'بعد ساعتين': () => DateTime.now().add(const Duration(hours: 2)),
-      'بكرة': () => inDays(1),
-      'بعد 3 أيام': () => inDays(3),
-      'بعد أسبوع': () => inDays(7),
+      tr('بعد ساعتين', 'In 2 hours'): () =>
+          DateTime.now().add(const Duration(hours: 2)),
+      tr('بكرة', 'Tomorrow'): () => inDays(1),
+      tr('بعد 3 أيام', 'In 3 days'): () => inDays(3),
+      tr('بعد أسبوع', 'In a week'): () => inDays(7),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,7 +88,7 @@ class NextStepPicker extends StatelessWidget {
               ),
             ActionChip(
               avatar: const Icon(Icons.event, size: 18),
-              label: const Text('اختار معاد'),
+              label: Text(tr('اختار معاد', 'Choose a time')),
               onPressed: () async {
                 final at = await pickDateTime(context, value.at);
                 if (at != null) onChanged(value.when(at));
@@ -106,13 +108,17 @@ class NextStepPicker extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${value.templateIds == null ? 'هفكرك' : 'هتتبعت لوحدها'} '
-                  '${formatWhen(at)}',
+                  tr(
+                    '${value.templateIds == null ? 'هفكرك' : 'هتتبعت لوحدها'} '
+                        '${formatWhen(at)}',
+                    '${value.templateIds == null ? "We'll remind you" : 'It will be sent automatically'} '
+                        '${formatWhen(at)}',
+                  ),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
               IconButton(
-                tooltip: 'شيل المعاد',
+                tooltip: tr('شيل المعاد', 'Remove the time'),
                 icon: const Icon(Icons.close),
                 onPressed: () => onChanged(value.when(null)),
               ),
@@ -138,8 +144,15 @@ class _Automatic extends StatelessWidget {
       children: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('ابعتها لوحدك في الميعاد'),
-          subtitle: const Text('رسالة جاهزة تتبعت على الواتساب من غيري'),
+          title: Text(
+            tr('ابعتها لوحدك في الميعاد', 'Send it automatically at that time'),
+          ),
+          subtitle: Text(
+            tr(
+              'رسالة جاهزة تتبعت على الواتساب من غيري',
+              'Send a WhatsApp template without me',
+            ),
+          ),
           value: chosen != null,
           onChanged: (on) => onChanged(value.sending(on ? const [] : null)),
         ),
@@ -162,7 +175,7 @@ class _Automatic extends StatelessWidget {
                 ),
               ActionChip(
                 avatar: const Icon(Icons.add, size: 18),
-                label: const Text('الرسايل الجاهزة'),
+                label: Text(tr('الرسايل الجاهزة', 'Templates')),
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(

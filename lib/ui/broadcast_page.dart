@@ -4,6 +4,7 @@ import '../app.dart';
 import '../broadcaster.dart';
 import '../channels.dart';
 import '../models.dart';
+import '../words.dart';
 import 'by_hand_page.dart';
 import 'common.dart';
 import 'templates.dart';
@@ -73,20 +74,43 @@ class _BroadcastPageState extends State<BroadcastPage> {
     if (choice != null) _body.text = choice.template.body!;
   }
 
+  /// The places for the name and the code are always kept in their Arabic form,
+  /// the only one that older copies on other devices fill in.
+  String get _message => _body.text
+      .trim()
+      .replaceAll('{name}', nameSlot)
+      .replaceAll('{code}', codeSlot);
+
   Future<void> _start(List<Contact> to) async {
-    final body = _body.text.trim();
-    if (to.isEmpty) return toast(context, 'اختار تبعت لمين');
-    if (to.length > _most) {
-      return toast(context, 'أقصى عدد في المرة $_most. اختار أقل');
+    final body = _message;
+    if (to.isEmpty) {
+      return toast(context, tr('اختار تبعت لمين', 'Choose who to send it to'));
     }
-    if (body.isEmpty) return toast(context, 'اكتب الرسالة');
+    if (to.length > _most) {
+      return toast(
+        context,
+        tr(
+          'أقصى عدد في المرة $_most. اختار أقل',
+          'You can send to $_most at a time. Choose fewer',
+        ),
+      );
+    }
+    if (body.isEmpty) {
+      return toast(context, tr('اكتب الرسالة', 'Write the message'));
+    }
     if (!await confirm(
       context,
-      'هتتبعت لـ ${to.length} عميل، أولهم هتوصله كده:\n\n'
-          '${fillIn(body, to.first, '12345')}\n\n'
-          '${to.any((c) => _broadcaster.channelOf(c) == Channel.whatsapp) ? 'واتساب بتمنع الإرسال الجماعي من الأرقام العادية، والفاصل '
-                    'بيقلل خطر قفل الرقم بس مش بيمنعه.' : 'اللي يفوت على آخر رسالة منه يوم قبل ما ييجي دوره مش هتتبعتله.'}',
-      'ابدأ',
+      tr(
+        'هتتبعت لـ ${to.length} عميل، أولهم هتوصله كده:\n\n'
+            '${fillIn(body, to.first, '12345')}\n\n'
+            '${to.any((c) => _broadcaster.channelOf(c) == Channel.whatsapp) ? 'واتساب بتمنع الإرسال الجماعي من الأرقام العادية، والفاصل '
+                      'بيقلل خطر قفل الرقم بس مش بيمنعه.' : 'اللي يفوت على آخر رسالة منه يوم قبل ما ييجي دوره مش هتتبعتله.'}',
+        'This will be sent to ${many(to.length, 'customer')}. The '
+            'first one will get:\n\n'
+            '${fillIn(body, to.first, '12345')}\n\n'
+            '${to.any((c) => _broadcaster.channelOf(c) == Channel.whatsapp) ? "WhatsApp doesn't allow bulk sending from regular numbers. The gap between messages lowers the risk of your number being blocked, but doesn't remove it." : "Anyone whose last message is over a day old when their turn comes won't get it."}',
+      ),
+      tr('ابدأ', 'Start'),
     )) {
       return;
     }
@@ -109,8 +133,11 @@ class _BroadcastPageState extends State<BroadcastPage> {
     if (waiting > 0 &&
         !await confirm(
           context,
-          'تلغي الباقي؟ $waiting عميل مش هتوصلهم الرسالة.',
-          'الغي الباقي',
+          tr(
+            'تلغي الباقي؟ $waiting عميل مش هتوصلهم الرسالة.',
+            "Cancel the rest? ${many(waiting, 'customer')} won't get the message.",
+          ),
+          tr('الغي الباقي', 'Cancel the rest'),
         )) {
       return;
     }
@@ -121,7 +148,7 @@ class _BroadcastPageState extends State<BroadcastPage> {
   Widget build(BuildContext context) {
     Scope.watch(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('رسالة جماعية')),
+      appBar: AppBar(title: Text(tr('رسالة جماعية', 'Broadcast'))),
       body: ListenableBuilder(
         listenable: Listenable.merge([_broadcaster, Scope.hubOf(context)]),
         builder: (context, _) => switch (_broadcaster.current) {
@@ -131,10 +158,10 @@ class _BroadcastPageState extends State<BroadcastPage> {
             child: _failed
                 ? EmptyState(
                     Icons.cloud_off,
-                    'مفيش اتصال',
+                    tr('مفيش اتصال', 'No connection'),
                     action: FilledButton(
                       onPressed: _load,
-                      child: const Text('جرب تاني'),
+                      child: Text(tr('جرب تاني', 'Try again')),
                     ),
                   )
                 : const CircularProgressIndicator(),
@@ -166,13 +193,18 @@ class _BroadcastPageState extends State<BroadcastPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const SectionTitle('تبعت لمين؟'),
+        SectionTitle(tr('تبعت لمين؟', 'Who should get it?')),
         if (channels.length > 1) ...[
           Wrap(
             spacing: 8,
             children: [
               ChoiceChip(
-                label: Text('الكل ${everybody.length}'),
+                label: Text(
+                  tr(
+                    'الكل ${everybody.length}',
+                    'Everyone ${everybody.length}',
+                  ),
+                ),
                 selected: channel == null,
                 onSelected: (_) => setState(() => _channel = null),
               ),
@@ -208,16 +240,29 @@ class _BroadcastPageState extends State<BroadcastPage> {
                 ),
           ],
         ),
-        const Text(
-          'العدد هنا للي ليهم شات معاك بس. اللي قال "وقف" مش بيظهر. '
-          'وماسنجر وانستجرام للي كلمك في آخر يوم بس، عشان فيسبوك مانعة غير كده.',
+        Text(
+          tr(
+            'العدد هنا للي ليهم شات معاك بس. اللي قال "وقف" مش بيظهر. '
+                'وماسنجر وانستجرام للي كلمك في آخر يوم بس، عشان فيسبوك مانعة غير كده.',
+            "This only counts people who have a chat with you. Anyone who "
+                "asked you to stop isn't shown. On Messenger and Instagram "
+                "it's only people who wrote to you in the last day, because "
+                "Facebook doesn't allow more.",
+          ),
           style: TextStyle(fontSize: 12),
         ),
         if (listed.isNotEmpty)
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
-            title: Text('هتتبعت لـ ${to.length}'),
-            subtitle: const Text('افتح القايمة وشيل اللي مش عايزه'),
+            title: Text(
+              tr('هتتبعت لـ ${to.length}', 'Sending to ${to.length}'),
+            ),
+            subtitle: Text(
+              tr(
+                'افتح القايمة وشيل اللي مش عايزه',
+                "Open the list and remove anyone you don't want",
+              ),
+            ),
             children: [
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -227,14 +272,18 @@ class _BroadcastPageState extends State<BroadcastPage> {
                         ? _left.removeAll(listed.map((c) => c.id))
                         : _left.addAll(listed.map((c) => c.id)),
                   ),
-                  child: Text(to.isEmpty ? 'علّم الكل' : 'شيل الكل'),
+                  child: Text(
+                    to.isEmpty
+                        ? tr('علّم الكل', 'Select all')
+                        : tr('شيل الكل', 'Clear all'),
+                  ),
                 ),
               ),
               for (final c in listed)
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
-                  title: Text(c.name),
+                  title: Text(c.shownName),
                   subtitle: Text(
                     '${c.status.label} · '
                     '${_broadcaster.channelOf(c).type.label}',
@@ -246,13 +295,16 @@ class _BroadcastPageState extends State<BroadcastPage> {
                 ),
             ],
           ),
-        const SectionTitle('الرسالة'),
+        SectionTitle(tr('الرسالة', 'Message')),
         TextField(
           controller: _body,
           minLines: 5,
           maxLines: 12,
-          decoration: const InputDecoration(
-            hintText: 'أهلاً {الاسم}، كود الخصم بتاعك {الكود}',
+          decoration: InputDecoration(
+            hintText: tr(
+              'أهلاً {الاسم}، كود الخصم بتاعك {الكود}',
+              'Hi {name}, your discount code is {code}',
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -260,42 +312,62 @@ class _BroadcastPageState extends State<BroadcastPage> {
           spacing: 8,
           children: [
             ActionChip(
-              label: const Text('+ الاسم'),
-              onPressed: () => _insert(nameSlot),
+              label: Text(tr('+ الاسم', '+ Name')),
+              onPressed: () => _insert(tr(nameSlot, '{name}')),
             ),
             ActionChip(
-              label: const Text('+ الكود'),
-              onPressed: () => _insert(codeSlot),
+              label: Text(tr('+ الكود', '+ Code')),
+              onPressed: () => _insert(tr(codeSlot, '{code}')),
             ),
             ActionChip(
               avatar: const Icon(Icons.bolt, size: 18),
-              label: const Text('رسالة جاهزة'),
+              label: Text(tr('رسالة جاهزة', 'Template')),
               onPressed: _template,
             ),
           ],
         ),
-        const Text(
-          'كل عميل بياخد كود مختلف بيتسجل في المتابعة بتاعته. '
-          'وبيتضاف في الآخر: "$wayOut"',
+        Text(
+          tr(
+            'كل عميل بياخد كود مختلف بيتسجل في المتابعة بتاعته. '
+                'وبيتضاف في الآخر: "$wayOut"',
+            'Each customer gets a different code, saved in their history. '
+                'This is added at the end: "$wayOut"',
+          ),
           style: TextStyle(fontSize: 12),
         ),
-        const SectionTitle('التوقيت'),
+        SectionTitle(tr('التوقيت', 'Timing')),
         DropdownButtonFormField<int>(
           initialValue: _every,
-          decoration: const InputDecoration(labelText: 'رسالة كل'),
-          items: const [
-            DropdownMenuItem(value: 30, child: Text('30 ثانية')),
-            DropdownMenuItem(value: 60, child: Text('دقيقة')),
-            DropdownMenuItem(value: 120, child: Text('دقيقتين')),
-            DropdownMenuItem(value: 300, child: Text('5 دقايق')),
-            DropdownMenuItem(value: 600, child: Text('10 دقايق')),
+          decoration: InputDecoration(
+            labelText: tr('رسالة كل', 'One message every'),
+          ),
+          items: [
+            DropdownMenuItem(
+              value: 30,
+              child: Text(tr('30 ثانية', '30 seconds')),
+            ),
+            DropdownMenuItem(value: 60, child: Text(tr('دقيقة', '1 minute'))),
+            DropdownMenuItem(
+              value: 120,
+              child: Text(tr('دقيقتين', '2 minutes')),
+            ),
+            DropdownMenuItem(
+              value: 300,
+              child: Text(tr('5 دقايق', '5 minutes')),
+            ),
+            DropdownMenuItem(
+              value: 600,
+              child: Text(tr('10 دقايق', '10 minutes')),
+            ),
           ],
           onChanged: (v) => _every = v!,
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<int>(
           initialValue: _daily,
-          decoration: const InputDecoration(labelText: 'أقصى عدد في اليوم'),
+          decoration: InputDecoration(
+            labelText: tr('أقصى عدد في اليوم', 'Most per day'),
+          ),
           items: [
             for (final n in const [20, 50, 100, 200])
               DropdownMenuItem(value: n, child: Text('$n')),
@@ -306,20 +378,36 @@ class _BroadcastPageState extends State<BroadcastPage> {
         FilledButton.icon(
           onPressed: _busy ? null : () => _start(to),
           icon: const Icon(Icons.send),
-          label: Text(_busy ? 'ثواني' : 'راجع وابدأ (${to.length})'),
+          label: Text(
+            _busy
+                ? tr('ثواني', 'One moment')
+                : tr(
+                    'راجع وابدأ (${to.length})',
+                    'Review and start (${to.length})',
+                  ),
+          ),
         ),
         if (others.isNotEmpty) ...[
-          const SectionTitle('اللي مش بتوصلهم لوحدها'),
+          SectionTitle(
+            tr('اللي مش بتوصلهم لوحدها', "People it can't reach automatically"),
+          ),
           Text(
-            '${others.length} عميل على تيك توك، أو على ماسنجر وانستجرام وفات '
-            'على كلامهم يوم. نفتحهملك واحد واحد والرسالة منسوخة، وإنت تبعتها.',
+            tr(
+              '${others.length} عميل على تيك توك، أو على ماسنجر وانستجرام وفات '
+                  'على كلامهم يوم. نفتحهملك واحد واحد والرسالة منسوخة، وإنت تبعتها.',
+              '${many(others.length, 'customer')} on TikTok, or on Messenger '
+                  'and Instagram with no message in the last day. We open them '
+                  'one by one with the message copied, and you send it.',
+            ),
             style: const TextStyle(fontSize: 12),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () {
-              final body = _body.text.trim();
-              if (body.isEmpty) return toast(context, 'اكتب الرسالة');
+              final body = _message;
+              if (body.isEmpty) {
+                return toast(context, tr('اكتب الرسالة', 'Write the message'));
+              }
               Navigator.push(
                 context,
                 MaterialPageRoute<void>(
@@ -336,7 +424,7 @@ class _BroadcastPageState extends State<BroadcastPage> {
               );
             },
             icon: const Icon(Icons.touch_app_outlined),
-            label: const Text('ابعتلهم بإيدي'),
+            label: Text(tr('ابعتلهم بإيدي', 'Send by hand')),
           ),
         ],
       ],
@@ -360,14 +448,26 @@ class _BroadcastPageState extends State<BroadcastPage> {
         const SizedBox(height: 8),
         Text(
           running
-              ? 'شغالة. سيب البرنامج مفتوح قدامك لحد ما تخلص.'
+              ? tr(
+                  'شغالة. سيب البرنامج مفتوح قدامك لحد ما تخلص.',
+                  "Sending. Keep the app open in front of you until it's done.",
+                )
               : _broadcaster.note ??
-                    (finished ? 'خلصت.' : 'واقفة. دوس كمّل عشان تبعت الباقي.'),
+                    (finished
+                        ? tr('خلصت.', 'Done.')
+                        : tr(
+                            'واقفة. دوس كمّل عشان تبعت الباقي.',
+                            'Paused. Press Continue to send the rest.',
+                          )),
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         if (b.count(TargetState.failed) > 0)
-          const Text(
-            '"مش مؤكدة" يعني ممكن تكون وصلت. بص على الشات قبل ما تبعت تاني.',
+          Text(
+            tr(
+              '"مش مؤكدة" يعني ممكن تكون وصلت. بص على الشات قبل ما تبعت تاني.',
+              '"Not sure" means it may have arrived. Check the chat before '
+                  'you send it again.',
+            ),
             style: TextStyle(fontSize: 12),
           ),
         const SizedBox(height: 12),
@@ -375,19 +475,28 @@ class _BroadcastPageState extends State<BroadcastPage> {
           FilledButton.icon(
             onPressed: running ? _broadcaster.pause : _broadcaster.start,
             icon: Icon(running ? Icons.pause : Icons.play_arrow),
-            label: Text(running ? 'وقّف مؤقتاً' : 'كمّل'),
+            label: Text(
+              running ? tr('وقّف مؤقتاً', 'Pause') : tr('كمّل', 'Continue'),
+            ),
           ),
         TextButton(
           onPressed: () => _end(b),
-          child: Text(finished ? 'رسالة جديدة' : 'الغي الباقي'),
+          child: Text(
+            finished
+                ? tr('رسالة جديدة', 'New message')
+                : tr('الغي الباقي', 'Cancel the rest'),
+          ),
         ),
         const Divider(),
         for (final t in b.targets)
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            title: Text(crm.contact(t.contactId)?.name ?? 'عميل اتمسح'),
-            subtitle: Text('كود ${t.code}'),
+            title: Text(
+              crm.contact(t.contactId)?.shownName ??
+                  tr('عميل اتمسح', 'Deleted customer'),
+            ),
+            subtitle: Text(tr('كود ${t.code}', 'Code ${t.code}')),
             trailing: Text(t.state.label),
           ),
       ],

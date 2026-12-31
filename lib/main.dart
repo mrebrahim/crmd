@@ -21,6 +21,7 @@ import 'reply_watch.dart';
 import 'store.dart';
 import 'ui/login.dart';
 import 'wa_hub.dart';
+import 'words.dart';
 
 /// When the program was opened, for finding out why it did not. Nothing of the
 /// user or a customer is ever in it.
@@ -48,12 +49,15 @@ Future<File?> _note(String what, [File? to]) async {
   }
 }
 
-Future<void> main() async {
+Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadLanguage(args);
   // Windows itself does not play what WhatsApp records. Phones do.
   useDesktopPlayer();
   final from = await _note('start');
-  await initializeDateFormatting('ar');
+  for (final l in Lang.values) {
+    await initializeDateFormatting(l.name);
+  }
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   final crm = Crm(SupabaseApi(), Reminders());
   final hub = WhatsAppHub(crm);

@@ -5,6 +5,7 @@ import '../channels.dart';
 import '../models.dart';
 import '../platform/device.dart';
 import '../text_utils.dart';
+import '../words.dart';
 import 'common.dart';
 import 'result_sheet.dart';
 import 'templates.dart';
@@ -80,7 +81,10 @@ class _MessageSheetState extends State<MessageSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'رسالة لـ ${widget.contact.name}',
+          tr(
+            'رسالة لـ ${widget.contact.shownName}',
+            'Message to ${widget.contact.shownName}',
+          ),
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 12),
@@ -88,7 +92,9 @@ class _MessageSheetState extends State<MessageSheet> {
           controller: _text,
           minLines: 3,
           maxLines: 8,
-          decoration: const InputDecoration(hintText: 'اكتب الرسالة'),
+          decoration: InputDecoration(
+            hintText: tr('اكتب الرسالة', 'Write the message'),
+          ),
         ),
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -103,7 +109,7 @@ class _MessageSheetState extends State<MessageSheet> {
               }
             },
             icon: const Icon(Icons.bolt),
-            label: const Text('رسالة جاهزة'),
+            label: Text(tr('رسالة جاهزة', 'Template')),
           ),
         ),
         Wrap(
@@ -123,7 +129,7 @@ class _MessageSheetState extends State<MessageSheet> {
         ),
         // A computer has one WhatsApp at most.
         if (channel == Channel.whatsapp && !onDesktop) ...[
-          const SectionTitle('تتبعت من'),
+          SectionTitle(tr('تتبعت من', 'Send from')),
           Wrap(
             spacing: 8,
             children: [
@@ -138,18 +144,36 @@ class _MessageSheetState extends State<MessageSheet> {
         ],
         const SizedBox(height: 12),
         Text(switch (channel) {
-          null => 'ضيف رقم أو حساب للعميل الأول عشان تقدر تبعتله',
-          Channel.whatsapp => 'هيفتح الشات والرسالة مكتوبة. دوس إرسال.',
-          Channel.tiktok =>
+          null => tr(
+            'ضيف رقم أو حساب للعميل الأول عشان تقدر تبعتله',
+            'Add a number or profile for this customer first so you can '
+                'message them',
+          ),
+          Channel.whatsapp => tr(
+            'هيفتح الشات والرسالة مكتوبة. دوس إرسال.',
+            'The chat will open with the message written. Press send.',
+          ),
+          Channel.tiktok => tr(
             'الرسالة هتتنسخ ويفتح بروفايل العميل. دوس رسالة، والصق، وابعت.',
-          _ => 'الرسالة هتتنسخ ويفتح الشات. الصق وابعت.',
+            "The message will be copied and the customer's profile will "
+                "open. Press Message, paste it and send.",
+          ),
+          _ => tr(
+            'الرسالة هتتنسخ ويفتح الشات. الصق وابعت.',
+            'The message will be copied and the chat will open. Paste it and send.',
+          ),
         }, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: channel == null || _busy ? null : _send,
           icon: const Icon(Icons.open_in_new),
           label: Text(
-            channel == null ? 'افتح الشات' : 'افتح ${channel.type.label}',
+            channel == null
+                ? tr('افتح الشات', 'Open chat')
+                : tr(
+                    'افتح ${channel.type.label}',
+                    'Open ${channel.type.label}',
+                  ),
           ),
         ),
       ],

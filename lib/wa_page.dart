@@ -9,6 +9,7 @@ import 'chats.dart';
 import 'platform/page_host.dart';
 import 'wa_hub.dart';
 import 'whatsapp_page.dart';
+import 'words.dart';
 
 /// Starts the WhatsApp page of [s] and connects the two. [onMade] is called when
 /// there is a page to put somewhere, before it loads anything.
@@ -95,7 +96,13 @@ Future<WebViewController> _createPage(WaSession s, PageHost host) async {
       onUrlChange: (_) => inject(),
       onWebResourceError: (e) {
         if (e.isForMainFrame ?? false) {
-          s.setStatus(LinkStatus.failed, 'مفيش اتصال. اتأكد من النت وجرب تاني');
+          s.setStatus(
+            LinkStatus.failed,
+            tr(
+              'مفيش اتصال. اتأكد من النت وجرب تاني',
+              'No connection. Check your internet and try again',
+            ),
+          );
         }
       },
       onNavigationRequest: (request) {

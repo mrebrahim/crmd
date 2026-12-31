@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../platform/device.dart';
 import '../reply_watch.dart';
+import '../words.dart';
 
 /// Offers, once, to keep listening for replies while the app is closed.
 class WatchOffer extends StatelessWidget {
@@ -30,20 +31,30 @@ class WatchOffer extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'اعرف أول ما العميل يرد',
+                  Text(
+                    tr(
+                      'اعرف أول ما العميل يرد',
+                      'Know as soon as a customer replies',
+                    ),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                   ),
-                  const Text('يجيلك إشعار حتى والتطبيق مقفول.'),
+                  Text(
+                    tr(
+                      'يجيلك إشعار حتى والتطبيق مقفول.',
+                      'Get a notification even when the app is closed.',
+                    ),
+                  ),
                   Wrap(
                     children: [
                       TextButton(
                         onPressed: () => watch.turn(true),
-                        child: const Text('شغّل الإشعارات'),
+                        child: Text(
+                          tr('شغّل الإشعارات', 'Turn on notifications'),
+                        ),
                       ),
                       TextButton(
                         onPressed: watch.notNow,
-                        child: const Text('مش دلوقتي'),
+                        child: Text(tr('مش دلوقتي', 'Not now')),
                       ),
                     ],
                   ),
@@ -71,10 +82,14 @@ class WatchSettings extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SwitchListTile(
-              title: const Text('شغّال في الخلفية'),
-              subtitle: const Text(
-                'بينبهك بالردود ويحمّل الجديد في الشاتات حتى والتطبيق مقفول. '
-                'بياخد شوية من البطارية',
+              title: Text(tr('شغّال في الخلفية', 'Running in the background')),
+              subtitle: Text(
+                tr(
+                  'بينبهك بالردود ويحمّل الجديد في الشاتات حتى والتطبيق مقفول. '
+                      'بياخد شوية من البطارية',
+                  'Tells you about replies and loads new messages even when the '
+                      'app is closed. Uses a little battery',
+                ),
               ),
               value: watch.on,
               onChanged: watch.turn,
@@ -85,7 +100,12 @@ class WatchSettings extends StatelessWidget {
                 spacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text('لما يرد عميل متقيّم:'),
+                  Text(
+                    tr(
+                      'لما يرد عميل متقيّم:',
+                      'When a customer with one of these statuses replies:',
+                    ),
+                  ),
                   for (final s in ReplyWatch.choices)
                     FilterChip(
                       label: Text(s.label),

@@ -5,23 +5,56 @@ import 'package:mime/mime.dart';
 
 import 'api.dart';
 import 'chats.dart';
+import 'words.dart';
 
 /// What went wrong with the assistant, in words that say what to do about it.
 String assistantProblem(String code) => switch (code) {
-  'plan' => 'الـ AI متاح مع Unlimited',
-  'limit' => 'خلصت حد الـ AI بتاع الشهر ده. هيرجع أول الشهر الجاي',
-  'down' => 'الـ AI واقف مؤقتاً. جرب بعد شوية',
-  'nokey' => 'الـ AI لسه مش مربوط. حط المفتاح',
-  'key' => 'مفتاح الـ AI غلط أو اتوقف. اعمل مفتاح جديد والصقه',
-  'money' =>
+  'plan' => tr('الـ AI متاح مع Unlimited', 'AI comes with Unlimited'),
+  'limit' => tr(
+    'خلصت حد الـ AI بتاع الشهر ده. هيرجع أول الشهر الجاي',
+    "You've used up this month's AI limit. It resets on the 1st",
+  ),
+  'down' => tr(
+    'الـ AI واقف مؤقتاً. جرب بعد شوية',
+    'AI is paused for now. Try again in a while',
+  ),
+  'nokey' => tr(
+    'الـ AI لسه مش مربوط. حط المفتاح',
+    "AI isn't connected yet. Add the key",
+  ),
+  'key' => tr(
+    'مفتاح الـ AI غلط أو اتوقف. اعمل مفتاح جديد والصقه',
+    'The AI key is wrong or was turned off. Create a new one and paste it',
+  ),
+  'money' => tr(
     'رصيد ChatGPT API خلص أو لسه متشحنش. اشحنه من platform.openai.com. '
         'اشتراك ChatGPT Plus مش بيشغله',
-  'busy' => 'الـ AI عليه ضغط دلوقتي. استنى دقيقة وجرب تاني',
-  'again' => 'الـ AI مش بيرد دلوقتي. جرب تاني',
-  'empty' => 'الـ AI مقدرش يكتب رد. جرب تاني',
-  'file' => 'مقدرتش أقرا الملف ده',
-  'big' => 'المعلومات أكبر من اللازم. قسّم الملف أو امسح اللي مش محتاجه',
-  _ => 'حصلت مشكلة في الـ AI. جرب تاني',
+    "Your ChatGPT API balance is empty. Top it up at "
+        "platform.openai.com. A ChatGPT Plus subscription doesn't "
+        "cover it",
+  ),
+  'busy' => tr(
+    'الـ AI عليه ضغط دلوقتي. استنى دقيقة وجرب تاني',
+    'AI is busy right now. Wait a minute and try again',
+  ),
+  'again' => tr(
+    'الـ AI مش بيرد دلوقتي. جرب تاني',
+    "AI isn't responding. Try again",
+  ),
+  'empty' => tr(
+    'الـ AI مقدرش يكتب رد. جرب تاني',
+    "AI couldn't write a reply. Try again",
+  ),
+  'file' => tr('مقدرتش أقرا الملف ده', "Couldn't read this file"),
+  'big' => tr(
+    'المعلومات أكبر من اللازم. قسّم الملف أو امسح اللي مش محتاجه',
+    "That's too much information. Split the file or delete what "
+        "you don't need",
+  ),
+  _ => tr(
+    'حصلت مشكلة في الـ AI. جرب تاني',
+    'Something went wrong with AI. Try again',
+  ),
 };
 
 /// What the sales coach makes of a chat. Whatever it had nothing to say on is
@@ -106,7 +139,9 @@ class Assistant extends ChangeNotifier {
     final voice = isVoice(m);
     if (bytes.length > (voice ? _maxVoice : _maxFile)) {
       throw ChatFailure(
-        voice ? 'الفويس طويل زيادة عن اللازم' : 'الملف أكبر من 10 ميجا',
+        voice
+            ? tr('الفويس طويل زيادة عن اللازم', 'This voice note is too long')
+            : tr('الملف أكبر من 10 ميجا', 'The file is over 10 MB'),
       );
     }
     final mime = voice ? null : lookupMimeType('', headerBytes: bytes);
@@ -201,7 +236,7 @@ class Assistant extends ChangeNotifier {
         'fromMe': m.fromMe,
         'at': m.time.toString().substring(0, 16),
         'text': [
-          if (m.kind != MessageKind.chat) '(${m.kind.label})',
+          if (m.kind != MessageKind.chat) '(${m.kind.ar})',
           ?m.text,
           ?_heard[m.id],
           if (m.link case final page?) '(اللينك: $page)',
@@ -290,7 +325,12 @@ class Assistant extends ChangeNotifier {
       for (var i = 0; i < chats.length && round == _round; i += _atOnce) {
         final read = <List<Row>>[];
         for (final (j, link) in chats.skip(i).take(_atOnce).indexed) {
-          step('بقرا شات ${i + j + 1} من ${chats.length}');
+          step(
+            tr(
+              'بقرا شات ${i + j + 1} من ${chats.length}',
+              'Reading chat ${i + j + 1} of ${chats.length}',
+            ),
+          );
           try {
             await link.session.open(link.chatId);
           } catch (e) {
@@ -311,11 +351,16 @@ class Assistant extends ChangeNotifier {
           if (lines.any((l) => l['fromMe'] == false)) read.add(lines);
         }
         if (read.isEmpty || round != _round) continue;
-        step('بطلع الأسئلة من الشاتات');
+        step(tr('بطلع الأسئلة من الشاتات', 'Finding questions in your chats'));
         await ask({'action': 'collect', 'chats': read});
       }
       if (round == _round) {
-        step('بفكر في أسئلة تانية ممكن تتسأل');
+        step(
+          tr(
+            'بفكر في أسئلة تانية ممكن تتسأل',
+            'Thinking of other questions customers may ask',
+          ),
+        );
         await ask({'action': 'imagine'});
       }
     } finally {

@@ -1,12 +1,17 @@
+import 'words.dart';
+
 /// The two ways to pay for Unlimited.
 enum Plan {
-  month('شهري', 29, 'في الشهر'),
-  year('سنوي', 300, 'في السنة');
+  month(Words('شهري', 'Monthly'), 29, Words('في الشهر', 'a month')),
+  year(Words('سنوي', 'Yearly'), 300, Words('في السنة', 'a year'));
 
-  const Plan(this.label, this.usd, this.per);
-  final String label;
+  const Plan(this._label, this.usd, this._per);
+  final Words _label;
   final int usd;
-  final String per;
+  final Words _per;
+
+  String get label => _label.now;
+  String get per => _per.now;
 
   /// What a year costs when paid by the month.
   static int get yearByMonth => month.usd * 12;

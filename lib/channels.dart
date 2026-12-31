@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'models.dart';
+import 'words.dart';
 
 /// The ways to write to a customer. None of these apps lets another app press
 /// "send", so each one opens on the customer's chat with the text ready.
@@ -52,7 +53,9 @@ class LaunchFailure implements Exception {
 class Launcher {
   Future<void> open(Uri uri) async {
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      throw const LaunchFailure('مفيش برنامج يفتح ده هنا');
+      throw LaunchFailure(
+        tr('مفيش برنامج يفتح ده هنا', "There's no app here that can open this"),
+      );
     }
   }
 
@@ -66,7 +69,9 @@ class Launcher {
     final ok = await _native.invokeMethod<bool>('call', {
       'number': '+${c.phone}',
     });
-    if (ok != true) throw const LaunchFailure('مقدرتش أفتح الاتصال');
+    if (ok != true) {
+      throw LaunchFailure(tr('مقدرتش أفتح الاتصال', "Couldn't start the call"));
+    }
   }
 
   Future<void> message(
@@ -91,7 +96,12 @@ class Launcher {
             : 'com.whatsapp',
       );
       if (await intent.canResolveActivity() != true) {
-        throw LaunchFailure('${app.label} مش متسطب على الموبايل');
+        throw LaunchFailure(
+          tr(
+            '${app.label} مش متسطب على الموبايل',
+            "${app.label} isn't installed on this phone",
+          ),
+        );
       }
       return intent.launch();
     }

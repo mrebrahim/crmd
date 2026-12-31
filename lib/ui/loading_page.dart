@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../chats.dart';
 import '../wa_hub.dart';
+import '../words.dart';
 
 /// Getting all chats once, as WhatsApp Web does, so that each opens at once
 /// from then on. It can be skipped, knowing what that means.
@@ -52,19 +53,24 @@ class _LoadingPageState extends State<LoadingPage> {
       context: context,
       useRootNavigator: false,
       builder: (context) => AlertDialog(
-        title: const Text('تتخطى التحميل؟'),
-        content: const Text(
-          'الشاتات مش هتكون محمّلة كلها. ممكن تفتح شات وتلاقيه فاضي أو يستنى '
-          'شوية. الباقي هيكمّل تحميل وإنت شغال.',
+        title: Text(tr('تتخطى التحميل؟', 'Skip loading?')),
+        content: Text(
+          tr(
+            'الشاتات مش هتكون محمّلة كلها. ممكن تفتح شات وتلاقيه فاضي أو يستنى '
+                'شوية. الباقي هيكمّل تحميل وإنت شغال.',
+            'Not all chats will be loaded. You may open one and find it '
+                'empty, or wait a little. The rest will keep loading while you '
+                'work.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('تخطي'),
+            child: Text(tr('تخطي', 'Skip')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('كمّل تحميل'),
+            child: Text(tr('كمّل تحميل', 'Keep loading')),
           ),
         ],
       ),
@@ -98,10 +104,17 @@ class _LoadingPageState extends State<LoadingPage> {
                 child: Image.asset('assets/brand/mark.png'),
               ),
               const SizedBox(height: 24),
-              Text('بنجهّز شاتاتك', style: text.headlineSmall),
+              Text(
+                tr('بنجهّز شاتاتك', 'Getting your chats ready'),
+                style: text.headlineSmall,
+              ),
               const SizedBox(height: 8),
-              const Text(
-                'بنبدأ بعملاءك وأحدث الشاتات، والباقي هينزل وإنت شغال.',
+              Text(
+                tr(
+                  'بنبدأ بعملاءك وأحدث الشاتات، والباقي هينزل وإنت شغال.',
+                  'Your customers and latest chats come first. The rest load '
+                      'while you work.',
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
@@ -119,16 +132,22 @@ class _LoadingPageState extends State<LoadingPage> {
               const SizedBox(height: 12),
               Text(
                 percent != null
-                    ? 'موبايلك بينقل الرسايل: $percent%'
+                    ? tr(
+                        'موبايلك بينقل الرسايل: $percent%',
+                        'Your phone is sending messages: $percent%',
+                      )
                     : opening || total == 0
-                    ? 'الواتساب بيفتح'
-                    : '$done من $total شات',
+                    ? tr('الواتساب بيفتح', 'WhatsApp is opening')
+                    : tr('$done من $total شات', '$done of $total chats'),
               ),
               if (percent != null)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 8),
                   child: Text(
-                    'أول ربط بس. خلّي النت شغال، ومتقفلش التطبيق.',
+                    tr(
+                      'أول ربط بس. خلّي النت شغال، ومتقفلش التطبيق.',
+                      "This is only for the first link. Stay online and don't close the app.",
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -138,8 +157,11 @@ class _LoadingPageState extends State<LoadingPage> {
                 builder: (context, _) {
                   final watch = Scope.repliesOf(context);
                   return watch.on
-                      ? const Text(
-                          'تقدر تخرج من التطبيق، والتحميل هيكمّل في الخلفية',
+                      ? Text(
+                          tr(
+                            'تقدر تخرج من التطبيق، والتحميل هيكمّل في الخلفية',
+                            'You can leave the app and it will keep loading in the background',
+                          ),
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 12),
                         )
@@ -147,18 +169,26 @@ class _LoadingPageState extends State<LoadingPage> {
                           children: [
                             FilledButton.tonal(
                               onPressed: () => watch.turn(true),
-                              child: const Text('كمّل في الخلفية'),
+                              child: Text(
+                                tr(
+                                  'كمّل في الخلفية',
+                                  'Continue in the background',
+                                ),
+                              ),
                             ),
                             const SizedBox(height: 8),
-                            const Text(
-                              'أو سيب التطبيق مفتوح لحد ما يخلص',
+                            Text(
+                              tr(
+                                'أو سيب التطبيق مفتوح لحد ما يخلص',
+                                "Or keep the app open until it's done",
+                              ),
                               style: TextStyle(fontSize: 12),
                             ),
                           ],
                         );
                 },
               ),
-              TextButton(onPressed: _skip, child: const Text('تخطي')),
+              TextButton(onPressed: _skip, child: Text(tr('تخطي', 'Skip'))),
             ],
           ),
         ),
@@ -194,18 +224,29 @@ class LoadingBar extends StatelessWidget {
                 Expanded(
                   child: Text(
                     lacking
-                        ? 'شاتات كتير رسايلها ناقصة'
+                        ? tr(
+                            'شاتات كتير رسايلها ناقصة',
+                            'Many chats are missing messages',
+                          )
                         : percent != null
-                        ? 'موبايلك بينقل الرسايل: $percent%'
+                        ? tr(
+                            'موبايلك بينقل الرسايل: $percent%',
+                            'Your phone is sending messages: $percent%',
+                          )
                         : total == 0
-                        ? 'الواتساب بيفتح'
-                        : 'بيحمّل باقي الشاتات: $done من $total',
+                        ? tr('الواتساب بيفتح', 'WhatsApp is opening')
+                        : tr(
+                            'بيحمّل باقي الشاتات: $done من $total',
+                            'Loading the other chats: $done of $total',
+                          ),
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
                 TextButton(
                   onPressed: () => hub.skip(false),
-                  child: Text(lacking ? 'الحل' : 'اعرض'),
+                  child: Text(
+                    lacking ? tr('الحل', 'Fix it') : tr('اعرض', 'Show'),
+                  ),
                 ),
               ],
             ),
@@ -261,29 +302,40 @@ class _LackingPageState extends State<LackingPage> {
                 const Icon(Icons.sync_problem, size: 56),
                 const SizedBox(height: 16),
                 Text(
-                  '${s.missing} شات من غير رسايل',
+                  tr(
+                    '${s.missing} شات من غير رسايل',
+                    '${many(s.missing, 'chat')} without messages',
+                  ),
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'الواتساب نقل أسماء الشاتات، بس نقل الرسايل ماكملش. الحل '
-                  'غالباً إنك تربط من جديد وتسيب التطبيق مفتوح لحد ما النقل '
-                  'يخلص.',
+                Text(
+                  tr(
+                    'الواتساب نقل أسماء الشاتات، بس نقل الرسايل ماكملش. الحل '
+                        'غالباً إنك تربط من جديد وتسيب التطبيق مفتوح لحد ما النقل '
+                        'يخلص.',
+                    "WhatsApp sent the chat names, but didn't finish sending the "
+                        "messages. Linking again and keeping the app open until it's "
+                        "done usually fixes this.",
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'عملاءك وتقييماتهم ومتابعاتهم مش هيتمسحوا.',
+                Text(
+                  tr(
+                    'عملاءك وتقييماتهم ومتابعاتهم مش هيتمسحوا.',
+                    "Your customers, their statuses and follow-ups won't be deleted.",
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: _relink,
-                  child: const Text('اربط من جديد'),
+                  child: Text(tr('اربط من جديد', 'Link again')),
                 ),
                 TextButton(
                   onPressed: s.accept,
-                  child: const Text('ادخل التطبيق كده'),
+                  child: Text(tr('ادخل التطبيق كده', 'Continue anyway')),
                 ),
                 Text(
                   s.report,

@@ -7,6 +7,7 @@ import '../broadcaster.dart';
 import '../channels.dart';
 import '../models.dart';
 import '../reply_watch.dart' show WatchMemory;
+import '../words.dart';
 import 'common.dart';
 
 /// Where a message to many cannot go out by itself, but the app can be opened
@@ -119,15 +120,15 @@ class _ByHandPageState extends State<ByHandPage> {
     ];
     final c = left.firstOrNull;
     return Scaffold(
-      appBar: AppBar(title: const Text('ابعت بإيدك')),
+      appBar: AppBar(title: Text(tr('ابعت بإيدك', 'Send by hand'))),
       body: done == null
           ? const Center(child: CircularProgressIndicator())
           : c == null
-          ? const EmptyState(Icons.done_all, 'خلصت كل الناس')
+          ? EmptyState(Icons.done_all, tr('خلصت كل الناس', "That's everyone"))
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text('فاضل ${left.length}'),
+                Text(tr('فاضل ${left.length}', '${left.length} left')),
                 const SizedBox(height: 12),
                 Card(
                   child: ListTile(
@@ -135,29 +136,37 @@ class _ByHandPageState extends State<ByHandPage> {
                       byHand(c)!.type.icon,
                       color: byHand(c)!.color,
                     ),
-                    title: Text(c.name),
+                    title: Text(c.shownName),
                     subtitle: Text(byHand(c)!.type.label),
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'هننسخ الرسالة ونفتحلك صفحة العميل. الصقها هناك وابعتها.',
+                Text(
+                  tr(
+                    'هننسخ الرسالة ونفتحلك صفحة العميل. الصقها هناك وابعتها.',
+                    "We copy the message and open the customer's page. Paste it "
+                        "there and send it.",
+                  ),
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _busy ? null : () => _open(c),
                   icon: const Icon(Icons.open_in_new),
-                  label: Text(_opened ? 'افتحها تاني' : 'انسخ وافتح'),
+                  label: Text(
+                    _opened
+                        ? tr('افتحها تاني', 'Open it again')
+                        : tr('انسخ وافتح', 'Copy and open'),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 if (_opened)
                   OutlinedButton(
                     onPressed: () => _next(c, sent: true),
-                    child: const Text('بعتها، اللي بعده'),
+                    child: Text(tr('بعتها، اللي بعده', 'Sent, next one')),
                   ),
                 TextButton(
                   onPressed: () => _next(c, sent: false),
-                  child: const Text('تخطّى العميل ده'),
+                  child: Text(tr('تخطّى العميل ده', 'Skip this customer')),
                 ),
               ],
             ),

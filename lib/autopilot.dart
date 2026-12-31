@@ -228,7 +228,7 @@ class Autopilot {
     } on FileElsewhere catch (e) {
       // The files are on the phone, which sends it itself.
       if (onDesktop) return;
-      return crm.autoFailed(f, e.message);
+      return crm.autoFailed(f, e.saved);
     }
     while (f.dueAt.isAfter(DateTime.now())) {
       final wait = f.dueAt.difference(DateTime.now());

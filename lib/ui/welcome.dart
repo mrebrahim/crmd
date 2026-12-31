@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../words.dart';
 import 'brand.dart';
 import 'common.dart';
 import 'tour.dart';
@@ -21,44 +22,60 @@ class WelcomePage extends StatelessWidget {
           children: [
             const BrandMark(),
             Text(
-              'زبونك بيرتب عملاء الواتساب بتوعك',
+              tr(
+                'زبونك بيرتب عملاء الواتساب بتوعك',
+                'Zabonak organizes your WhatsApp customers',
+              ),
               style: Theme.of(context).textTheme.headlineSmall
                   ?.copyWith(fontWeight: FontWeight.w700, color: Colors.white),
             ),
-            const Text(
-              'بدل ما العميل يضيع وسط الشاتات، تعرف مين مهتم، ومين لازم '
-              'تكلمه، وإمتى.',
+            Text(
+              tr(
+                'بدل ما العميل يضيع وسط الشاتات، تعرف مين مهتم، ومين لازم '
+                    'تكلمه، وإمتى.',
+                "Instead of losing customers in your chats, know who's "
+                    "interested, who to talk to, and when.",
+              ),
             ),
           ],
         ),
       ),
       const FilmCard(),
-      const _Point(
+      _Point(
         Icons.people_outline,
-        'كل اللي بيكلمك بيتسجل عميل لوحده',
-        'باسمه ورقمه والشات بتاعه.',
+        tr(
+          'كل اللي بيكلمك بيتسجل عميل لوحده',
+          'Everyone who messages you becomes a customer',
+        ),
+        tr('باسمه ورقمه والشات بتاعه.', 'With their name, number and chat.'),
       ),
-      const _Point(
+      _Point(
         Icons.flag_outlined,
-        'تصنفه بضغطة',
-        'مهتم، بيتفاوض، اشترى، أو مش عميل.',
+        tr('تصنفه بضغطة', 'Set their status in one tap'),
+        tr(
+          'مهتم، بيتفاوض، اشترى، أو مش عميل.',
+          'Interested, negotiating, bought, or not a customer.',
+        ),
       ),
-      const _Point(
+      _Point(
         Icons.event_available_outlined,
-        'تحدد هتكلمه إمتى',
-        'وكل يوم تلاقي قايمة باللي عليك.',
+        tr('تحدد هتكلمه إمتى', 'Choose when to talk to them'),
+        tr(
+          'وكل يوم تلاقي قايمة باللي عليك.',
+          'And find your list ready every day.',
+        ),
       ),
       FilledButton(
         onPressed: () async {
           await openTour(context);
           onDone();
         },
-        child: const Text('وريني البرنامج'),
+        child: Text(tr('وريني البرنامج', 'Show me around')),
       ),
       Center(
         child: TextButton(
           onPressed: onDone,
-          child: const Text('عارفه، ادخل على طول'),
+          child: Text(tr('عارفه، ادخل على طول', 'I know it, take me in')),
         ),
       ),
     ]),
@@ -72,7 +89,7 @@ class FilmCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: 'اتفرج على الفيديو، دقيقة واحدة',
+    label: tr('اتفرج على الفيديو، دقيقة واحدة', 'Watch the video, one minute'),
     excludeSemantics: true,
     child: Material(
       clipBehavior: Clip.antiAlias,
@@ -83,7 +100,7 @@ class FilmCard extends StatelessWidget {
         height: 220,
         child: InkWell(
           onTap: () => openFilm(context),
-          child: const ColoredBox(
+          child: ColoredBox(
             color: Color(0x660B1B4D),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -91,7 +108,7 @@ class FilmCard extends StatelessWidget {
               children: [
                 Icon(Icons.play_circle, size: 64, color: Colors.white),
                 Text(
-                  'اتفرج على الفيديو (دقيقة)',
+                  tr('اتفرج على الفيديو (دقيقة)', 'Watch the video (1 minute)'),
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -114,54 +131,80 @@ class BeforeLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Middle([
     Text(
-      'قبل ما تربط الواتساب',
+      tr('قبل ما تربط الواتساب', 'Before you link WhatsApp'),
       style: Theme.of(context).textTheme.headlineMedium,
     ),
-    const Text(
-      'زبونك محتاج يفتح الواتساب بتاعك هنا عشان يجيب عملاءك، زي واتساب ويب '
-      'بالظبط.',
+    Text(
+      tr(
+        'زبونك محتاج يفتح الواتساب بتاعك هنا عشان يجيب عملاءك، زي واتساب ويب '
+            'بالظبط.',
+        'Zabonak needs to open your WhatsApp here to bring in your '
+            'customers, just like WhatsApp Web.',
+      ),
     ),
-    const _Point(
+    _Point(
       Icons.lock_outline,
-      'شاتاتك على جهازك إنت بس',
-      'مش بنرفعها عندنا، ومحدش مننا بيشوفها.',
+      tr('شاتاتك على جهازك إنت بس', 'Your chats stay on your device'),
+      tr(
+        'مش بنرفعها عندنا، ومحدش مننا بيشوفها.',
+        "We don't upload them, and none of us can see them.",
+      ),
     ),
-    const _Point(
+    _Point(
       Icons.cloud_outlined,
-      'اللي بيتحفظ في حسابك',
-      'اسم العميل ورقمه، وتصنيفك وملاحظاتك ومواعيدك. عشان تلاقيهم على '
-          'الموبايل كمان.',
+      tr('اللي بيتحفظ في حسابك', "What's saved in your account"),
+      tr(
+        'اسم العميل ورقمه، وتصنيفك وملاحظاتك ومواعيدك. عشان تلاقيهم على '
+            'الموبايل كمان.',
+        "The customer's name and number, and your statuses, notes and "
+            "follow-ups, so you find them on your phone too.",
+      ),
     ),
-    const _Point(
+    _Point(
       Icons.auto_awesome_outlined,
-      'المساعد الذكي',
-      'بيقرا الشات لما تطلب منه بس: يقترح رد، أو يراجع، أو يدورلك على '
-          'عملاء.',
+      tr('المساعد الذكي', 'AI assistant'),
+      tr(
+        'بيقرا الشات لما تطلب منه بس: يقترح رد، أو يراجع، أو يدورلك على '
+            'عملاء.',
+        'It reads a chat only when you ask: to suggest a reply, review '
+            'it, or find customers for you.',
+      ),
     ),
-    const _Point(
+    _Point(
       Icons.send_outlined,
-      'مفيش رسالة بتتبعت من غيرك',
-      'إنت اللي بتبعت، أو بتحدد رسالة تتبعت في معادها.',
+      tr('مفيش رسالة بتتبعت من غيرك', 'No message goes out without you'),
+      tr(
+        'إنت اللي بتبعت، أو بتحدد رسالة تتبعت في معادها.',
+        'You send it, or you choose a message to go out at a set time.',
+      ),
     ),
-    const _Point(
+    _Point(
       Icons.link_off,
-      'تفكه في أي وقت',
-      'من موبايلك: الواتساب، وبعدها "الأجهزة المرتبطة".',
+      tr('تفكه في أي وقت', 'Unlink any time'),
+      tr(
+        'من موبايلك: الواتساب، وبعدها "الأجهزة المرتبطة".',
+        'On your phone: WhatsApp, then "Linked devices".',
+      ),
     ),
-    FilledButton(onPressed: onLink, child: const Text('تمام، اربط الواتساب')),
+    FilledButton(
+      onPressed: onLink,
+      child: Text(tr('تمام، اربط الواتساب', 'OK, link WhatsApp')),
+    ),
     Wrap(
       alignment: WrapAlignment.center,
       children: [
         TextButton(
           onPressed: () => openTour(context),
-          child: const Text('شوف البرنامج بيعمل إيه الأول'),
+          child: Text(
+            tr('شوف البرنامج بيعمل إيه الأول', 'See what the app does first'),
+          ),
         ),
         TextButton(
           onPressed: () => attempt(
             context,
             () => Scope.launcherOf(context).open(Brand.privacy),
           ),
-          child: const Text('سياسة الخصوصية'),
+          child: Text(tr('سياسة الخصوصية', 'Privacy policy')),
         ),
       ],
     ),

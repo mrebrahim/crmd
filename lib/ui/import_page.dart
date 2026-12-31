@@ -11,6 +11,7 @@ import '../leads.dart';
 import '../models.dart';
 import '../platform/device.dart';
 import '../text_utils.dart';
+import '../words.dart';
 import 'assistant_page.dart';
 import 'common.dart';
 
@@ -96,13 +97,15 @@ class _ImportPageState extends State<ImportPage> {
 
   Future<void> _take(Future<List<Picked>> Function() pick) async {
     final crm = Scope.read(context);
-    setState(() => _busy = 'بفتح الملف');
+    setState(() => _busy = tr('بفتح الملف', 'Opening the file'));
     try {
       final files = await pick();
       for (final (i, f) in files.indexed) {
         if (!mounted) return;
         if (f.bytes.length > 8 * 1024 * 1024) {
-          throw const ChatFailure('أقصى حجم للملف 8 ميجا');
+          throw ChatFailure(
+            tr('أقصى حجم للملف 8 ميجا', 'Files can be up to 8 MB'),
+          );
         }
         final mime =
             lookupMimeType(f.name, headerBytes: f.bytes.take(32).toList()) ??
@@ -122,13 +125,22 @@ class _ImportPageState extends State<ImportPage> {
         if (!aiIncluded(context)) return;
         setState(
           () => _busy = files.length == 1
-              ? 'الـ AI بيقرا الأرقام'
-              : 'الـ AI بيقرا صورة ${i + 1} من ${files.length}',
+              ? tr('الـ AI بيقرا الأرقام', 'AI is reading the numbers')
+              : tr(
+                  'الـ AI بيقرا صورة ${i + 1} من ${files.length}',
+                  'AI is reading picture ${i + 1} of ${files.length}',
+                ),
         );
         final found = await crm.findLeads(mime, f.bytes);
         if (!mounted) return;
         if (found.isEmpty) {
-          toast(context, 'ملقتش أرقام. جرب صورة أوضح وأقرب');
+          toast(
+            context,
+            tr(
+              'ملقتش أرقام. جرب صورة أوضح وأقرب',
+              'No numbers found. Try a clearer, closer picture',
+            ),
+          );
           continue;
         }
         _mark(found);
@@ -175,7 +187,7 @@ class _ImportPageState extends State<ImportPage> {
           children: [
             TextField(
               controller: name,
-              decoration: const InputDecoration(labelText: 'الاسم'),
+              decoration: InputDecoration(labelText: tr('الاسم', 'Name')),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -184,10 +196,13 @@ class _ImportPageState extends State<ImportPage> {
               textDirection: TextDirection.ltr,
               onChanged: (_) => redraw(() {}),
               decoration: InputDecoration(
-                labelText: 'الرقم',
-                helperText: 'المكتوب في الأصل: \u2066${lead.written}\u2069',
+                labelText: tr('الرقم', 'Number'),
+                helperText: tr(
+                  'المكتوب في الأصل: \u2066${lead.written}\u2069',
+                  'Written as: \u2066${lead.written}\u2069',
+                ),
                 errorText: normalizePhone(phone.text) == null
-                    ? 'الرقم مش مظبوط'
+                    ? tr('الرقم مش مظبوط', "This number isn't right")
                     : null,
               ),
             ),
@@ -196,7 +211,7 @@ class _ImportPageState extends State<ImportPage> {
               onPressed: normalizePhone(phone.text) == null
                   ? null
                   : () => Navigator.pop(context, true),
-              child: const Text('تمام'),
+              child: Text(tr('تمام', 'Done')),
             ),
           ],
         ),
@@ -216,7 +231,7 @@ class _ImportPageState extends State<ImportPage> {
   Future<void> _save(List<Lead> leads) async {
     final crm = Scope.read(context);
     final navigator = Navigator.of(context);
-    setState(() => _busy = 'بحفظ العملاء');
+    setState(() => _busy = tr('بحفظ العملاء', 'Saving customers'));
     var count = 0;
     final ok = await attempt(
       context,
@@ -229,7 +244,7 @@ class _ImportPageState extends State<ImportPage> {
     if (!mounted) return;
     setState(() => _busy = null);
     if (!ok) return;
-    toast(context, 'اتضافوا كـ Lead: $count');
+    toast(context, tr('اتضافوا كـ Lead: $count', 'Added as Leads: $count'));
     navigator.pop();
   }
 
@@ -238,7 +253,7 @@ class _ImportPageState extends State<ImportPage> {
     useRootNavigator: false,
     builder: (context) => Dialog.fullscreen(
       child: Scaffold(
-        appBar: AppBar(title: const Text('الصورة')),
+        appBar: AppBar(title: Text(tr('الصورة', 'Picture'))),
         body: InteractiveViewer(
           maxScale: 8,
           child: Center(child: Image.memory(picture)),
@@ -256,12 +271,15 @@ class _ImportPageState extends State<ImportPage> {
     final blocked = [
       for (final l in _leads)
         l.phone == null
-            ? 'مفيش رقم سليم. دوس عدّله'
+            ? tr('مفيش رقم سليم. دوس عدّله', 'No valid number. Tap to fix it')
             : known.containsKey(l.phone)
-            ? 'متسجل قبل كده: ${known[l.phone]!.name}'
+            ? tr(
+                'متسجل قبل كده: ${known[l.phone]!.shownName}',
+                'Already saved: ${known[l.phone]!.shownName}',
+              )
             : seen.add(l.phone!)
             ? null
-            : 'متكرر في القايمة',
+            : tr('متكرر في القايمة', 'Repeated in this list'),
     ];
     final ready = [
       for (final (i, l) in _leads.indexed)
@@ -272,7 +290,11 @@ class _ImportPageState extends State<ImportPage> {
         if (l.phone == null || blocked[i] == null && (l.odd || l.unclear)) l,
     ].length;
     return Scaffold(
-      appBar: AppBar(title: const Text('عملاء من صورة أو ملف')),
+      appBar: AppBar(
+        title: Text(
+          tr('عملاء من صورة أو ملف', 'Customers from a picture or file'),
+        ),
+      ),
       body: _busy != null
           ? Center(
               child: Column(
@@ -296,7 +318,12 @@ class _ImportPageState extends State<ImportPage> {
               minimum: const EdgeInsets.all(16),
               child: FilledButton(
                 onPressed: ready.isEmpty ? null : () => _save(ready),
-                child: Text('ضيف كـ Lead (${ready.length})'),
+                child: Text(
+                  tr(
+                    'ضيف كـ Lead (${ready.length})',
+                    'Add as Leads (${ready.length})',
+                  ),
+                ),
               ),
             ),
     );
@@ -309,24 +336,36 @@ class _ImportPageState extends State<ImportPage> {
         if (!onDesktop)
           (
             Icons.photo_camera_outlined,
-            'صوّر دلوقتي',
-            'ورقة مكتوبة بالإيد، كشف مطبوع، أو كارت',
+            tr('صوّر دلوقتي', 'Take a picture'),
+            tr(
+              'ورقة مكتوبة بالإيد، كشف مطبوع، أو كارت',
+              'A handwritten page, a printed list or a card',
+            ),
             widget.picker.camera,
             true,
           ),
         (
           Icons.photo_library_outlined,
-          'صور من $deviceName',
-          'سكرين شوت أو صور متصورة، لحد 10 مرة واحدة',
+          tr('صور من $deviceName', 'Pictures from this $deviceName'),
+          tr(
+            'سكرين شوت أو صور متصورة، لحد 10 مرة واحدة',
+            'Screenshots or photos, up to 10 at a time',
+          ),
           widget.picker.gallery,
           true,
         ),
         (
           Icons.table_chart_outlined,
-          'ملف Excel أو CSV',
+          tr('ملف Excel أو CSV', 'Excel or CSV file'),
           ai
-              ? 'بيتقرا على $deviceName من غير AI. وينفع PDF كمان'
-              : 'بيتقرا على $deviceName من غير AI',
+              ? tr(
+                  'بيتقرا على $deviceName من غير AI. وينفع PDF كمان',
+                  'Read on this $deviceName without AI. PDF works too',
+                )
+              : tr(
+                  'بيتقرا على $deviceName من غير AI',
+                  'Read on this $deviceName without AI',
+                ),
           widget.picker.file,
           false,
         ),
@@ -345,9 +384,13 @@ class _ImportPageState extends State<ImportPage> {
           ),
         ),
       const SizedBox(height: 12),
-      const Text(
-        'الصور والـ PDF بيقراهم الـ AI. '
-        'هتراجع الأسماء والأرقام قبل ما يتضافوا.',
+      Text(
+        tr(
+          'الصور والـ PDF بيقراهم الـ AI. '
+              'هتراجع الأسماء والأرقام قبل ما يتضافوا.',
+          "AI reads pictures and PDFs. You'll check the names and "
+              "numbers before they're added.",
+        ),
         textAlign: TextAlign.center,
       ),
     ],
@@ -375,7 +418,7 @@ class _ImportPageState extends State<ImportPage> {
                         width: 88,
                         fit: BoxFit.cover,
                         cacheWidth: 264,
-                        semanticLabel: 'كبّر الصورة',
+                        semanticLabel: tr('كبّر الصورة', 'Enlarge picture'),
                         errorBuilder: (_, _, _) => const Icon(Icons.image),
                       ),
                     ),
@@ -391,14 +434,14 @@ class _ImportPageState extends State<ImportPage> {
                 child: OutlinedButton.icon(
                   onPressed: () => _take(widget.picker.camera),
                   icon: const Icon(Icons.photo_camera_outlined),
-                  label: const Text('صوّر كمان'),
+                  label: Text(tr('صوّر كمان', 'Take another')),
                 ),
               ),
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => _take(widget.picker.gallery),
                   icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('صور تانية'),
+                  label: Text(tr('صور تانية', 'Other pictures')),
                 ),
               ),
             ],
@@ -409,9 +452,9 @@ class _ImportPageState extends State<ImportPage> {
             children: [
               Expanded(
                 child: _choice<int?>(
-                  'عمود الاسم',
+                  tr('عمود الاسم', 'Name column'),
                   _columns!.name,
-                  {null: 'مفيش', ..._columns!.titles.asMap()},
+                  {null: tr('مفيش', 'None'), ..._columns!.titles.asMap()},
                   (c) => setState(() {
                     _columns!.name = c;
                     _fill();
@@ -420,7 +463,7 @@ class _ImportPageState extends State<ImportPage> {
               ),
               Expanded(
                 child: _choice<int?>(
-                  'عمود الرقم',
+                  tr('عمود الرقم', 'Number column'),
                   _columns!.phone,
                   _columns!.titles.asMap(),
                   (c) => setState(() {
@@ -436,23 +479,31 @@ class _ImportPageState extends State<ImportPage> {
           children: [
             if (accounts.isNotEmpty)
               Expanded(
-                child: _choice<String?>('الأكونت', _accountId, {
-                  null: 'من غير',
+                child: _choice<String?>(tr('الأكونت', 'Account'), _accountId, {
+                  null: tr('من غير', 'None'),
                   for (final a in accounts) a.id: a.name,
                 }, (v) => setState(() => _accountId = v)),
               ),
             Expanded(
-              child: _choice<String?>('جم منين', _source, {
-                null: 'مش محدد',
-                for (final s in sources) s: s,
-              }, (v) => setState(() => _source = v)),
+              child: _choice<String?>(
+                tr('جم منين', 'Where they came from'),
+                _source,
+                {
+                  null: tr('مش محدد', 'Not set'),
+                  for (final s in sources) s: shown(s),
+                },
+                (v) => setState(() => _source = v),
+              ),
             ),
           ],
         ),
         Text(
           check == 0
-              ? 'دوس على أي حد عشان تعدّله.'
-              : 'فيه $check محتاجين مراجعة. دوس على كل واحد وظبط رقمه.',
+              ? tr('دوس على أي حد عشان تعدّله.', 'Tap anyone to edit them.')
+              : tr(
+                  'فيه $check محتاجين مراجعة. دوس على كل واحد وظبط رقمه.',
+                  '$check to check. Tap each one and fix the number.',
+                ),
         ),
       ],
     ),
@@ -481,9 +532,9 @@ class _ImportPageState extends State<ImportPage> {
   Widget _row(Lead lead, String? blocked) {
     final colors = Theme.of(context).colorScheme;
     final doubt = lead.unclear
-        ? 'مش واضح. قارنه بالصورة'
+        ? tr('مش واضح. قارنه بالصورة', 'Not clear. Compare it with the picture')
         : lead.odd
-        ? 'عدد الأرقام مش مظبوط'
+        ? tr('عدد الأرقام مش مظبوط', 'Wrong number of digits')
         : null;
     final phone = lead.phone == null ? lead.written : localPhone(lead.phone!);
     return ListTile(
@@ -494,7 +545,7 @@ class _ImportPageState extends State<ImportPage> {
             ? null
             : (on) => setState(() => lead.picked = on!),
       ),
-      title: Text(lead.name.isEmpty ? 'من غير اسم' : lead.name),
+      title: Text(lead.name.isEmpty ? tr('من غير اسم', 'No name') : lead.name),
       subtitle: Text.rich(
         TextSpan(
           text: '\u2066$phone\u2069',

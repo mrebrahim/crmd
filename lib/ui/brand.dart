@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../words.dart';
+
 /// Cobalt for the app itself; coral only for what is worth money.
 abstract final class Brand {
-  static const name = 'زبونك';
+  static String get name => tr('زبونك', 'Zabonak');
   static const cobalt = Color(0xFF2447D8);
   static const night = Color(0xFF131E5C);
   static const coral = Color(0xFFFF6A3D);

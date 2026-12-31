@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../models.dart';
 import '../text_utils.dart';
+import '../words.dart';
 import 'common.dart';
 import 'import_page.dart';
 
@@ -41,6 +42,8 @@ class _ContactFormState extends State<ContactForm> {
       f: TextEditingController(
         text: f == 'phone' && widget.contact?.phone != null
             ? '+${widget.contact!.phone}'
+            : f == 'name' && widget.contact != null
+            ? widget.contact!.shownName
             : widget.contact?.text(f) ?? widget.initial[f],
       ),
   };
@@ -69,7 +72,7 @@ class _ContactFormState extends State<ContactForm> {
     if (normalizePhone(text) case final phone?) {
       _fields['phone']!.text = '+$phone';
     } else {
-      toast(context, 'مفيش رقم منسوخ');
+      toast(context, tr('مفيش رقم منسوخ', "There's no number to paste"));
     }
   }
 
@@ -85,8 +88,11 @@ class _ContactFormState extends State<ContactForm> {
       if (existing != null && existing.id != widget.contact?.id) {
         final open = await confirm(
           context,
-          'الرقم ده متسجل باسم ${existing.name}. تفتحه؟',
-          'افتحه',
+          tr(
+            'الرقم ده متسجل باسم ${existing.shownName}. تفتحه؟',
+            'This number is already saved as ${existing.shownName}. Open it?',
+          ),
+          tr('افتحه', 'Open'),
         );
         if (open && mounted) {
           Navigator.pop(context);
@@ -102,6 +108,9 @@ class _ContactFormState extends State<ContactForm> {
     final ok = await attempt(context, () async {
       saved = await crm.saveContact(widget.contact?.id, {
         for (final f in _textFields) f: _value(f),
+        // A stand-in that nobody touched stays what it is.
+        if (widget.contact case final c? when _value('name') == c.shownName)
+          'name': c.name,
         'phone': phone,
         'deal_value': _value('deal_value') == null
             ? null
@@ -144,26 +153,36 @@ class _ContactFormState extends State<ContactForm> {
       ),
       validator: (v) {
         final text = (v ?? '').trim();
-        if (field == 'name') return text.isEmpty ? 'اكتب الاسم' : null;
+        if (field == 'name') {
+          return text.isEmpty ? tr('اكتب الاسم', 'Enter a name') : null;
+        }
         return text.isEmpty ? null : check?.call(text);
       },
     ),
   );
 
-  String? _checkHandle(String v) =>
-      profileHandle(v) == null ? 'اكتب اليوزر أو لينك البروفايل' : null;
+  String? _checkHandle(String v) => profileHandle(v) == null
+      ? tr(
+          'اكتب اليوزر أو لينك البروفايل',
+          'Enter the username or profile link',
+        )
+      : null;
 
   @override
   Widget build(BuildContext context) {
     final accounts = Scope.watch(context).accounts;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.contact == null ? 'عميل جديد' : 'تعديل'),
+        title: Text(
+          widget.contact == null
+              ? tr('عميل جديد', 'New customer')
+              : tr('تعديل', 'Edit'),
+        ),
         actions: [
           if (widget.contact == null && widget.initial.isEmpty)
             TextButton.icon(
               icon: const Icon(Icons.document_scanner_outlined),
-              label: const Text('صورة أو ملف'),
+              label: Text(tr('صورة أو ملف', 'Picture or file')),
               onPressed: () {
                 Navigator.pop(context);
                 openImport(context);
@@ -178,24 +197,28 @@ class _ContactFormState extends State<ContactForm> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _field('name', 'الاسم'),
+              _field('name', tr('الاسم', 'Name')),
               _field(
                 'phone',
-                'رقم الموبايل / الواتساب',
+                tr('رقم الموبايل / الواتساب', 'Mobile / WhatsApp number'),
                 keyboard: TextInputType.phone,
                 ltr: true,
-                helper: 'لو مش مصري اكتبه بكود الدولة، زي \u2066+966\u2069',
+                helper: tr(
+                  'لو مش مصري اكتبه بكود الدولة، زي \u2066+966\u2069',
+                  'Outside Egypt, include the country code, like \u2066+966\u2069',
+                ),
                 suffix: IconButton(
-                  tooltip: 'الصق الرقم',
+                  tooltip: tr('الصق الرقم', 'Paste number'),
                   icon: const Icon(Icons.content_paste),
                   onPressed: _pastePhone,
                 ),
-                check: (v) =>
-                    normalizePhone(v) == null ? 'الرقم مش مظبوط' : null,
+                check: (v) => normalizePhone(v) == null
+                    ? tr('الرقم مش مظبوط', "This number isn't right")
+                    : null,
               ),
-              _field('job', 'شغال في إيه'),
+              _field('job', tr('شغال في إيه', 'What they do')),
               if (accounts.isNotEmpty) ...[
-                const SectionTitle('الأكونت'),
+                SectionTitle(tr('الأكونت', 'Account')),
                 Wrap(
                   spacing: 8,
                   children: [
@@ -209,51 +232,78 @@ class _ContactFormState extends State<ContactForm> {
                   ],
                 ),
               ],
-              const SectionTitle('جه منين'),
+              SectionTitle(tr('جه منين', 'Where they came from')),
               Wrap(
                 spacing: 8,
                 children: [
                   for (final s in sources)
                     ChoiceChip(
-                      label: Text(s),
+                      label: Text(shown(s)),
                       selected: _source == s,
                       onSelected: (on) =>
                           setState(() => _source = on ? s : null),
                     ),
                 ],
               ),
-              const SectionTitle('حساباته (اليوزر أو لينك البروفايل)'),
-              _field('messenger', 'ماسنجر', ltr: true, check: _checkHandle),
-              _field('instagram', 'انستجرام', ltr: true, check: _checkHandle),
-              _field('tiktok', 'تيك توك', ltr: true, check: _checkHandle),
-              const SectionTitle('بيانات زيادة (اختياري)'),
-              _field('company', 'الشركة'),
+              SectionTitle(
+                tr(
+                  'حساباته (اليوزر أو لينك البروفايل)',
+                  'Their profiles (username or profile link)',
+                ),
+              ),
+              _field(
+                'messenger',
+                tr('ماسنجر', 'Messenger'),
+                ltr: true,
+                check: _checkHandle,
+              ),
+              _field(
+                'instagram',
+                tr('انستجرام', 'Instagram'),
+                ltr: true,
+                check: _checkHandle,
+              ),
+              _field(
+                'tiktok',
+                tr('تيك توك', 'TikTok'),
+                ltr: true,
+                check: _checkHandle,
+              ),
+              SectionTitle(
+                tr('بيانات زيادة (اختياري)', 'More details (optional)'),
+              ),
+              _field('company', tr('الشركة', 'Company')),
               _field(
                 'email',
-                'الإيميل',
+                tr('الإيميل', 'Email'),
                 keyboard: TextInputType.emailAddress,
                 ltr: true,
               ),
               _field(
                 'website',
-                'الموقع',
+                tr('الموقع', 'Website'),
                 keyboard: TextInputType.url,
                 ltr: true,
               ),
-              _field('city', 'المدينة'),
-              _field('address', 'العنوان'),
+              _field('city', tr('المدينة', 'City')),
+              _field('address', tr('العنوان', 'Address')),
               _field(
                 'deal_value',
-                'قيمة الصفقة',
+                tr('قيمة الصفقة', 'Deal value'),
                 keyboard: TextInputType.number,
-                check: (v) =>
-                    num.tryParse(latinDigits(v)) == null ? 'اكتب رقم' : null,
+                check: (v) => num.tryParse(latinDigits(v)) == null
+                    ? tr('اكتب رقم', 'Enter a number')
+                    : null,
               ),
-              _field('about', 'أي حاجة تانية عنه', maxLines: 5),
+              _field(
+                'about',
+                tr('أي حاجة تانية عنه', 'Anything else about them'),
+                maxLines: 5,
+              ),
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: _saving ? null : _save,
-                child: const Text('حفظ'),
+                child: Text(tr('حفظ', 'Save')),
               ),
             ],
           ),

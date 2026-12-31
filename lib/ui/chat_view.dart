@@ -20,6 +20,7 @@ import '../recorder.dart';
 import '../store.dart';
 import '../text_utils.dart';
 import '../wa_hub.dart';
+import '../words.dart';
 import 'assistant_page.dart';
 import 'coach_sheet.dart';
 import 'common.dart';
@@ -246,13 +247,24 @@ class _ChatViewState extends State<ChatView> {
     try {
       if (!await _recorder.start(opus: session is WaSession)) {
         if (mounted) {
-          toast(context, 'اسمح للتطبيق يستخدم المايك من إعدادات $deviceName');
+          toast(
+            context,
+            tr(
+              'اسمح للتطبيق يستخدم المايك من إعدادات $deviceName',
+              'Allow the app to use the microphone in your $deviceName settings',
+            ),
+          );
         }
         return;
       }
     } catch (e) {
       debugPrint('$e');
-      if (mounted) toast(context, 'مقدرتش أشغل المايك');
+      if (mounted) {
+        toast(
+          context,
+          tr('مقدرتش أشغل المايك', "Couldn't start the microphone"),
+        );
+      }
       return;
     }
     if (!mounted) return;
@@ -286,7 +298,15 @@ class _ChatViewState extends State<ChatView> {
       voice = await _recorder.stop();
     } catch (e) {
       debugPrint('$e');
-      if (mounted) toast(context, 'التسجيل متحفظش. جرب تاني');
+      if (mounted) {
+        toast(
+          context,
+          tr(
+            'التسجيل متحفظش. جرب تاني',
+            "The recording wasn't saved. Try again",
+          ),
+        );
+      }
       return;
     }
     if (voice == null || !mounted) return;
@@ -328,7 +348,14 @@ class _ChatViewState extends State<ChatView> {
       }
       _text.text = s.reply;
       if (!s.sure) {
-        toast(context, 'مش لاقي الإجابة في معلوماتك. راجع الرد قبل ما تبعته');
+        toast(
+          context,
+          tr(
+            'مش لاقي الإجابة في معلوماتك. راجع الرد قبل ما تبعته',
+            "The answer isn't in your information. Check the reply before "
+                "you send it",
+          ),
+        );
       }
     } catch (e) {
       if (mounted) assistantFailed(context, e);
@@ -363,7 +390,9 @@ class _ChatViewState extends State<ChatView> {
       await _offer(files);
     } catch (e) {
       debugPrint('$e');
-      if (mounted) toast(context, 'مقدرتش أفتح الملف');
+      if (mounted) {
+        toast(context, tr('مقدرتش أفتح الملف', "Couldn't open the file"));
+      }
     }
   }
 
@@ -377,7 +406,9 @@ class _ChatViewState extends State<ChatView> {
       await _offer(files);
     } catch (e) {
       debugPrint('$e');
-      if (mounted) toast(context, 'مقدرتش أفتح الملف');
+      if (mounted) {
+        toast(context, tr('مقدرتش أفتح الملف', "Couldn't open the file"));
+      }
     }
   }
 
@@ -400,7 +431,13 @@ class _ChatViewState extends State<ChatView> {
       if (await Clipboard.hasStrings()) return;
       final picture = await Pasteboard.image;
       if (picture == null || picture.isEmpty) return;
-      await _offer([(name: 'صورة.png', mime: 'image/png', bytes: picture)]);
+      await _offer([
+        (
+          name: tr('صورة.png', 'Picture.png'),
+          mime: 'image/png',
+          bytes: picture,
+        ),
+      ]);
     } catch (e) {
       debugPrint('Paste: $e');
     }
@@ -413,8 +450,11 @@ class _ChatViewState extends State<ChatView> {
     final names = files.map((f) => f.name).join('\n');
     if (!await confirm(
       context,
-      'تبعت لـ ${widget.contact.name}؟\n$names',
-      'ابعت',
+      tr(
+        'تبعت لـ ${widget.contact.shownName}؟\n$names',
+        'Send to ${widget.contact.shownName}?\n$names',
+      ),
+      tr('ابعت', 'Send'),
     )) {
       return;
     }
@@ -478,8 +518,15 @@ class _ChatViewState extends State<ChatView> {
           LinkStatus.needsLink || LinkStatus.failed => () => toast(
             context,
             session.status == LinkStatus.failed
-                ? session.error ?? 'مفيش اتصال. دوس "جرب تاني"'
-                : 'الواتساب مش مربوط. دوس "اربط" الأول',
+                ? session.error ??
+                      tr(
+                        'مفيش اتصال. دوس "جرب تاني"',
+                        'No connection. Press "Try again"',
+                      )
+                : tr(
+                    'الواتساب مش مربوط. دوس "اربط" الأول',
+                    'WhatsApp isn\'t linked. Press "Link" first',
+                  ),
           ),
           _ => action,
         };
@@ -526,13 +573,23 @@ class _ChatViewState extends State<ChatView> {
         toast(
           context,
           ok
-              ? 'اتبعتت، بس متسجلتش في المتابعة'
+              ? tr(
+                  'اتبعتت، بس متسجلتش في المتابعة',
+                  'Sent, but not saved in the history',
+                )
               : e is ChatFailure
               ? e.message
               : e is WaFailure && !RegExp('^(send|add):').hasMatch(e.message)
-              ? 'الرسالة متبعتتش. جرب تاني (${e.message})'
-              : 'مش متأكد إن الرسالة اتبعتت. بص على الشات الأول'
-                    '${e is WaFailure ? ' (${e.message})' : ''}',
+              ? tr(
+                  'الرسالة متبعتتش. جرب تاني (${e.message})',
+                  "The message wasn't sent. Try again (${e.message})",
+                )
+              : tr(
+                  'مش متأكد إن الرسالة اتبعتت. بص على الشات الأول'
+                      '${e is WaFailure ? ' (${e.message})' : ''}',
+                  'Not sure the message was sent. Check the chat '
+                      'first${e is WaFailure ? ' (${e.message})' : ''}',
+                ),
         );
       }
     }
@@ -544,10 +601,19 @@ class _ChatViewState extends State<ChatView> {
     final name = widget.contact.name;
     final yes = await confirm(
       context,
-      '$why\n\nتقدر ترد دلوقتي من صندوق رسايل الصفحة: '
-      '${text == null ? '' : 'هنسخلك الرد، و'}افتح شات $name هناك'
-      '${text == null ? '' : ' والصقه'}.',
-      text == null ? 'افتح الرسايل' : 'انسخ وافتح',
+      tr(
+        '$why\n\nتقدر ترد دلوقتي من صندوق رسايل الصفحة: '
+            '${text == null ? '' : 'هنسخلك الرد، و'}افتح شات $name هناك'
+            '${text == null ? '' : ' والصقه'}.',
+        "$why\n\n"
+            "You can reply now from the page's inbox: "
+            "${text == null ? '' : "we'll copy the reply for you, then "}open "
+            "the chat with $name "
+            "there${text == null ? '' : ' and paste it'}.",
+      ),
+      text == null
+          ? tr('افتح الرسايل', 'Open inbox')
+          : tr('انسخ وافتح', 'Copy and open'),
     );
     if (!yes || !mounted) return;
     if (text != null) await Clipboard.setData(ClipboardData(text: text));
@@ -592,7 +658,7 @@ class _ChatViewState extends State<ChatView> {
   Widget _recordingBar() => Row(
     children: [
       IconButton(
-        tooltip: 'امسح الفويس',
+        tooltip: tr('امسح الفويس', 'Delete voice note'),
         icon: const Icon(Icons.delete_outline),
         onPressed: _dropVoice,
       ),
@@ -600,11 +666,14 @@ class _ChatViewState extends State<ChatView> {
       const SizedBox(width: 8),
       Expanded(
         child: Text(
-          'بيسجل  ${_seconds ~/ 60}:${'${_seconds % 60}'.padLeft(2, '0')}',
+          tr(
+            'بيسجل  ${_seconds ~/ 60}:${'${_seconds % 60}'.padLeft(2, '0')}',
+            'Recording  ${_seconds ~/ 60}:${'${_seconds % 60}'.padLeft(2, '0')}',
+          ),
         ),
       ),
       IconButton.filled(
-        tooltip: 'ابعت الفويس',
+        tooltip: tr('ابعت الفويس', 'Send voice note'),
         icon: const Icon(Icons.send),
         onPressed: _sendVoice,
       ),
@@ -615,11 +684,15 @@ class _ChatViewState extends State<ChatView> {
   Widget build(BuildContext context) {
     final link = _link;
     if (link == null) {
-      return const Center(
+      return Center(
         child: EmptyState(
           Icons.chat_outlined,
-          'اربط الواتساب من تبويب "واتساب"، أو ماسنجر وانستجرام من '
-          'الإعدادات، عشان الشات يظهر هنا.',
+          tr(
+            'اربط الواتساب من تبويب "واتساب"، أو ماسنجر وانستجرام من '
+                'الإعدادات، عشان الشات يظهر هنا.',
+            'Link WhatsApp from the "WhatsApp" tab, or connect Messenger '
+                'and Instagram from Settings, to see the chat here.',
+          ),
         ),
       );
     }
@@ -627,10 +700,15 @@ class _ChatViewState extends State<ChatView> {
     final type = session.typeOf(link.chatId);
     final crm = Scope.watch(context);
     final hint = switch (session) {
-      final WaSession s when crm.accounts.length > 1 =>
+      final WaSession s when crm.accounts.length > 1 => tr(
         'رسالة من ${crm.account(s.accountId)?.name}',
-      MetaSession() => 'رسالة على ${type.label}',
-      _ => 'اكتب رسالة',
+        'Message from ${crm.account(s.accountId)?.name}',
+      ),
+      MetaSession() => tr(
+        'رسالة على ${type.label}',
+        'Message on ${type.label}',
+      ),
+      _ => tr('اكتب رسالة', 'Write a message'),
     };
     var chat = _chat(link, hint);
     if (onDesktop) {
@@ -678,8 +756,11 @@ class _ChatViewState extends State<ChatView> {
     final asking = session.asking.contains(link.chatId);
     final note = session.notes[link.chatId];
     if (note == 'no chat' && link.chat == null) {
-      return const Center(
-        child: EmptyState(Icons.chat_outlined, 'لسه مفيش رسايل'),
+      return Center(
+        child: EmptyState(
+          Icons.chat_outlined,
+          tr('لسه مفيش رسايل', 'No messages yet'),
+        ),
       );
     }
     // Until the page says how it went, nobody knows that there are none.
@@ -692,9 +773,16 @@ class _ChatViewState extends State<ChatView> {
       child: EmptyState(
         Icons.chat_outlined,
         asking
-            ? 'بطلب رسايل الشات ده من موبايلك. افتح الواتساب على الموبايل '
-                  'واستنى دقيقة.'
-            : 'واتساب مبعتش رسايل الشات ده للجهاز المربوط.',
+            ? tr(
+                'بطلب رسايل الشات ده من موبايلك. افتح الواتساب على الموبايل '
+                    'واستنى دقيقة.',
+                "Asking your phone for this chat's messages. Open WhatsApp on "
+                    "the phone and wait a minute.",
+              )
+            : tr(
+                'واتساب مبعتش رسايل الشات ده للجهاز المربوط.',
+                "WhatsApp didn't send this chat's messages to the linked device.",
+              ),
         action: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -703,11 +791,16 @@ class _ChatViewState extends State<ChatView> {
             else
               FilledButton(
                 onPressed: _loading ? null : _load,
-                child: const Text('اطلبها تاني'),
+                child: Text(tr('اطلبها تاني', 'Ask again')),
               ),
             TextButton(
               onPressed: () => showOldChatSteps(context, widget.contact),
-              child: const Text('هات الشات القديم من الواتساب'),
+              child: Text(
+                tr(
+                  'هات الشات القديم من الواتساب',
+                  'Bring the old chat from WhatsApp',
+                ),
+              ),
             ),
             const SizedBox(height: 16),
             // Tells from a screenshot what the page answered.
@@ -737,24 +830,28 @@ class _ChatViewState extends State<ChatView> {
           child: shown.isEmpty && known == null
               ? Center(
                   child: switch (session.status) {
-                    LinkStatus.needsLink => const EmptyState(
+                    LinkStatus.needsLink => EmptyState(
                       Icons.link_off,
-                      'الواتساب مش مربوط. افتح تبويب "واتساب" واربطه.',
+                      tr(
+                        'الواتساب مش مربوط. افتح تبويب "واتساب" واربطه.',
+                        'WhatsApp isn\'t linked. Open the "WhatsApp" tab and link it.',
+                      ),
                     ),
                     LinkStatus.failed => EmptyState(
                       Icons.cloud_off,
-                      session.error ?? 'مقدرتش أفتح الشات',
+                      session.error ??
+                          tr('مقدرتش أفتح الشات', "Couldn't open the chat"),
                       action: FilledButton(
                         onPressed: session.retry,
-                        child: const Text('جرب تاني'),
+                        child: Text(tr('جرب تاني', 'Try again')),
                       ),
                     ),
                     _ when _failed => EmptyState(
                       Icons.error_outline,
-                      'مقدرتش أجيب الشات',
+                      tr('مقدرتش أجيب الشات', "Couldn't load the chat"),
                       action: FilledButton(
                         onPressed: _load,
-                        child: const Text('جرب تاني'),
+                        child: Text(tr('جرب تاني', 'Try again')),
                       ),
                     ),
                     _ => _Fetching(session, link.chat?.preview),
@@ -763,10 +860,10 @@ class _ChatViewState extends State<ChatView> {
               : shown.isEmpty
               ? session is WaSession
                     ? _nothing(session, link)
-                    : const Center(
+                    : Center(
                         child: EmptyState(
                           Icons.chat_outlined,
-                          'لسه مفيش رسايل',
+                          tr('لسه مفيش رسايل', 'No messages yet'),
                         ),
                       )
               : ListView.builder(
@@ -786,10 +883,13 @@ class _ChatViewState extends State<ChatView> {
                       }
                       if (session is WaSession &&
                           session.asking.contains(link.chatId)) {
-                        return const Padding(
+                        return Padding(
                           padding: EdgeInsets.all(12),
                           child: Text(
-                            'بجيب الأقدم. ممكن ياخد دقيقة.',
+                            tr(
+                              'بجيب الأقدم. ممكن ياخد دقيقة.',
+                              'Loading older messages. This may take a minute.',
+                            ),
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 12),
                           ),
@@ -801,24 +901,33 @@ class _ChatViewState extends State<ChatView> {
                                     padding: const EdgeInsets.all(12),
                                     child: Column(
                                       children: [
-                                        const Text(
-                                          'ده كل اللي واتساب بعته للجهاز '
-                                          'المربوط. الأقدم هتلاقيه في الواتساب '
-                                          'نفسه.',
+                                        Text(
+                                          tr(
+                                            'ده كل اللي واتساب بعته للجهاز '
+                                                'المربوط. الأقدم هتلاقيه في الواتساب '
+                                                'نفسه.',
+                                            'This is all WhatsApp sent to the linked device. Older '
+                                                'messages are in WhatsApp itself.',
+                                          ),
                                           textAlign: TextAlign.center,
                                           style: TextStyle(fontSize: 12),
                                         ),
                                         TextButton(
                                           onPressed: _loading ? null : _load,
-                                          child: const Text('اطلبه تاني'),
+                                          child: Text(
+                                            tr('اطلبه تاني', 'Ask again'),
+                                          ),
                                         ),
                                         TextButton(
                                           onPressed: () => showOldChatSteps(
                                             context,
                                             widget.contact,
                                           ),
-                                          child: const Text(
-                                            'هات الشات القديم من الواتساب',
+                                          child: Text(
+                                            tr(
+                                              'هات الشات القديم من الواتساب',
+                                              'Bring the old chat from WhatsApp',
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -832,7 +941,7 @@ class _ChatViewState extends State<ChatView> {
                                       _count += 60;
                                       _load();
                                     },
-                              child: const Text('رسايل أقدم'),
+                              child: Text(tr('رسايل أقدم', 'Older messages')),
                             );
                     }
                     final m = shown[shown.length - 1 - i];
@@ -847,11 +956,15 @@ class _ChatViewState extends State<ChatView> {
         if (session is WaSession &&
             (session.status == LinkStatus.starting ||
                 session.status == LinkStatus.syncing))
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(
-              'الواتساب بيفتح. ده آخر اللي كان في الشات، واللي تبعته هيخرج '
-              'أول ما يفتح.',
+              tr(
+                'الواتساب بيفتح. ده آخر اللي كان في الشات، واللي تبعته هيخرج '
+                    'أول ما يفتح.',
+                'WhatsApp is opening. These are the last messages, and '
+                    'whatever you send goes out as soon as it opens.',
+              ),
               style: TextStyle(fontSize: 12),
             ),
           )
@@ -865,15 +978,24 @@ class _ChatViewState extends State<ChatView> {
                   Expanded(
                     child: Text(
                       session.status == LinkStatus.failed
-                          ? session.error ?? 'مقدرتش أفتح الواتساب'
-                          : 'الواتساب مش مربوط، فمش هتقدر تبعت أو تسمع فويس.',
+                          ? session.error ??
+                                tr(
+                                  'مقدرتش أفتح الواتساب',
+                                  "Couldn't open WhatsApp",
+                                )
+                          : tr(
+                              'الواتساب مش مربوط، فمش هتقدر تبعت أو تسمع فويس.',
+                              "WhatsApp isn't linked, so you can't send messages or play voice notes.",
+                            ),
                       style: const TextStyle(fontSize: 12),
                     ),
                   ),
                   TextButton(
                     onPressed: () => _connect(session),
                     child: Text(
-                      session.status == LinkStatus.failed ? 'جرب تاني' : 'اربط',
+                      session.status == LinkStatus.failed
+                          ? tr('جرب تاني', 'Try again')
+                          : tr('اربط', 'Link'),
                     ),
                   ),
                 ],
@@ -881,10 +1003,13 @@ class _ChatViewState extends State<ChatView> {
             ),
           )
         else if (session is WaSession && !session.online)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(
-              'الواتساب بيعيد الاتصال. الجديد هيظهر أول ما يوصل.',
+              tr(
+                'الواتساب بيعيد الاتصال. الجديد هيظهر أول ما يوصل.',
+                "WhatsApp is reconnecting. New messages will show once it's back.",
+              ),
               style: TextStyle(fontSize: 12),
             ),
           ),
@@ -896,17 +1021,27 @@ class _ChatViewState extends State<ChatView> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: ActionChip(
                 avatar: const Icon(Icons.psychology_outlined, size: 18),
-                label: const Text('راجع الشات وقولي أعمل إيه'),
+                label: Text(
+                  tr(
+                    'راجع الشات وقولي أعمل إيه',
+                    'Review the chat and tell me what to do',
+                  ),
+                ),
                 onPressed: _coach,
               ),
             ),
           ),
         if (session is MetaSession && _tooLate(messages))
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(
-              'فات 24 ساعة على آخر رسالة من العميل. ميتا غالباً هترفض الرد '
-              'من هنا؛ كلمه أو رد من Meta Business Suite.',
+              tr(
+                'فات 24 ساعة على آخر رسالة من العميل. ميتا غالباً هترفض الرد '
+                    'من هنا؛ كلمه أو رد من Meta Business Suite.',
+                "It's been 24 hours since the customer's last message. Meta "
+                    "will probably refuse a reply from here. Call them or reply "
+                    "from Meta Business Suite.",
+              ),
               style: TextStyle(fontSize: 12),
             ),
           ),
@@ -920,12 +1055,12 @@ class _ChatViewState extends State<ChatView> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       IconButton(
-                        tooltip: 'رسايل جاهزة',
+                        tooltip: tr('رسايل جاهزة', 'Templates'),
                         icon: const Icon(Icons.bolt),
                         onPressed: _able(session, _sendTemplate),
                       ),
                       PopupMenuButton<VoidCallback>(
-                        tooltip: 'ملف أو عرض سعر',
+                        tooltip: tr('ملف أو عرض سعر', 'File or quote'),
                         icon: const Icon(Icons.attach_file),
                         enabled: !_sending,
                         onSelected: (action) => _able(session, action)?.call(),
@@ -933,12 +1068,15 @@ class _ChatViewState extends State<ChatView> {
                           for (final (icon, label, action) in [
                             (
                               Icons.request_quote_outlined,
-                              'عرض سعر',
+                              tr('عرض سعر', 'Quote'),
                               _sendQuote,
                             ),
                             (
                               Icons.folder_open,
-                              'ملف من $deviceName',
+                              tr(
+                                'ملف من $deviceName',
+                                'File from this $deviceName',
+                              ),
                               _sendFiles,
                             ),
                           ])
@@ -959,7 +1097,12 @@ class _ChatViewState extends State<ChatView> {
                             minLines: 1,
                             maxLines: 5,
                             decoration: InputDecoration(
-                              hintText: _thinking ? 'الـ AI بيكتب رد' : hint,
+                              hintText: _thinking
+                                  ? tr(
+                                      'الـ AI بيكتب رد',
+                                      'AI is writing a reply',
+                                    )
+                                  : hint,
                               isDense: true,
                               suffixIcon: ValueListenableBuilder(
                                 valueListenable: _text,
@@ -968,7 +1111,7 @@ class _ChatViewState extends State<ChatView> {
                                     ? icon!
                                     : const SizedBox(),
                                 child: IconButton(
-                                  tooltip: 'اقترح رد',
+                                  tooltip: tr('اقترح رد', 'Suggest a reply'),
                                   icon: _thinking
                                       ? const SizedBox.square(
                                           dimension: 20,
@@ -994,7 +1137,9 @@ class _ChatViewState extends State<ChatView> {
                         builder: (context, value, _) {
                           final talk = value.text.trim().isEmpty;
                           return IconButton(
-                            tooltip: talk ? 'سجّل فويس' : 'ابعت',
+                            tooltip: talk
+                                ? tr('سجّل فويس', 'Record a voice note')
+                                : tr('ابعت', 'Send'),
                             icon: _sending
                                 ? const SizedBox.square(
                                     dimension: 22,
@@ -1034,8 +1179,8 @@ class _DropHint extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: colors.primary, width: 2),
         ),
-        child: const Text(
-          'سيب الملف هنا',
+        child: Text(
+          tr('سيب الملف هنا', 'Drop the file here'),
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
         ),
       ),
@@ -1079,9 +1224,7 @@ class _Bubble extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final m = message;
     return Align(
-      alignment: m.fromMe
-          ? AlignmentDirectional.centerStart
-          : AlignmentDirectional.centerEnd,
+      alignment: m.fromMe ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -1107,7 +1250,9 @@ class _Bubble extends StatelessWidget {
                   ),
                 ),
                 icon: const Icon(Icons.open_in_new, size: 18),
-                label: Text('${m.kind.label} (افتح)'),
+                label: Text(
+                  tr('${m.kind.label} (افتح)', '${m.kind.label} (open)'),
+                ),
               ),
               MessageKind.ptt || MessageKind.audio when session is WaSession =>
                 _Voice(m, session as WaSession),
@@ -1118,7 +1263,8 @@ class _Bubble extends StatelessWidget {
             },
             if (m.text != null && m.text!.isNotEmpty)
               SelectableText(
-                m.text!,
+                // Only what an exported chat says in place of a file is ours.
+                m.id.startsWith('old:') ? shown(m.text!) : m.text!,
                 textDirection: RegExp('[\u0600-\u06ff]').hasMatch(m.text!)
                     ? TextDirection.rtl
                     : TextDirection.ltr,
@@ -1193,10 +1339,10 @@ class _TranscriptState extends State<_Transcript> {
           onPressed: _busy ? null : _hear,
           child: Text(
             _busy
-                ? 'ثواني'
+                ? tr('ثواني', 'One moment')
                 : Assistant.isVoice(widget.message)
-                ? 'حوّله لكلام'
-                : 'اقراه بالـ AI',
+                ? tr('حوّله لكلام', 'Turn into text')
+                : tr('اقراه بالـ AI', 'Read with AI'),
           ),
         ),
       },
@@ -1260,8 +1406,12 @@ class _VoiceState extends State<_Voice> {
         toast(
           context,
           here && onDesktop
-              ? 'الفويس نزل بس مش بيشتغل. اتأكد إن فيه سماعة متوصلة وجرب تاني'
-              : _notHere('الفويس', e),
+              ? tr(
+                  'الفويس نزل بس مش بيشتغل. اتأكد إن فيه سماعة متوصلة وجرب تاني',
+                  "The voice note downloaded but won't play. Check that a "
+                      "speaker is connected and try again",
+                )
+              : _notHere(tr('الفويس', 'The voice note'), e),
         );
       }
     } finally {
@@ -1295,7 +1445,7 @@ class _VoiceState extends State<_Voice> {
             ),
       label: Text(
         _busy
-            ? 'بينزل'
+            ? tr('بينزل', 'Downloading')
             : [
                 widget.message.kind.label,
                 if (started && !sound.isCompleted)
@@ -1317,10 +1467,19 @@ String _notHere(String what, Object e) {
     _ => '${e.runtimeType}',
   };
   if (said == 'not ready') {
-    return 'الواتساب مش متصل. لو مش مربوط اربطه، ولو بيفتح استنى وجرب تاني.';
+    return tr(
+      'الواتساب مش متصل. لو مش مربوط اربطه، ولو بيفتح استنى وجرب تاني.',
+      "WhatsApp isn't connected. If it isn't linked, link it. If "
+          "it's opening, wait and try again.",
+    );
   }
-  return '$what منزلش. افتح الواتساب على موبايلك وجرب تاني، ولو قديم اطلبه '
-      'من العميل. (${said.length <= 60 ? said : said.substring(0, 60)})';
+  return tr(
+    '$what منزلش. افتح الواتساب على موبايلك وجرب تاني، ولو قديم اطلبه '
+        'من العميل. (${said.length <= 60 ? said : said.substring(0, 60)})',
+    "$what didn't download. Open WhatsApp on your phone and try "
+        "again. If it's old, ask the customer to resend it. "
+        "(${said.length <= 60 ? said : said.substring(0, 60)})",
+  );
 }
 
 /// A video, played here, or a document, opened in the phone's own app.
@@ -1364,12 +1523,24 @@ class _AttachmentState extends State<_Attachment> {
             )
             .ignore();
       } else if (!await ChatMedia.openOutside(file, mime: m.mime) && mounted) {
-        toast(context, 'مفيش برنامج هنا يفتح الملف ده');
+        toast(
+          context,
+          tr(
+            'مفيش برنامج هنا يفتح الملف ده',
+            "There's no app here that can open this file",
+          ),
+        );
       }
     } catch (e) {
       debugPrint('Media: $e');
       if (mounted) {
-        toast(context, _notHere(video ? 'الفيديو' : 'الملف', e));
+        toast(
+          context,
+          _notHere(
+            video ? tr('الفيديو', 'The video') : tr('الملف', 'The file'),
+            e,
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1404,7 +1575,12 @@ class _AttachmentState extends State<_Attachment> {
           : Icon(video ? Icons.play_circle : Icons.file_open, size: 32),
       label: Text(
         _busy
-            ? (_done == 0 ? 'بينزل' : 'بينزل ${(_done * 100).round()}%')
+            ? (_done == 0
+                  ? tr('بينزل', 'Downloading')
+                  : tr(
+                      'بينزل ${(_done * 100).round()}%',
+                      'Downloading ${(_done * 100).round()}%',
+                    ))
             : [m.kind.label, if (about.isNotEmpty) about].join('  '),
       ),
     );
@@ -1448,7 +1624,9 @@ class _PictureState extends State<_Picture> {
       if (_had.length > 40) _had.remove(_had.keys.first);
     } catch (e) {
       debugPrint('$e');
-      if (mounted && asked) toast(context, 'مقدرتش أفتح الصورة');
+      if (mounted && asked) {
+        toast(context, tr('مقدرتش أفتح الصورة', "Couldn't open the picture"));
+      }
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -1457,7 +1635,14 @@ class _PictureState extends State<_Picture> {
   Widget build(BuildContext context) => _bytes == null
       ? TextButton(
           onPressed: _busy ? null : _load,
-          child: Text(_busy ? 'ثواني' : '${widget.message.kind.label} (افتح)'),
+          child: Text(
+            _busy
+                ? tr('ثواني', 'One moment')
+                : tr(
+                    '${widget.message.kind.label} (افتح)',
+                    '${widget.message.kind.label} (open)',
+                  ),
+          ),
         )
       : GestureDetector(
           onTap: () => showDialog<void>(
@@ -1512,12 +1697,16 @@ class _FetchingState extends State<_Fetching> {
         children: [
           const CircularProgressIndicator(),
           const SizedBox(height: 12),
-          Text(opening ? 'الواتساب بيفتح' : 'بجيب الشات'),
+          Text(
+            opening
+                ? tr('الواتساب بيفتح', 'WhatsApp is opening')
+                : tr('بجيب الشات', 'Loading the chat'),
+          ),
           if (widget.preview case final last?)
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
               child: Text(
-                'آخر رسالة: $last',
+                tr('آخر رسالة: $last', 'Last message: $last'),
                 textAlign: TextAlign.center,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,

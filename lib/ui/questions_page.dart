@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../meta_hub.dart';
 import '../models.dart';
+import '../words.dart';
 import 'assistant_page.dart';
 import 'common.dart';
 
@@ -28,13 +29,25 @@ class QuestionsPage extends StatelessWidget {
     if (!await confirm(
       context,
       chats.isEmpty
-          ? 'مفيش شاتات رديت عليها ظاهرة دلوقتي، فالـ AI هيقترح أسئلة من '
-                'المعلومات اللي كتبتها بس. تكمل؟'
-          : 'هيقرا آخر ${chats.length} شات رديت عليه ويطلع الأسئلة وردودك '
-                'عليها، وبعدها يقترح أسئلة ناقصة. الكلام ده بيتبعت لشركة '
-                'الـ AI (جوجل أو OpenAI).\n\n'
-                'سيب البرنامج مفتوح، ممكن تاخد كام دقيقة.',
-      'ابدأ',
+          ? tr(
+              'مفيش شاتات رديت عليها ظاهرة دلوقتي، فالـ AI هيقترح أسئلة من '
+                  'المعلومات اللي كتبتها بس. تكمل؟',
+              'None of the chats you replied to are loaded right now, so AI '
+                  'will only suggest questions from the information you wrote. '
+                  'Continue?',
+            )
+          : tr(
+              'هيقرا آخر ${chats.length} شات رديت عليه ويطلع الأسئلة وردودك '
+                  'عليها، وبعدها يقترح أسئلة ناقصة. الكلام ده بيتبعت لشركة '
+                  'الـ AI (جوجل أو OpenAI).\n\n'
+                  'سيب البرنامج مفتوح، ممكن تاخد كام دقيقة.',
+              'It will read the last ${many(chats.length, 'chat')} you '
+                  'replied to, pick out the questions and your answers, then '
+                  'suggest missing ones. This text is sent to the AI company '
+                  '(Google or OpenAI).\n\n'
+                  'Keep the app open. It may take a few minutes.',
+            ),
+      tr('ابدأ', 'Start'),
     )) {
       return;
     }
@@ -43,7 +56,12 @@ class QuestionsPage extends StatelessWidget {
       if (context.mounted) {
         toast(
           context,
-          count == 0 ? 'مفيش أسئلة جديدة' : 'اتجمع $count سؤال. راجعهم',
+          count == 0
+              ? tr('مفيش أسئلة جديدة', 'No new questions')
+              : tr(
+                  'اتجمع $count سؤال. راجعهم',
+                  'Collected ${many(count, 'question')}. Review them',
+                ),
         );
       }
     } catch (e) {
@@ -59,11 +77,11 @@ class QuestionsPage extends StatelessWidget {
     final missing = all.where((q) => q.answer.isEmpty).toList();
     final approved = all.where((q) => q.approved).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('أسئلة العملاء')),
+      appBar: AppBar(title: Text(tr('أسئلة العملاء', 'Customer questions'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showSheet<void>(context, const _QuestionForm()),
         icon: const Icon(Icons.add),
-        label: const Text('سؤال جديد'),
+        label: Text(tr('سؤال جديد', 'New question')),
       ),
       body: CustomScrollView(
         slivers: [
@@ -71,10 +89,15 @@ class QuestionsPage extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             sliver: SliverList.list(
               children: [
-                const Text(
-                  'الـ AI بيرد بالأسئلة المعتمدة بس، وبنفس أسلوبك في الرد. '
-                  'راجع الأسعار قبل ما تعتمد: ممكن يكون الرد القديم سعره '
-                  'اتغير.',
+                Text(
+                  tr(
+                    'الـ AI بيرد بالأسئلة المعتمدة بس، وبنفس أسلوبك في الرد. '
+                        'راجع الأسعار قبل ما تعتمد: ممكن يكون الرد القديم سعره '
+                        'اتغير.',
+                    'AI only answers with approved questions, and in your own '
+                        'style. Check the prices before you approve: an old reply may '
+                        'have an old price.',
+                  ),
                 ),
                 const SizedBox(height: 12),
                 ListenableBuilder(
@@ -93,7 +116,12 @@ class QuestionsPage extends StatelessWidget {
                       child: FilledButton.icon(
                         onPressed: () => _gather(context),
                         icon: const Icon(Icons.auto_awesome),
-                        label: const Text('اجمع الأسئلة من الشاتات'),
+                        label: Text(
+                          tr(
+                            'اجمع الأسئلة من الشاتات',
+                            'Collect questions from chats',
+                          ),
+                        ),
                       ),
                     ),
                   },
@@ -102,25 +130,29 @@ class QuestionsPage extends StatelessWidget {
             ),
           ),
           ..._section(
-            'راجعها واعتمدها',
+            tr('راجعها واعتمدها', 'Review and approve'),
             ready,
             action: TextButton(
               onPressed: () async {
                 if (await confirm(
                       context,
-                      'تعتمد ${ready.length} سؤال زي ما هما؟ الـ AI هيستخدم '
-                          'الردود دي مع العملاء.',
-                      'اعتمد',
+                      tr(
+                        'تعتمد ${ready.length} سؤال زي ما هما؟ الـ AI هيستخدم '
+                            'الردود دي مع العملاء.',
+                        'Approve ${many(ready.length, 'question')} as they are? AI '
+                            'will use these answers with customers.',
+                      ),
+                      tr('اعتمد', 'Approve'),
                     ) &&
                     context.mounted) {
                   await attempt(context, () => crm.approveQuestions(ready));
                 }
               },
-              child: const Text('اعتمد الكل'),
+              child: Text(tr('اعتمد الكل', 'Approve all')),
             ),
           ),
-          ..._section('محتاجة ردك', missing),
-          ..._section('معتمدة', approved),
+          ..._section(tr('محتاجة ردك', 'Needs your answer'), missing),
+          ..._section(tr('معتمدة', 'Approved'), approved),
           const SliverPadding(padding: EdgeInsets.only(bottom: 96)),
         ],
       ),
@@ -204,7 +236,10 @@ class _QuestionFormState extends State<_QuestionForm> {
     final question = _question.text.trim();
     final answer = _answer.text.trim();
     if (question.isEmpty || answer.isEmpty) {
-      return toast(context, 'اكتب السؤال والرد');
+      return toast(
+        context,
+        tr('اكتب السؤال والرد', 'Write the question and the answer'),
+      );
     }
     _run(
       () => Scope.read(context).saveQuestion(widget.question, question, answer),
@@ -221,8 +256,8 @@ class _QuestionFormState extends State<_QuestionForm> {
         maxLength: 1000,
         minLines: 1,
         maxLines: 4,
-        decoration: const InputDecoration(
-          labelText: 'العميل بيسأل',
+        decoration: InputDecoration(
+          labelText: tr('العميل بيسأل', 'The customer asks'),
           counterText: '',
         ),
       ),
@@ -232,9 +267,12 @@ class _QuestionFormState extends State<_QuestionForm> {
         maxLength: 5000,
         minLines: 3,
         maxLines: 8,
-        decoration: const InputDecoration(
-          labelText: 'ردك',
-          hintText: 'اكتبه زي ما بتكتبه للعميل بالظبط',
+        decoration: InputDecoration(
+          labelText: tr('ردك', 'Your answer'),
+          hintText: tr(
+            'اكتبه زي ما بتكتبه للعميل بالظبط',
+            "Write it exactly as you'd send it to the customer",
+          ),
           alignLabelWithHint: true,
           counterText: '',
         ),
@@ -242,14 +280,14 @@ class _QuestionFormState extends State<_QuestionForm> {
       const SizedBox(height: 16),
       FilledButton(
         onPressed: _busy ? null : _save,
-        child: Text(_busy ? 'ثواني' : 'اعتمد'),
+        child: Text(_busy ? tr('ثواني', 'One moment') : tr('اعتمد', 'Approve')),
       ),
       if (widget.question case final q?)
         TextButton(
           onPressed: _busy
               ? null
               : () => _run(() => Scope.read(context).deleteQuestion(q)),
-          child: const Text('امسح السؤال'),
+          child: Text(tr('امسح السؤال', 'Delete question')),
         ),
     ],
   );

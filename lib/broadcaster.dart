@@ -11,6 +11,7 @@ import 'platform/device.dart';
 import 'store.dart';
 import 'text_utils.dart';
 import 'wa_hub.dart';
+import 'words.dart';
 
 const nameSlot = '{الاسم}', codeSlot = '{الكود}';
 
@@ -185,7 +186,13 @@ class Broadcaster extends ChangeNotifier {
       await _one();
     } catch (e) {
       debugPrint('Broadcast: $e');
-      pause('وقفت عشان حصلت مشكلة. اتأكد من النت والواتساب ودوس كمّل');
+      pause(
+        tr(
+          'وقفت عشان حصلت مشكلة. اتأكد من النت والواتساب ودوس كمّل',
+          'Stopped because of a problem. Check your internet and '
+              'WhatsApp, then press Continue',
+        ),
+      );
     } finally {
       _busy = false;
     }
@@ -214,8 +221,12 @@ class Broadcaster extends ChangeNotifier {
     if (_unsure) {
       if (await _elsewhere()) {
         return pause(
-          'الرسالة دي لسه بتتبعت من جهاز تاني. كمّلها من هناك، أو وقفها هناك '
-          'واستنى 5 دقايق',
+          tr(
+            'الرسالة دي لسه بتتبعت من جهاز تاني. كمّلها من هناك، أو وقفها هناك '
+                'واستنى 5 دقايق',
+            'Another device is still sending this. Finish it there, or '
+                'stop it there and wait 5 minutes',
+          ),
         );
       }
       // Its turn comes at the usual pace.
@@ -226,22 +237,44 @@ class Broadcaster extends ChangeNotifier {
         .where((t) => t.state == TargetState.waiting)
         .firstOrNull;
     if (target == null) {
-      pause('خلصت. اتبعتت لـ ${b.count(TargetState.sent)}');
+      pause(
+        tr(
+          'خلصت. اتبعتت لـ ${b.count(TargetState.sent)}',
+          'Done. Sent to ${b.count(TargetState.sent)}',
+        ),
+      );
       return;
     }
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) {
-      return pause('وقفت عشان البرنامج اتقفل. سيبه مفتوح ودوس كمّل');
+      return pause(
+        tr(
+          'وقفت عشان البرنامج اتقفل. سيبه مفتوح ودوس كمّل',
+          'Stopped because the app was closed. Keep it open and press Continue',
+        ),
+      );
     }
     if (await crm.api.broadcastsSince(dayOf(DateTime.now())) >= b.daily) {
-      return pause('وصلت لحد النهارده (${b.daily}). افتح بكرة ودوس كمّل');
+      return pause(
+        tr(
+          'وصلت لحد النهارده (${b.daily}). افتح بكرة ودوس كمّل',
+          "You've reached today's limit (${b.daily}). Come back tomorrow "
+              "and press Continue",
+        ),
+      );
     }
     final contact = crm.contact(target.contactId);
     final link = contact == null ? null : _link(contact);
     if (link != null && link.session.status != LinkStatus.ready) {
       return pause(
         link.session is MetaSession
-            ? 'فيسبوك مش بيرد دلوقتي. استنى شوية ودوس كمّل'
-            : 'الواتساب مش جاهز. استنى يفتح ودوس كمّل',
+            ? tr(
+                'فيسبوك مش بيرد دلوقتي. استنى شوية ودوس كمّل',
+                "Facebook isn't responding. Wait a little and press Continue",
+              )
+            : tr(
+                'الواتساب مش جاهز. استنى يفتح ودوس كمّل',
+                "WhatsApp isn't ready. Wait for it to open, then press Continue",
+              ),
       );
     }
     if (contact == null || link == null || !canReach(contact)) {
@@ -266,7 +299,12 @@ class Broadcaster extends ChangeNotifier {
     if (!await crm.api.claimTarget(target.id, at)) {
       // Two devices at it would send at twice the pace that was chosen.
       await load();
-      return pause('الرسالة دي شغالة من جهاز تاني. سيبها تكمل من هناك');
+      return pause(
+        tr(
+          'الرسالة دي شغالة من جهاز تاني. سيبها تكمل من هناك',
+          'Another device is sending this one. Let it finish there',
+        ),
+      );
     }
     target
       ..state = TargetState.failed

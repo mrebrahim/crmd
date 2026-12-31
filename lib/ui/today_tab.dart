@@ -4,6 +4,7 @@ import '../app.dart';
 import '../models.dart';
 import '../store.dart';
 import '../text_utils.dart';
+import '../words.dart';
 import 'brand.dart';
 import 'common.dart';
 import 'result_sheet.dart';
@@ -37,9 +38,9 @@ class TodayTab extends StatelessWidget {
           child: Row(
             children: [
               for (final (label, count) in [
-                ('عليك النهارده', late.length + today.length),
-                ('اتصلت', crm.callsToday),
-                ('عملاء جداد', crm.inboxCount),
+                (tr('عليك النهارده', 'Due today'), late.length + today.length),
+                (tr('اتصلت', 'I called'), crm.callsToday),
+                (tr('عملاء جداد', 'New customers'), crm.inboxCount),
               ])
                 Expanded(
                   child: Column(
@@ -68,45 +69,67 @@ class TodayTab extends StatelessWidget {
               color: Theme.of(context).colorScheme.primaryContainer,
               child: ListTile(
                 leading: const Icon(Icons.mark_chat_unread_outlined),
-                title: Text('عملاء جداد: ${crm.inboxCount}'),
-                subtitle: const Text('اتصل بيهم وصنفهم'),
+                title: Text(
+                  tr(
+                    'عملاء جداد: ${crm.inboxCount}',
+                    'New customers: ${crm.inboxCount}',
+                  ),
+                ),
+                subtitle: Text(
+                  tr('اتصل بيهم وصنفهم', 'Call them and set their status'),
+                ),
                 onTap: onInbox,
               ),
             ),
           ),
         if (crm.contacts.isEmpty)
-          const EmptyState(
+          EmptyState(
             Icons.person_add_alt,
-            'سجل أول عميل، وحدد هتكلمه إمتى، وأنا أفكرك بيه.',
+            tr(
+              'سجل أول عميل، وحدد هتكلمه إمتى، وأنا أفكرك بيه.',
+              "Add your first customer and choose when to talk to them. "
+                  "We'll remind you.",
+            ),
           )
         else if (late.isEmpty && today.isEmpty)
-          const EmptyState(Icons.check_circle_outline, 'مفيش حاجة عليك دلوقتي'),
+          EmptyState(
+            Icons.check_circle_outline,
+            tr('مفيش حاجة عليك دلوقتي', 'Nothing due right now'),
+          ),
         ..._section(
           crm,
-          'فات معادها',
+          tr('فات معادها', 'Overdue'),
           late,
           Theme.of(context).colorScheme.error,
         ),
-        ..._section(crm, 'النهارده', today),
-        ..._section(crm, 'الأسبوع ده', next),
+        ..._section(crm, tr('النهارده', 'Today'), today),
+        ..._section(crm, tr('الأسبوع ده', 'This week'), next),
         if (forgotten.isNotEmpty) ...[
-          SectionTitle('من غير خطوة جاية (${forgotten.length})'),
+          SectionTitle(
+            tr(
+              'من غير خطوة جاية (${forgotten.length})',
+              'No next step (${forgotten.length})',
+            ),
+          ),
           for (final c in forgotten.take(20))
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Card(
                 clipBehavior: Clip.antiAlias,
                 child: ListTile(
-                  title: Text(c.name),
+                  title: Text(c.shownName),
                   subtitle: Text(
                     c.lastContactAt == null
-                        ? 'لسه متكلمتوش'
-                        : 'آخر تواصل ${formatWhen(c.lastContactAt!)}',
+                        ? tr('لسه متكلمتوش', 'No contact yet')
+                        : tr(
+                            'آخر تواصل ${formatWhen(c.lastContactAt!)}',
+                            'Last contact ${formatWhen(c.lastContactAt!)}',
+                          ),
                   ),
                   trailing: TextButton(
                     onPressed: () =>
                         showSheet<void>(context, FollowUpSheet(contact: c)),
-                    child: const Text('حدد معاد'),
+                    child: Text(tr('حدد معاد', 'Set a time')),
                   ),
                   onTap: () => openContact(context, c.id),
                 ),
@@ -169,7 +192,7 @@ class FollowUpCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       showContact
-                          ? '${followUp.kind.verb} ${contact.name}'
+                          ? '${followUp.kind.verb} ${contact.shownName}'
                           : followUp.kind.label,
                       style: const TextStyle(
                         fontSize: 16,
@@ -178,17 +201,22 @@ class FollowUpCard extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'امسح المتابعة',
+                    tooltip: tr('امسح المتابعة', 'Delete follow-up'),
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () async {
                       if (await confirm(
                             context,
-                            'تمسح المتابعة دي مع ${contact.name}؟\n'
-                                '${followUp.kind.label} '
-                                '${formatWhen(followUp.dueAt)}'
-                                '${send == null ? '' : '\nالرسالة مش هتتبعت لوحدها.'}',
-                            'امسح',
+                            tr(
+                              'تمسح المتابعة دي مع ${contact.shownName}؟\n'
+                                  '${followUp.kind.label} '
+                                  '${formatWhen(followUp.dueAt)}'
+                                  '${send == null ? '' : '\nالرسالة مش هتتبعت لوحدها.'}',
+                              'Delete this follow-up with ${contact.shownName}?\n'
+                                  '${followUp.kind.label} '
+                                  '${formatWhen(followUp.dueAt)}${send == null ? '' : "\nThe message won't be sent automatically."}',
+                            ),
+                            tr('امسح', 'Delete'),
                           ) &&
                           context.mounted) {
                         await attempt(
@@ -207,10 +235,22 @@ class FollowUpCard extends StatelessWidget {
               if (send != null) ...[
                 Text(
                   switch (send) {
-                    SendState.waiting when overdue => 'لسه متبعتتش',
-                    SendState.waiting => 'هتتبعت لوحدها',
-                    SendState.failed => followUp.sendNote ?? 'متبعتتش',
-                    _ => 'مش متأكد إنها اتبعتت. بص على الشات الأول',
+                    SendState.waiting when overdue => tr(
+                      'لسه متبعتتش',
+                      'Not sent yet',
+                    ),
+                    SendState.waiting => tr(
+                      'هتتبعت لوحدها',
+                      'Sends automatically',
+                    ),
+                    SendState.failed when followUp.sendNote != null => shown(
+                      followUp.sendNote!,
+                    ),
+                    SendState.failed => tr('متبعتتش', 'Not sent'),
+                    _ => tr(
+                      'مش متأكد إنها اتبعتت. بص على الشات الأول',
+                      'Not sure it was sent. Check the chat first',
+                    ),
                   },
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
@@ -224,8 +264,8 @@ class FollowUpCard extends StatelessWidget {
                               .where((t) => t.id == id)
                               .firstOrNull
                               ?.title ??
-                          'رسالة اتمسحت',
-                  ].join('، '),
+                          tr('رسالة اتمسحت', 'Deleted message'),
+                  ].join(tr('، ', ', ')),
                 ),
                 if (overdue)
                   TextButton.icon(
@@ -234,7 +274,7 @@ class FollowUpCard extends StatelessWidget {
                       () => crm.reschedule(followUp, DateTime.now()),
                     ),
                     icon: const Icon(Icons.send),
-                    label: const Text('ابعتها دلوقتي'),
+                    label: Text(tr('ابعتها دلوقتي', 'Send now')),
                   ),
               ],
               if (followUp.note != null)
@@ -270,14 +310,14 @@ class FollowUpCard extends StatelessWidget {
                         TextButton.icon(
                           onPressed: () => messageContact(context, contact),
                           icon: const Icon(Icons.chat_outlined),
-                          label: const Text('رسالة'),
+                          label: Text(tr('رسالة', 'Message')),
                         ),
                       ],
                     ),
                   ),
 
                   IconButton(
-                    tooltip: 'أجل المعاد',
+                    tooltip: tr('أجل المعاد', 'Change time'),
                     icon: const Icon(Icons.schedule),
                     onPressed: () async {
                       final at = await pickDateTime(context, followUp.dueAt);
@@ -290,7 +330,7 @@ class FollowUpCard extends StatelessWidget {
                   ),
                   if (send == null)
                     IconButton(
-                      tooltip: 'خلصت',
+                      tooltip: tr('خلصت', 'Done'),
                       icon: const Icon(Icons.check_circle_outline),
                       onPressed: () => showSheet<void>(
                         context,

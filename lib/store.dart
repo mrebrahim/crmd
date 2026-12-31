@@ -12,6 +12,7 @@ import 'models.dart';
 import 'quotes.dart';
 import 'reminders.dart';
 import 'text_utils.dart';
+import 'words.dart';
 
 /// Everything on screen reads from here; every change goes through here.
 class Crm extends ChangeNotifier {
@@ -118,8 +119,11 @@ class Crm extends ChangeNotifier {
   void _changed() {
     _followUps.sort((a, b) => a.dueAt.compareTo(b.dueAt));
     notifyListeners();
-    reminders.sync(_followUps, _contacts);
+    remindAgain();
   }
+
+  /// What is scheduled was written in the language of its time.
+  void remindAgain() => reminders.sync(_followUps, _contacts).ignore();
 
   /// Creates the contact when [id] is null.
   Future<Contact> saveContact(String? id, Row values) async {
@@ -501,7 +505,14 @@ class Crm extends ChangeNotifier {
       'send_note': why,
     });
     if (_contacts[f.contactId] case final c?) {
-      await reminders.tell(c, 'المتابعة التلقائية لـ ${c.name} وقفت', why);
+      await reminders.tell(
+        c,
+        tr(
+          'المتابعة التلقائية لـ ${c.shownName} وقفت',
+          'The automatic follow-up with ${c.shownName} was stopped',
+        ),
+        shown(why),
+      );
     }
   }
 
@@ -518,7 +529,14 @@ class Crm extends ChangeNotifier {
       body: 'متابعة تلقائية: $what',
     );
     if (_contacts[f.contactId] case final c?) {
-      await reminders.tell(c, 'اتبعتت المتابعة لـ ${c.name}', what);
+      await reminders.tell(
+        c,
+        tr(
+          'اتبعتت المتابعة لـ ${c.shownName}',
+          'Follow-up sent to ${c.shownName}',
+        ),
+        what,
+      );
     }
   }
 
@@ -644,16 +662,20 @@ class Crm extends ChangeNotifier {
       ?company?.logo,
     ];
     await loadBilling();
-    if (billing!.renews) throw const ChatFailure(stillRenewing);
+    if (billing!.renews) throw ChatFailure(stillRenewing);
     final cloud = files.where((f) => !DeviceFiles.has(f)).toList();
     if (cloud.isNotEmpty) await api.removeFiles(cloud);
     await api.deleteMe();
     _remove(files.where(DeviceFiles.has));
   }
 
-  static const stillRenewing =
-      'اشتراكك لسه شغال وهيفضل يتخصم. الغيه الأول من صفحة الاشتراك، '
-      'وبعدها امسح الحساب';
+  static String get stillRenewing => tr(
+    'اشتراكك لسه شغال وهيفضل يتخصم. الغيه الأول من صفحة الاشتراك، '
+        'وبعدها امسح الحساب',
+    'Your subscription is still active and will keep charging you. '
+        'Cancel it from the subscription page first, then delete the '
+        'account',
+  );
 
   Future<void> saveAccount(String? id, Row values) async {
     final account = Account.fromMap(

@@ -13,6 +13,7 @@ import 'models.dart';
 import 'platform/device.dart';
 import 'store.dart';
 import 'wa_hub.dart';
+import 'words.dart';
 
 /// What the watch remembers on this phone.
 class WatchMemory {
@@ -285,8 +286,14 @@ class ReplyWatch extends ChangeNotifier {
     crm.reminders
         .reply(
           contact,
-          'رد جديد من ${contact.name}',
-          '${contact.status.label} · ${chat.preview ?? 'بعتلك رسالة'}',
+          tr(
+            'رد جديد من ${contact.shownName}',
+            'New reply from ${contact.shownName}',
+          ),
+          tr(
+            '${contact.status.label} · ${chat.preview ?? 'بعتلك رسالة'}',
+            '${contact.status.label} · ${chat.preview ?? 'Sent you a message'}',
+          ),
         )
         .ignore();
   }
