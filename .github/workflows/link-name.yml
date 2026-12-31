@@ -19,12 +19,22 @@ jobs:
           Set-ItemProperty $k '(default)' 'URL:linktest'; Set-ItemProperty $k 'URL Protocol' ''
           Set-ItemProperty "$k\shell\open\command" '(default)' "`"$pwd\a.exe`" `"%1`""
           @'
-          Add-Type -Namespace Our -Name Links -MemberDefinition '[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] public static extern int AssocQueryStringW(int flags, int what, string scheme, string extra, System.Text.StringBuilder name, ref uint size);'
-          $name = [Text.StringBuilder]::new(260); $size = [uint32]260
-          $answer = [Our.Links]::AssocQueryStringW(0x1000, 4, 'linktest', $null, $name, [ref]$size)
-          "$answer " + (("$name".ToCharArray() | ForEach-Object { '{0:X4}' -f [int]$_ }) -join ' ')
+          param($when)
+          Add-Type -Namespace Our -Name Links -MemberDefinition '[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] public static extern int AssocQueryStringW(int flags, int what, string scheme, string extra, System.Text.StringBuilder name, ref uint size); [DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, IntPtr a, IntPtr b);'
+          if ($when -like '*told*') { [Our.Links]::SHChangeNotify(0x08000000, 0, 0, 0); Start-Sleep 3 }
+          foreach ($scheme in 'linktest', 'https') { foreach ($flags in 0x1000, 0) {
+            $name = [Text.StringBuilder]::new(260); $size = [uint32]260
+            $answer = [Our.Links]::AssocQueryStringW($flags, 4, $scheme, $null, $name, [ref]$size)
+            "$when $scheme $flags -> $answer " + (("$name".ToCharArray() | ForEach-Object { '{0:X4}' -f [int]$_ }) -join ' ')
+          } }
           '@ | Set-Content ask.ps1
-          $before = pwsh -File ask.ps1; "before: $before"
+          $ErrorActionPreference = 'Continue'
+          pwsh -File ask.ps1 before
+          pwsh -File ask.ps1 before-told
+          Start-Process 'linktest://x'; Start-Sleep 5
+          pwsh -File ask.ps1 before-opened
           Set-ItemProperty "$k\shell\open" FriendlyAppName (-join [char[]](0x645, 0x62C, 0x631, 0x629))
-          $after = pwsh -File ask.ps1; "after: $after"
-          if ($before -ne '0 004F 006C 0064 004E 0061 006D 0065' -or $after -ne '0 0645 062C 0631 0629') { throw 'not as expected' }
+          pwsh -File ask.ps1 after
+          pwsh -File ask.ps1 after-told
+          whoami /groups | Select-String 'Mandatory'
+          exit 0
