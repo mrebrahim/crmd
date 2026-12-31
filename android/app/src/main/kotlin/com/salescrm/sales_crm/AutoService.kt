@@ -23,12 +23,12 @@ class AutoService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "إرسال المتابعات", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL, tr("إرسال المتابعات", "Sending follow-ups"), NotificationManager.IMPORTANCE_LOW),
             )
         }
         val note = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("زبونك بيبعت متابعة")
+            .setContentTitle(tr("زبونك بيبعت متابعة", "Zabonak is sending a follow-up"))
             .setOngoing(true)
             .build()
         ServiceCompat.startForeground(

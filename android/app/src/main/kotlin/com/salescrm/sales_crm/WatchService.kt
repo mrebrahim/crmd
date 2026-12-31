@@ -46,12 +46,12 @@ class WatchService : Service() {
     private fun show(): Boolean {
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "متابعة الردود", NotificationManager.IMPORTANCE_MIN),
+                NotificationChannel(CHANNEL, tr("متابعة الردود", "Watching for replies"), NotificationManager.IMPORTANCE_MIN),
             )
         }
         val note = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("زبونك متابع ردود عملائك")
+            .setContentTitle(tr("زبونك متابع ردود عملائك", "Zabonak is watching for customer replies"))
             .setContentIntent(
                 PendingIntent.getActivity(
                     this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE,
